@@ -159,3 +159,6 @@ requestAnimationFrame(frame);
 // Automatikus tesztekhez
 (window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; } };
 setScreen('edit');
+
+// Offline működés (csak a kész, élesített változatban)
+if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});
