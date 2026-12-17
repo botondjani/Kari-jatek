@@ -1,0 +1,52 @@
+import type { Vec } from './geom';
+
+export type SegKind = 'solid' | 'oneway';
+
+/** Szakasz a vetített kép arányában (0..1) megadott koordinátákkal. */
+export interface Seg { a: Vec; b: Vec; kind: SegKind }
+
+export interface Level {
+  segs: Seg[];
+  spawns: Vec[];
+  /** Karakter magassága a képmagasság arányában. */
+  charSize: number;
+}
+
+const CURRENT = 'kari.current';
+const SAVED = 'kari.levels';
+
+export const emptyLevel = (): Level => ({ segs: [], spawns: [], charSize: 0.08 });
+
+export function parseLevel(json: string): Level {
+  const d = JSON.parse(json);
+  const num = (v: unknown) => typeof v === 'number' && isFinite(v);
+  const vec = (v: any) => v && num(v.x) && num(v.y);
+  if (!d || !Array.isArray(d.segs) || !Array.isArray(d.spawns) || !num(d.charSize)) throw new Error('Hibás pályafájl');
+  for (const s of d.segs) if (!vec(s.a) || !vec(s.b) || (s.kind !== 'solid' && s.kind !== 'oneway')) throw new Error('Hibás vonal');
+  for (const p of d.spawns) if (!vec(p)) throw new Error('Hibás kezdőpont');
+  return { segs: d.segs, spawns: d.spawns, charSize: d.charSize };
+}
+
+export function loadCurrent(): Level {
+  try { const s = localStorage.getItem(CURRENT); if (s) return parseLevel(s); } catch { /* üres pálya */ }
+  return emptyLevel();
+}
+
+export const saveCurrent = (l: Level) => localStorage.setItem(CURRENT, JSON.stringify(l));
+
+function savedMap(): Record<string, Level> {
+  try { return JSON.parse(localStorage.getItem(SAVED) ?? '{}'); } catch { return {}; }
+}
+
+export const listSaved = () => Object.keys(savedMap()).sort((a, b) => a.localeCompare(b, 'hu'));
+
+export function saveNamed(name: string, l: Level) {
+  const m = savedMap();
+  m[name] = l;
+  localStorage.setItem(SAVED, JSON.stringify(m));
+}
+
+export function loadNamed(name: string): Level | null {
+  const l = savedMap()[name];
+  return l ? parseLevel(JSON.stringify(l)) : null;
+}

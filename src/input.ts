@@ -1,0 +1,38 @@
+/** Egy játékos pillanatnyi irányítása. Később a gamepad és a telefon is ezt adja. */
+export interface Controls { moveX: number; moveY: number; jump: boolean }
+
+export interface InputSource {
+  readonly id: string;
+  read(): Controls;
+  /** Nyom-e éppen valamit (csatlakozáshoz). */
+  active(): boolean;
+}
+
+const down = new Set<string>();
+addEventListener('keydown', (e) => {
+  down.add(e.code);
+  const t = e.target as HTMLElement;
+  if (t.tagName !== 'INPUT' && /^(Space|Arrow)/.test(e.code)) e.preventDefault();
+});
+addEventListener('keyup', (e) => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+
+interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[] }
+
+export class KeyboardSource implements InputSource {
+  constructor(readonly id: string, private map: KeyMap) {}
+  private any = (codes: string[]) => codes.some((c) => down.has(c));
+  read(): Controls {
+    return {
+      moveX: (this.any(this.map.right) ? 1 : 0) - (this.any(this.map.left) ? 1 : 0),
+      moveY: this.any(this.map.down) ? 1 : 0,
+      jump: this.any(this.map.jump),
+    };
+  }
+  active() { return Object.values(this.map).some((c) => this.any(c)); }
+}
+
+export const keyboardSources = (): InputSource[] => [
+  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'] }),
+  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'] }),
+];

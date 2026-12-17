@@ -1,0 +1,168 @@
+import { approach, closestSegSeg } from './geom';
+import type { Controls } from './input';
+import { World, WALK_NY } from './world';
+
+/** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
+export const P = {
+  R: 0.2,          // test sugara (kapszula)
+  H: 1.0,          // magasság
+  RUN: 6.5,
+  ACC_GROUND: 60,
+  DEC_GROUND: 50,
+  ACC_AIR: 32,
+  GRAVITY: 38,
+  JUMP_V: 13,      // ~2,2 karaktermagasság
+  JUMP_CUT: 0.45,  // korán elengedett ugrás
+  MAX_FALL: 18,
+  WALL_SLIDE: 3.5,
+  WALLJUMP_VX: 7.5,
+  WALLJUMP_VY: 12.5,
+  WALLJUMP_LOCK: 0.18,
+  COYOTE: 0.1,
+  BUFFER: 0.12,
+  DROP: 0.25,
+  SNAP: 0.3,
+  RESPAWN: 1.0,
+};
+
+export class Player {
+  x = 0; y = 0; vx = 0; vy = 0;   // x,y = talppont
+  grounded = false;
+  groundOneway = false;
+  /** Falérintés: a fal normáljának iránya (+1: bal oldali fal, -1: jobb oldali), 0 ha nincs. */
+  wallDir = 0;
+  facing = 1;
+  phase = 0;
+  alive = false;
+  private respawnTimer = 0;
+  private coyote = 0;
+  private wallCoyote = 0;
+  private lastWallDir = 0;
+  private buffer = 0;
+  private lock = 0;
+  private drop = 0;
+  private canCut = false;
+  private prevJump = false;
+
+  constructor(readonly color: string) {}
+
+  spawn(w: World) {
+    const p = w.spawnPoint();
+    this.x = p.x; this.y = p.y; this.vx = this.vy = 0;
+    this.alive = true; this.grounded = false; this.wallDir = 0;
+  }
+
+  get sliding() { return !this.grounded && this.wallDir !== 0 && this.vy > 0; }
+
+  update(c: Controls, w: World, dt: number) {
+    if (!this.alive) {
+      if ((this.respawnTimer -= dt) <= 0) this.spawn(w);
+      return;
+    }
+    const jumpPressed = c.jump && !this.prevJump;
+    this.prevJump = c.jump;
+    this.buffer = jumpPressed ? P.BUFFER : Math.max(0, this.buffer - dt);
+    this.coyote = this.grounded ? P.COYOTE : Math.max(0, this.coyote - dt);
+    if (!this.grounded && this.wallDir) { this.wallCoyote = P.COYOTE; this.lastWallDir = this.wallDir; }
+    else this.wallCoyote = Math.max(0, this.wallCoyote - dt);
+    this.lock = Math.max(0, this.lock - dt);
+    this.drop = Math.max(0, this.drop - dt);
+
+    // Vízszintes mozgás
+    let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) : P.ACC_AIR;
+    if (this.lock > 0) acc *= 0.25;
+    this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
+    if (c.moveX) this.facing = Math.sign(c.moveX);
+
+    // Gravitáció, falon csúszás
+    this.vy = Math.min(this.vy + P.GRAVITY * dt, P.MAX_FALL);
+    if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
+
+    // Ugrás
+    let jumped = false;
+    if (this.buffer > 0) {
+      if (this.grounded && this.groundOneway && c.moveY > 0.5) {
+        this.drop = P.DROP; this.buffer = 0; this.grounded = false;
+      } else if (this.coyote > 0) {
+        this.vy = -P.JUMP_V; jumped = true;
+      } else if (this.wallCoyote > 0) {
+        this.vy = -P.WALLJUMP_VY;
+        this.vx = this.lastWallDir * P.WALLJUMP_VX;
+        this.facing = this.lastWallDir;
+        this.lock = P.WALLJUMP_LOCK;
+        jumped = true;
+      }
+      if (jumped) { this.buffer = this.coyote = this.wallCoyote = 0; this.canCut = true; this.grounded = false; }
+    }
+    if (this.canCut && !c.jump && this.vy < 0) { this.vy *= P.JUMP_CUT; this.canCut = false; }
+    if (this.vy >= 0) this.canCut = false;
+
+    // Mozgatás részlépésekben, hogy gyorsan se essen át a vonalakon
+    const wasGrounded = this.grounded;
+    this.grounded = false; this.groundOneway = false; this.wallDir = 0;
+    const steps = Math.max(1, Math.ceil((Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt) / (P.R * 0.5)));
+    for (let i = 0; i < steps; i++) {
+      const prevY = this.y;
+      this.x += (this.vx * dt) / steps;
+      this.y += (this.vy * dt) / steps;
+      this.collide(w, prevY);
+    }
+
+    // Lejtőn lefelé és lépcsőn a talajhoz tapad
+    if (wasGrounded && !this.grounded && !jumped && this.vy >= 0 && this.drop <= 0) {
+      const sx = this.x, sy = this.y, svx = this.vx, svy = this.vy, swd = this.wallDir;
+      this.y += P.SNAP;
+      this.collide(w, sy);
+      if (!this.grounded) { this.x = sx; this.y = sy; this.vx = svx; this.vy = svy; this.wallDir = swd; }
+    }
+
+    if (this.sliding) this.facing = this.wallDir;
+    if (this.grounded) this.phase += Math.abs(this.vx) * dt * 2.2;
+
+    // Kiesés a kép oldalán vagy alján; a teteje nyitott
+    if (this.x < 0 || this.x > w.W || this.y - P.H * 0.5 > w.H) this.die();
+  }
+
+  die() {
+    this.alive = false;
+    this.respawnTimer = P.RESPAWN;
+  }
+
+  private collide(w: World, prevY: number) {
+    for (let iter = 0; iter < 3; iter++) {
+      let hit = false;
+      for (const s of w.segs) {
+        if (s.kind === 'oneway') {
+          if (this.drop > 0 || this.vy < 0) continue;
+          if (prevY > World.yAt(s, this.x) + 0.05) continue;
+        }
+        const r = closestSegSeg(this.x, this.y - P.H + P.R, this.x, this.y - P.R, s.ax, s.ay, s.bx, s.by);
+        if (r.d2 >= P.R * P.R) continue;
+        const d = Math.sqrt(r.d2);
+        let nx: number, ny: number;
+        if (d > 1e-6) { nx = (r.x1 - r.x2) / d; ny = (r.y1 - r.y2) / d; }
+        else {
+          nx = s.nx; ny = s.ny;
+          if ((this.x - s.ax) * nx + (prevY - P.H / 2 - s.ay) * ny < 0) { nx = -nx; ny = -ny; }
+        }
+        if (s.kind === 'oneway' && ny > -0.5) continue;
+        const pen = P.R - d;
+        if (-ny >= WALK_NY) {
+          // Talaj: függőlegesen tolja ki, hogy lejtőn ne csússzon
+          this.y -= pen / -ny;
+          if (this.vy > 0) this.vy = 0;
+          this.grounded = true;
+          this.groundOneway = s.kind === 'oneway';
+        } else {
+          this.x += nx * pen;
+          this.y += ny * pen;
+          const dot = this.vx * nx + this.vy * ny;
+          if (dot < 0) { this.vx -= dot * nx; this.vy -= dot * ny; }
+          if (!s.walkable && Math.abs(nx) > 0.5) this.wallDir = Math.sign(nx);
+        }
+        hit = true;
+      }
+      if (!hit) break;
+    }
+  }
+}

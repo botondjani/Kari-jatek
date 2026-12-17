@@ -1,0 +1,18 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+canvas { display: block; width: 100vw; height: 100vh; }
+#toolbar {
+  position: fixed; top: 8px; left: 8px; padding: 8px; border-radius: 8px;
+  background: rgba(30, 30, 40, 0.85); color: #ddd; font-size: 14px;
+  display: flex; flex-direction: column; gap: 6px; user-select: none;
+}
+#toolbar .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#toolbar .sep { width: 1px; height: 22px; background: #555; margin: 0 4px; }
+#toolbar .help { color: #999; font-size: 12px; }
+button, select, input { font: inherit; background: #2b2b38; color: #eee; border: 1px solid #555; border-radius: 5px; padding: 4px 8px; }
+button:hover { background: #3a3a4c; }
+button.active { background: #2f6fd0; border-color: #5c95ef; }
+button.primary { background: #1f8f4e; border-color: #38b56d; }
+#playHint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); color: #555; font-size: 13px; display: none; }
+body.playing #toolbar { display: none; }
+body.playing #playHint { display: block; }
+body.hidePanel #toolbar { display: none; }

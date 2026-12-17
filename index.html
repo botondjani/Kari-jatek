@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kari-játék</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="toolbar">
+    <div class="row">
+      <button data-tool="solid" title="1">Tömör vonal</button>
+      <button data-tool="oneway" title="2">Átjárható platform</button>
+      <button data-tool="spawn" title="3">Kezdőpont</button>
+      <button data-tool="erase" title="4">Törlés</button>
+      <span class="sep"></span>
+      <span>Karakterméret</span>
+      <button id="sizeDown" title="-">−</button>
+      <button id="sizeUp" title="+">+</button>
+      <span class="sep"></span>
+      <button id="undo" title="Ctrl+Z">Visszavonás</button>
+      <button id="clear">Minden törlése</button>
+    </div>
+    <div class="row">
+      <input id="levelName" placeholder="Pálya neve" />
+      <button id="save">Mentés</button>
+      <select id="levelList"></select>
+      <button id="load">Betöltés</button>
+      <span class="sep"></span>
+      <button id="export">Export</button>
+      <button id="import">Import</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden />
+      <span class="sep"></span>
+      <button id="fullscreen" title="F">Teljes képernyő</button>
+      <button id="play" class="primary" title="Enter">▶ Teszt</button>
+    </div>
+    <div class="help">
+      Két kattintás = egy vonal. A meredek tömör vonal fal. Shift: vízszintes/függőleges.
+      Jobb klikk: mégse / törlés. 1–4: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.
+    </div>
+  </div>
+
+  <div id="playHint">Esc: vissza a szerkesztőbe · 1. játékos: A/D/S + W vagy Szóköz · 2. játékos: nyilak</div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
