@@ -1,10 +1,15 @@
-import type { Player } from './player';
+import { P, type Player } from './player';
+import type { WeaponKind } from './weapons';
 import type { World } from './world';
 
 export const ONEWAY_COLOR = '#3ee6ff';
 
-export interface Pose { phase: number; speed: number; air: boolean; slide: boolean; push: boolean; facing: number }
-export const IDLE: Pose = { phase: 0, speed: 0, air: false, slide: false, push: false, facing: 1 };
+export interface Pose {
+  phase: number; speed: number; air: boolean; slide: boolean; push: boolean; facing: number;
+  /** Fegyvert tartó kar szöge (0 = le, π/2 = jobbra), ha van fegyver. */
+  aimA: number | null;
+}
+export const IDLE: Pose = { phase: 0, speed: 0, air: false, slide: false, push: false, facing: 1, aimA: null };
 
 export type Line = [number, number, number, number];
 export interface Parts { lines: Line[]; head: { x: number; y: number; r: number } }
@@ -29,7 +34,8 @@ export function figureParts(pose: Pose): Parts {
   }
   for (const sgn of [1, -1]) {
     let a: number;
-    if (pose.push) a = f * (Math.PI / 2 + sgn * 0.12);             // lökés: két kar előre
+    if (pose.aimA !== null && sgn === 1) a = pose.aimA;              // fegyvert tartó kar
+    else if (pose.push) a = f * (Math.PI / 2 + sgn * 0.12);        // lökés: két kar előre
     else if (pose.slide) a = -f * (2.6 - sgn * 0.25);              // falon: a fal felé nyúl
     else if (pose.air) a = 2.2 * sgn;
     else a = (0.3 + Math.abs(legA) * 0.5) * sgn - Math.sin(pose.phase) * 0.5 * pose.speed * sgn;
@@ -61,6 +67,15 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore();
 }
 
+/** A fegyvert tartó kar szöge; kardsuhintáskor fentről lefelé lendül. */
+function armAngle(p: Player): number | null {
+  if (!p.weapon) return null;
+  const a = Math.atan2(p.aimX, p.aimY);
+  if (p.weapon !== 'sword') return a;
+  const k = 1 - p.swing / P.SWING;
+  return p.swing > 0 ? a + p.facing * (1.3 - 2.5 * k) : a + p.facing * 0.5;
+}
+
 export const poseOf = (p: Player): Pose => ({
   phase: p.phase,
   speed: Math.min(1, Math.abs(p.vx) / 6.5),
@@ -68,12 +83,53 @@ export const poseOf = (p: Player): Pose => ({
   slide: p.sliding,
   push: p.pushAnim > 0,
   facing: p.facing,
+  aimA: armAngle(p),
 });
+
+const WEAPON_LOOK: Record<WeaponKind, { len: number; color: string; width: number }> = {
+  pistol: { len: 0.24, color: '#d0d0d0', width: 0.07 },
+  shotgun: { len: 0.5, color: '#c8a070', width: 0.08 },
+  sword: { len: 0.8, color: '#cfe8ff', width: 0.05 },
+  grenade: { len: 0, color: '#9fd36b', width: 0 },
+  snowball: { len: 0, color: '#ffffff', width: 0 },
+};
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
   if (!p.alive) return;
   const blink = p.invuln > 0 && Math.floor(time * 12) % 2 === 0;
-  drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, p.color, poseOf(p), blink ? 0.25 : 1);
+  const color = p.hitFlash > 0 ? '#ffffff' : p.color;
+  const pose = poseOf(p);
+  drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, color, pose, blink ? 0.25 : 1);
+  if (!p.weapon || pose.aimA === null) return;
+
+  // Fegyver a kézben
+  const parts = figureParts(pose);
+  const arm = parts.lines[3];
+  const hx = (p.x + arm[2]) * ppu, hy = (p.y + arm[3]) * ppu;
+  const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
+  const look = WEAPON_LOOK[p.weapon];
+  ctx.save();
+  ctx.globalAlpha = blink ? 0.25 : 1;
+  ctx.strokeStyle = ctx.fillStyle = look.color;
+  ctx.shadowColor = look.color; ctx.shadowBlur = 0.12 * ppu;
+  ctx.lineCap = 'round';
+  if (look.len) {
+    ctx.lineWidth = Math.max(2, look.width * ppu);
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + dx * look.len * ppu, hy + dy * look.len * ppu); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(hx, hy, 0.08 * ppu, 0, Math.PI * 2); ctx.fill();
+  }
+  // Célzópontok, ha a jobb karral céloz
+  if (p.aiming && p.weapon !== 'sword') {
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = p.color;
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.5 - i * 0.12;
+      const d = 0.6 + i * 0.45;
+      ctx.beginPath(); ctx.arc(hx + p.aimX * d * ppu, hy + p.aimY * d * ppu, 0.045 * ppu, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 /** Pálya a játékban: a tömör vonal halványan (a valódi bútor látszik), az átjárható szaggatottan. */

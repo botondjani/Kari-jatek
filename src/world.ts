@@ -57,7 +57,7 @@ export class World {
     return best;
   }
 
-  private randomFloorPoint(): Vec {
+  randomFloorPoint(): Vec {
     const floors = this.segs.filter((s) => s.walkable);
     if (!floors.length) return { x: this.W / 2, y: 1 };
     const s = floors[Math.floor(Math.random() * floors.length)];

@@ -1,5 +1,6 @@
 import { approach, closestSegSeg } from './geom';
 import type { Controls } from './input';
+import { WEAPONS, type WeaponKind } from './weapons';
 import { World, WALK_NY } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
@@ -27,6 +28,9 @@ export const P = {
   LIVES: 3,
   PUSH_CD: 0.45,
   PUSH_ANIM: 0.15,
+  HP: 100,
+  HIT_FLASH: 0.1,
+  SWING: 0.2,
 };
 
 export class Player {
@@ -42,6 +46,18 @@ export class Player {
   /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
   invuln = 0;
   pushAnim = 0;
+  /** Rejtett életerő: nincs kiírva, csak felvillanás jelzi a találatot. */
+  hp: number = P.HP;
+  hitFlash = 0;
+  weapon: WeaponKind | null = null;
+  /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
+  aimX = 1; aimY = 0;
+  aiming = false;
+  /** Ebben a lépésben lő a fegyverrel. */
+  firing = false;
+  swing = 0;
+  private weaponCd = 0;
+  private prevDrop = false;
   /** Ebben a lépésben lökött. */
   pushing = false;
   private pushCd = 0;
@@ -65,7 +81,21 @@ export class Player {
     this.x = p.x; this.y = p.y; this.vx = this.vy = 0;
     this.alive = true; this.grounded = false; this.wallDir = 0;
     this.invuln = P.INVULN;
+    this.hp = P.HP;
+    this.weapon = null;
   }
+
+  /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
+  hurt(dmg: number, kx: number, ky: number, stun: number): boolean {
+    if (!this.alive || this.invuln > 0) return false;
+    this.knockback(kx + this.vx * 0.3, ky, stun);
+    this.hitFlash = P.HIT_FLASH;
+    this.hp -= dmg;
+    if (this.hp <= 0) this.die();
+    return true;
+  }
+
+  pickUp(w: WeaponKind) { this.weapon = w; this.weaponCd = 0.15; }
 
   /** Lökés vagy találat: a lendület felülírja a mozgást, rövid ideig gyengébb az irányítás. */
   knockback(vx: number, vy: number, stun: number) {
@@ -79,6 +109,7 @@ export class Player {
 
   update(c: Controls, w: World, dt: number) {
     this.pushing = false;
+    this.firing = false;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
@@ -90,6 +121,23 @@ export class Player {
       this.pushing = true; this.pushCd = P.PUSH_CD; this.pushAnim = P.PUSH_ANIM;
     }
     this.prevPush = c.push;
+    this.hitFlash = Math.max(0, this.hitFlash - dt);
+    this.swing = Math.max(0, this.swing - dt);
+    this.weaponCd = Math.max(0, this.weaponCd - dt);
+
+    // Célzás: jobb kar; ha nincs kitérítve, a nézési irány
+    this.aiming = c.aimX !== 0 || c.aimY !== 0;
+    if (this.aiming) {
+      this.aimX = c.aimX; this.aimY = c.aimY;
+      if (Math.abs(c.aimX) > 0.2) this.facing = Math.sign(c.aimX);
+    }
+    if (c.drop && !this.prevDrop) this.weapon = null;
+    this.prevDrop = c.drop;
+    if (this.weapon && c.fire && this.weaponCd <= 0) {
+      this.firing = true;
+      this.weaponCd = WEAPONS[this.weapon].cooldown;
+      if (this.weapon === 'sword') this.swing = P.SWING;
+    }
     const jumpPressed = c.jump && !this.prevJump;
     this.prevJump = c.jump;
     this.buffer = jumpPressed ? P.BUFFER : Math.max(0, this.buffer - dt);
@@ -103,7 +151,8 @@ export class Player {
     let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) : P.ACC_AIR;
     if (this.lock > 0) acc *= 0.25;
     this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
-    if (c.moveX && this.lock <= 0) this.facing = Math.sign(c.moveX);
+    if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
+    if (!this.aiming) { this.aimX = this.facing; this.aimY = 0; }
 
     // Gravitáció, falon csúszás
     this.vy = Math.min(this.vy + P.GRAVITY * dt, P.MAX_FALL);

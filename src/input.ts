@@ -1,5 +1,12 @@
 /** Egy játékos pillanatnyi irányítása. Később a gamepad és a telefon is ezt adja. */
-export interface Controls { moveX: number; moveY: number; jump: boolean; push: boolean }
+export interface Controls {
+  moveX: number; moveY: number;
+  /** Célzás iránya; (0, 0), ha nem céloz (ilyenkor a nézési irányba lő). */
+  aimX: number; aimY: number;
+  jump: boolean; push: boolean; fire: boolean; drop: boolean;
+}
+
+export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, push: false, fire: false, drop: false };
 
 export interface InputSource {
   readonly id: string;
@@ -21,7 +28,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 
-interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[]; push: string[] }
+interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[]; push: string[]; fire: string[]; drop: string[] }
 
 export class KeyboardSource implements InputSource {
   constructor(readonly id: string, private map: KeyMap) {}
@@ -32,12 +39,15 @@ export class KeyboardSource implements InputSource {
       moveY: this.any(this.map.down) ? 1 : 0,
       jump: this.any(this.map.jump),
       push: this.any(this.map.push),
+      fire: this.any(this.map.fire),
+      drop: this.any(this.map.drop),
+      aimX: 0, aimY: 0,
     };
   }
   active() { return Object.values(this.map).some((c) => this.any(c)); }
 }
 
 export const keyboardSources = (): InputSource[] => [
-  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'], push: ['KeyE'] }),
-  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], push: ['Period'] }),
+  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'], push: ['KeyE'], fire: ['KeyF'], drop: ['KeyQ'] }),
+  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], push: ['Period'], fire: ['Slash'], drop: ['Comma'] }),
 ];
