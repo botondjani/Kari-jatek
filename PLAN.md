@@ -24,7 +24,8 @@ A valódi bútorok (asztal, szekrény, képkeret) teteje lesz a pálya.
 ## Irányítás (DualShock 4)
 | Gomb | Funkció |
 |---|---|
-| Bal kar / D-pad | mozgás, célzás |
+| Bal kar / D-pad | mozgás |
+| Jobb kar | szabad célzás (elengedve: nézési irány) |
 | X | ugrás (falnál: falugrás) |
 | □ | lökés |
 | R2 vagy ○ | fegyver használata |
@@ -41,16 +42,16 @@ A valódi bútorok (asztal, szekrény, képkeret) teteje lesz a pálya.
 Futás, változó magasságú ugrás (minél tovább nyomod, annál magasabb), „coyote time” (rövid türelmi idő a perem lelépése után) és ugrás-előre-nyomás, csúszás a falon, falugrás az ellenkező irányba. A cél, hogy feszes és jó érzésű legyen.
 
 ## Harc
-- **Életerő: 100.** A találat sebez és **hátralök**, a halál után a test **darabjaira esik szét** (fizikás vonalszakaszok).
-- Halál: ha az életerő elfogy, vagy kiesik a képből (alul vagy oldalt).
+- **Rejtett életerő** (nincs kiírva, a játék számolja). A találat sebez és **hátralök**; a sérülést csak egy rövid felvillanás jelzi. A halál után a test **darabjaira esik szét** (fizikás vonalszakaszok).
+- Halál: ha az életerő elfogy, vagy kiesik a képből alul vagy oldalt. **A kép teteje nyitott**: aki felrepül, visszaesik.
 - Újraéledés után 2 mp sebezhetetlenség (villog).
 - **Lökés:** nem sebez, csak erősen lök. Rövid cooldownja van.
 - **Fegyverek** (végtelen lőszer, cooldown):
-  - Pisztoly: közepes sebzés, gyors.
-  - Sörétes: szóródik, közelről nagy sebzés, visszarúgás.
-  - Gránát: ívben repül, időzítve robban, területre sebez és lök.
-  - Hógolyó: nem sebez, csak hátralök.
-  - Kard: közelharc, nagy sebzés.
+  - Pisztoly: 3 találat öl, gyors.
+  - Sörétes: szóródik, közelről azonnal öl, távolról gyenge, visszarúgás.
+  - Gránát: ívben repül (a jobb karral célzod), időzítve robban, területre sebez és lök.
+  - Hógolyó: soha nem öl meg, csak hátralök.
+  - Kard: közelharc, azonnal öl.
 - **Drop:** időnként átrepül egy repülő, és ledob egy ládát ejtőernyővel. Aki hozzáér, felveszi a véletlenszerű fegyvert, amivel lecseréli a régit.
 
 ## Játékmódok (MVP)
@@ -76,7 +77,7 @@ Hanghatások Web Audióval, programból előállítva (nincs szükség külső h
 6. **Fegyverek és drop:** repülő, ejtőernyős láda, 5 fegyver.
 7. **Módok:** mindenki mindenki ellen, csapat, időkorlát, eredményképernyő, magyar HUD.
 8. **Hang és csiszolás:** hanghatások, képernyőrázás, effektek, hangolás.
-9. **Telepítés:** PWA (offline), GitHub Pages vagy helyi futtatás.
+9. **Telepítés:** PWA (offline), GitHub Pages (nyilvános repó).
 
 ## MVP sikerkritériumok
 - Kevesebb mint 2 perc alatt bejelölhető egy pálya, és a karakterek pontosan a valódi bútorok tetején állnak.
@@ -85,7 +86,7 @@ Hanghatások Web Audióval, programból előállítva (nincs szükség külső h
 - Stabil 60 FPS a laptopon.
 
 ## Később (nem MVP)
-- Telefonos irányítás ugyanazon a wifin (QR-kód, böngészős virtuális kontroller).
+- Telefonos irányítás: QR-kód, böngészős virtuális kontroller, WebRTC-kapcsolat egy ingyenes internetes közvetítőn (PeerJS) át; nincs saját backend. A bemenetkezelést már az MVP úgy építi fel, hogy a telefon később csak egy új bemenetforrás legyen.
 - Tüske, ugródeszka és más pályaelemek.
 - Csak kiütésre menő mód (TDM) és további játékmódok.
 - Zene, karakterválasztás, gépi ellenfél.
