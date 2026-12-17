@@ -70,7 +70,7 @@ export class Shot {
   }
 }
 
-export const FUSE = 1.6;
+export const FUSE = 1.3;
 
 /** Gránát: pattog a vonalakon, időzítve robban. */
 export class Grenade {

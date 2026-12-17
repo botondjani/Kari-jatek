@@ -5,7 +5,7 @@ export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number }> = {
   shotgun: { name: 'Sörétes', cooldown: 0.9 },
   grenade: { name: 'Gránát', cooldown: 1.0 },
   snowball: { name: 'Hógolyó', cooldown: 0.3 },
-  sword: { name: 'Kard', cooldown: 0.45 },
+  sword: { name: 'Kard', cooldown: 0.55 },
 };
 
 export const WEAPON_KINDS = Object.keys(WEAPONS) as WeaponKind[];

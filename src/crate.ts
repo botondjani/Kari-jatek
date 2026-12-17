@@ -2,8 +2,8 @@ import type { WSeg } from './world';
 import { World } from './world';
 
 const CRATE = 0.5;
-const CHUTE_VY = 2.4;
-const PLANE_V = 7;
+const CHUTE_VY = 3.5;
+const PLANE_V = 9;
 const LIFETIME = 25;
 
 /** Fegyveres láda: ejtőernyővel esik, a vonalakon (átjárhatón is) megáll. */
@@ -60,22 +60,20 @@ export class Plane {
   x: number;
   readonly y = 1.1;
   private dir: number;
-  private dropped = false;
 
-  constructor(w: World, private dropX: number) {
+  /** Egy átrepülés több ládát is ledobhat, a megadott helyeken. */
+  constructor(w: World, private dropXs: number[]) {
     this.dir = Math.random() < 0.5 ? 1 : -1;
     this.x = this.dir > 0 ? -2 : w.W + 2;
   }
 
-  /** Mozgatás; ha most dob, a ládát adja vissza. */
-  update(dt: number): Crate | null {
+  /** Mozgatás; az ebben a lépésben ledobott ládák. */
+  update(dt: number): Crate[] {
     const before = this.x;
     this.x += this.dir * PLANE_V * dt;
-    if (!this.dropped && (before - this.dropX) * (this.x - this.dropX) <= 0) {
-      this.dropped = true;
-      return new Crate(this.dropX, this.y + 0.4);
-    }
-    return null;
+    const now = this.dropXs.filter((x) => (before - x) * (this.x - x) <= 0);
+    this.dropXs = this.dropXs.filter((x) => !now.includes(x));
+    return now.map((x) => new Crate(x, this.y + 0.4));
   }
 
   gone(w: World) { return this.x < -3 || this.x > w.W + 3; }

@@ -1,6 +1,9 @@
 import { approach, closestSegSeg } from './geom';
 import type { Controls } from './input';
 import { WEAPONS, type WeaponKind } from './weapons';
+
+/** Mivel találták el: fegyver vagy lökés. */
+export type HitHow = WeaponKind | 'push';
 import { World, WALK_NY } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
@@ -24,9 +27,9 @@ export const P = {
   DROP: 0.25,
   SNAP: 0.3,
   RESPAWN: 1.2,
-  INVULN: 2.0,
+  INVULN: 3.0,
   LIVES: 3,
-  PUSH_CD: 0.45,
+  PUSH_CD: 0.6,
   PUSH_ANIM: 0.15,
   HP: 100,
   HIT_FLASH: 0.1,
@@ -50,6 +53,7 @@ export class Player {
   /** Ki találta el utoljára és mikor (a kiütés jóváírásához). */
   lastHitBy: Player | null = null;
   lastHitAt = -Infinity;
+  lastHitHow: HitHow | null = null;
   /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
   invuln = 0;
   pushAnim = 0;
@@ -152,6 +156,8 @@ export class Player {
       this.weaponCd = WEAPONS[this.weapon].cooldown;
       if (this.weapon === 'sword') this.swing = P.SWING;
     }
+    // Aki támad, elveszti az újraéledési védelmet
+    if (this.firing || this.pushing) this.invuln = 0;
     const jumpPressed = c.jump && !this.prevJump;
     this.prevJump = c.jump;
     this.buffer = jumpPressed ? P.BUFFER : Math.max(0, this.buffer - dt);

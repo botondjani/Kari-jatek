@@ -1,5 +1,6 @@
 import type { Vec } from './geom';
 import type { Level, SegKind } from './level';
+import { crossT } from './pointphys';
 
 /** Ennél laposabb vonalon lehet állni (35°). */
 export const WALK_NY = Math.cos((35 * Math.PI) / 180);
@@ -57,11 +58,17 @@ export class World {
     return best;
   }
 
+  /** Véletlen pont járható vonalon, lehetőleg felülről nyitott helyen (ne bútor belsejében). */
   randomFloorPoint(): Vec {
     const floors = this.segs.filter((s) => s.walkable);
     if (!floors.length) return { x: this.W / 2, y: 1 };
-    const s = floors[Math.floor(Math.random() * floors.length)];
-    const t = 0.3 + Math.random() * 0.4;
-    return { x: s.ax + (s.bx - s.ax) * t, y: s.ay + (s.by - s.ay) * t - 0.05 };
+    let p: Vec = { x: 0, y: 0 };
+    for (let i = 0; i < 20; i++) {
+      const s = floors[Math.floor(Math.random() * floors.length)];
+      const t = 0.3 + Math.random() * 0.4;
+      p = { x: s.ax + (s.bx - s.ax) * t, y: s.ay + (s.by - s.ay) * t - 0.05 };
+      if (!this.segs.some((o) => o.kind === 'solid' && crossT(p.x, p.y - 0.1, p.x, -1, o.ax, o.ay, o.bx, o.by) !== null)) break;
+    }
+    return p;
   }
 }
