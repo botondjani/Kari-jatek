@@ -1,4 +1,5 @@
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
 export interface Settings { mode: Mode; lives: number; /** perc, 0 = nincs időkorlát */ time: number }
@@ -97,6 +98,7 @@ export class Lobby {
     this.roster.sort((a, b) => a.slot - b.slot);
     this.recolor();
     src.rumble?.(0.3, 0.3, 120);
+    sfx.join(slot);
   }
 
   private leave(e: Entry) {

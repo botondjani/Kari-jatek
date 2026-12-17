@@ -9,6 +9,8 @@ export type ShotKind = 'bullet' | 'pellet' | 'snowball';
 export class Shot {
   life: number;
   dead = false;
+  /** Falba (tömör vonalba) csapódott. */
+  hitWall = false;
   private ox: number; private oy: number;
 
   constructor(
@@ -43,6 +45,7 @@ export class Shot {
       if (c.d2 < r * r) { this.dead = true; this.x = c.x1; this.y = c.y1; return q; }
     }
     this.x = x1; this.y = y1;
+    if (tWall < 1) this.hitWall = true;
     if (tWall < 1 || this.y > w.H + 2 || this.x < -2 || this.x > w.W + 2) this.dead = true;
     return null;
   }
@@ -72,6 +75,8 @@ export const FUSE = 1.6;
 /** Gránát: pattog a vonalakon, időzítve robban. */
 export class Grenade {
   fuse = FUSE;
+  /** Ebben a lépésben pattant (hanghoz). */
+  bounced = false;
   private p: Pt;
 
   constructor(readonly owner: Player, x: number, y: number, vx: number, vy: number, dt: number) {
@@ -88,7 +93,8 @@ export class Grenade {
     const vx = (p.x - p.px) * 0.998, vy = (p.y - p.py) * 0.998;
     p.px = p.x; p.py = p.y;
     p.x += vx; p.y += vy + 30 * dt * dt;
-    collidePoint(p, 0.1, w, 0.45, 0.75);
+    const speed = Math.hypot(vx, vy) / dt;
+    this.bounced = collidePoint(p, 0.1, w, 0.45, 0.75) && speed > 3;
   }
 
   draw(ctx: CanvasRenderingContext2D, s: number, time: number) {
@@ -137,6 +143,47 @@ export class FloatText implements Effect {
     ctx.font = `bold ${Math.round(0.38 * s)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(this.text, this.x * s, (this.y - this.age * 0.6) * s);
+    ctx.restore();
+  }
+}
+
+/** Szikrák, por, hódarabok: kis vonalkák, amelyek szétrepülnek és elhalványulnak. */
+export class Sparks implements Effect {
+  private age = 0;
+  private ps: { x: number; y: number; vx: number; vy: number }[] = [];
+  constructor(x: number, y: number, private color: string, n: number, speed: number, private life = 0.35, private gravity = 20, dirX = 0, dirY = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6);
+      this.ps.push({ x, y, vx: Math.cos(a) * v + dirX * speed, vy: Math.sin(a) * v + dirY * speed });
+    }
+  }
+  update(dt: number) {
+    for (const p of this.ps) { p.vy += this.gravity * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    return (this.age += dt) < this.life;
+  }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    ctx.save();
+    ctx.globalAlpha = 1 - this.age / this.life;
+    ctx.strokeStyle = this.color; ctx.lineWidth = Math.max(1.5, 0.035 * s); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const p of this.ps) { ctx.moveTo(p.x * s, p.y * s); ctx.lineTo((p.x - p.vx * 0.025) * s, (p.y - p.vy * 0.025) * s); }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** Táguló gyűrű (újraéledés). */
+export class Ring implements Effect {
+  private age = 0;
+  constructor(private x: number, private y: number, private color: string) {}
+  update(dt: number) { return (this.age += dt) < 0.45; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = this.age / 0.45;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 0.3 * s;
+    ctx.lineWidth = Math.max(2, 0.06 * s);
+    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, (0.3 + k * 1.2) * s, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }

@@ -62,6 +62,10 @@ export class Player {
   aiming = false;
   /** Ebben a lépésben lő a fegyverrel. */
   firing = false;
+  /** Ebben a lépésben ugrott: 1 talajról, 2 falról. */
+  jumped = 0;
+  /** Ebben a lépésben ért földet ekkora sebességgel (0, ha nem). */
+  landed = 0;
   swing = 0;
   private weaponCd = 0;
   private prevDrop = false;
@@ -118,6 +122,8 @@ export class Player {
   update(c: Controls, w: World, dt: number) {
     this.pushing = false;
     this.firing = false;
+    this.jumped = 0;
+    this.landed = 0;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
@@ -172,13 +178,13 @@ export class Player {
       if (this.grounded && this.groundOneway && c.moveY > 0.5) {
         this.drop = P.DROP; this.buffer = 0; this.grounded = false;
       } else if (this.coyote > 0) {
-        this.vy = -P.JUMP_V; jumped = true;
+        this.vy = -P.JUMP_V; jumped = true; this.jumped = 1;
       } else if (this.wallCoyote > 0) {
         this.vy = -P.WALLJUMP_VY;
         this.vx = this.lastWallDir * P.WALLJUMP_VX;
         this.facing = this.lastWallDir;
         this.lock = P.WALLJUMP_LOCK;
-        jumped = true;
+        jumped = true; this.jumped = 2;
       }
       if (jumped) { this.buffer = this.coyote = this.wallCoyote = 0; this.canCut = true; this.grounded = false; }
     }
@@ -186,7 +192,7 @@ export class Player {
     if (this.vy >= 0) this.canCut = false;
 
     // Mozgatás részlépésekben, hogy gyorsan se essen át a vonalakon
-    const wasGrounded = this.grounded;
+    const wasGrounded = this.grounded, vyBefore = this.vy;
     this.grounded = false; this.groundOneway = false; this.wallDir = 0;
     const steps = Math.max(1, Math.ceil((Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt) / (P.R * 0.5)));
     for (let i = 0; i < steps; i++) {
@@ -204,6 +210,7 @@ export class Player {
       if (!this.grounded) { this.x = sx; this.y = sy; this.vx = svx; this.vy = svy; this.wallDir = swd; }
     }
 
+    if (!wasGrounded && this.grounded) this.landed = vyBefore;
     if (this.sliding) this.facing = this.wallDir;
     if (this.grounded) this.phase += Math.abs(this.vx) * dt * 2.2;
 

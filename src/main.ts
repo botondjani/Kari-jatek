@@ -5,6 +5,7 @@ import { type InputSource, keyboardSources } from './input';
 import { Lobby } from './lobby';
 import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
+import { initAudio, isMuted, toggleMute } from './sfx';
 import { World } from './world';
 
 const DT = 1 / 60;
@@ -27,8 +28,8 @@ function setScreen(s: Screen) {
   editor.enabled = s === 'edit';
   paused = false;
   document.body.classList.remove('paused');
-  if (s === 'lobby') { game = null; releaseAll(); lobby.enter(); }
-  if (s === 'edit') game = null;
+  if (s === 'lobby' || s === 'edit') { game?.dispose(); game = null; }
+  if (s === 'lobby') { releaseAll(); lobby.enter(); }
   resetMenuEdges();
 }
 
@@ -41,6 +42,7 @@ addEventListener('resize', resize);
 resize();
 
 function startMatch() {
+  game?.dispose();
   game = new Game(new World(editor.level, canvas.width, canvas.height), { ...lobby.settings }, lobby.roster);
   setScreen('match');
 }
@@ -113,6 +115,12 @@ if (lightsSupported) {
   lightsBtn.onclick = () => requestLights().catch(() => {}).then(updateLightsBtn);
 } else lightsBtn.hidden = true;
 
+initAudio();
+const muteBtn = document.getElementById('mute')!;
+const updateMuteBtn = (m: boolean) => { muteBtn.textContent = m ? 'Ki' : 'Be'; };
+updateMuteBtn(isMuted());
+muteBtn.onclick = () => updateMuteBtn(toggleMute());
+
 document.getElementById('play')!.onclick = () => setScreen('lobby');
 document.getElementById('fullscreen')!.onclick = fullscreen;
 addEventListener('keydown', (e) => {
@@ -126,6 +134,7 @@ addEventListener('keydown', (e) => {
     if (screen === 'lobby') setScreen('edit');
     else if (screen === 'match' || screen === 'results') setScreen('lobby');
   } else if (e.code === 'KeyP' && screen === 'match') togglePause();
+  else if (e.code === 'KeyM') updateMuteBtn(toggleMute());
   else if (e.code === 'KeyL' && game) showSolid = !showSolid;
 });
 
