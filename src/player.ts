@@ -42,7 +42,14 @@ export class Player {
   facing = 1;
   phase = 0;
   alive = false;
-  lives: number = P.LIVES;
+  lives: number;
+  kills = 0;
+  deaths = 0;
+  /** Mikor esett ki végleg (játékidő); amíg játékban van, Infinity. */
+  outAt = Infinity;
+  /** Ki találta el utoljára és mikor (a kiütés jóváírásához). */
+  lastHitBy: Player | null = null;
+  lastHitAt = -Infinity;
   /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
   invuln = 0;
   pushAnim = 0;
@@ -72,7 +79,7 @@ export class Player {
   private canCut = false;
   private prevJump = false;
 
-  constructor(readonly color: string) {}
+  constructor(readonly color: string, lives: number = P.LIVES, readonly team = 0) { this.lives = lives; }
 
   get wantsRespawn() { return !this.alive && this.lives > 0 && this.respawnTimer <= 0; }
 
@@ -83,6 +90,7 @@ export class Player {
     this.invuln = P.INVULN;
     this.hp = P.HP;
     this.weapon = null;
+    this.lastHitBy = null;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */

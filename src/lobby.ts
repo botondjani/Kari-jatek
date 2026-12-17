@@ -1,0 +1,148 @@
+import { type Controls, type InputSource, NO_CONTROLS } from './input';
+
+export type Mode = 'ffa' | 'team';
+export interface Settings { mode: Mode; lives: number; /** perc, 0 = nincs időkorlát */ time: number }
+
+export const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
+export const TEAM_NAMES = ['Piros', 'Kék', 'Zöld', 'Sárga'];
+export const MAX_PLAYERS = 4;
+const TIMES = [0, 3, 5, 7, 10];
+const SETTINGS_KEY = 'kari.settings';
+
+export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string }
+
+function loadSettings(): Settings {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '');
+    if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time)) return s;
+  } catch { /* alapértékek */ }
+  return { mode: 'ffa', lives: 3, time: 5 };
+}
+
+/** Színkeverés fehérrel (a csapattársak árnyalatai). */
+function tint(hex: string, t: number) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const $ = (id: string) => document.getElementById(id)!;
+
+/**
+ * Lobbi: X-szel csatlakozás, ◀ ▶ csapatváltás, ○ kilépés, Options indítás.
+ * A beállításokat (mód, életek, idő) a laptopon egérrel lehet állítani.
+ */
+export class Lobby {
+  settings = loadSettings();
+  roster: Entry[] = [];
+  private prev = new Map<InputSource, Controls>();
+  private message = '';
+  private dirty = true;
+
+  constructor(private sources: InputSource[], private onStart: () => void) {
+    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
+      b.addEventListener('click', () => { this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
+    $('livesDown').onclick = () => { this.settings.lives = Math.max(1, this.settings.lives - 1); this.changed(); };
+    $('livesUp').onclick = () => { this.settings.lives = Math.min(9, this.settings.lives + 1); this.changed(); };
+    const stepTime = (d: number) => {
+      const i = TIMES.indexOf(this.settings.time);
+      this.settings.time = TIMES[Math.max(0, Math.min(TIMES.length - 1, i + d))];
+      this.changed();
+    };
+    $('timeDown').onclick = () => stepTime(-1);
+    $('timeUp').onclick = () => stepTime(1);
+    $('lobbyStart').onclick = () => this.tryStart();
+    document.querySelectorAll('#lobby button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
+  }
+
+  private changed() {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.recolor();
+  }
+
+  /** Belépéskor: az előző lenyomásokat elfelejti, hogy egy nyomva tartott gomb ne indítson azonnal. */
+  enter() {
+    this.prev.clear();
+    for (const s of this.sources) this.prev.set(s, s.read());
+    this.message = '';
+    this.recolor();
+  }
+
+  update() {
+    for (const src of this.sources) {
+      const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS;
+      this.prev.set(src, c);
+      const entry = this.roster.find((e) => e.src === src);
+      if (!entry) {
+        if (src.active() && !p.jump && this.roster.length < MAX_PLAYERS) this.join(src);
+        else if (c.start && !p.start) { this.tryStart(); return; }
+        continue;
+      }
+      if (c.back && !p.back) { this.leave(entry); continue; }
+      if (c.start && !p.start) { this.tryStart(); return; }
+      if (this.settings.mode === 'team' && c.moveX !== 0 && p.moveX === 0) {
+        entry.team = (entry.team + Math.sign(c.moveX) + 4) % 4;
+        this.recolor();
+      }
+    }
+  }
+
+  private join(src: InputSource) {
+    const used = new Set(this.roster.map((e) => e.slot));
+    const slot = [0, 1, 2, 3].find((i) => !used.has(i))!;
+    // Csapatmódban a kevesebb tagú csapatba (piros vagy kék) kerül
+    const count = (t: number) => this.roster.filter((e) => e.team === t).length;
+    const team = count(1) < count(0) ? 1 : 0;
+    this.roster.push({ src, slot, team, name: `${slot + 1}. játékos`, color: COLORS[slot] });
+    this.roster.sort((a, b) => a.slot - b.slot);
+    this.recolor();
+    src.rumble?.(0.3, 0.3, 120);
+  }
+
+  private leave(e: Entry) {
+    this.roster = this.roster.filter((x) => x !== e);
+    this.recolor();
+  }
+
+  /** Színek: egyéniben saját szín, csapatban a csapat színének árnyalatai. A fénycsík is ezt kapja. */
+  private recolor() {
+    this.message = '';
+    const seen = [0, 0, 0, 0];
+    for (const e of this.roster) {
+      e.color = this.settings.mode === 'ffa' ? COLORS[e.slot] : tint(COLORS[e.team], [0, 0.4, 0.65, 0.8][seen[e.team]++]);
+      e.src.setColor?.(e.color);
+    }
+    this.dirty = true;
+  }
+
+  tryStart() {
+    const teams = new Set(this.roster.map((e) => e.team));
+    if (!this.roster.length) this.message = 'Előbb csatlakozzatok: X a kontrolleren!';
+    else if (this.settings.mode === 'team' && this.roster.length > 1 && teams.size < 2) this.message = 'Legalább két csapat kell!';
+    else { this.onStart(); return; }
+    this.dirty = true;
+  }
+
+  /** A lobbi felülete (HTML, a kivetített képen). */
+  render() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    const s = this.settings;
+    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
+    $('lives').textContent = String(s.lives);
+    $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
+    $('lobbyMsg').textContent = this.message;
+    const card = (e: Entry) => `<div class="card" style="--c:${e.color}">${e.name}</div>`;
+    const roster = $('roster');
+    if (s.mode === 'ffa') {
+      roster.innerHTML = `<div class="col">${this.roster.map(card).join('') || '<div class="empty">Nyomj X-et a csatlakozáshoz!</div>'}</div>`;
+    } else {
+      const used = Math.max(1, ...this.roster.map((e) => e.team));
+      roster.innerHTML = Array.from({ length: used + 1 }, (_, t) =>
+        `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map(card).join('')}</div>`).join('');
+    }
+    $('lobbyHint').textContent = s.mode === 'team'
+      ? 'X: csatlakozás · ◀ ▶: csapatváltás · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő'
+      : 'X: csatlakozás · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő';
+  }
+}

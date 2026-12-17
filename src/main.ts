@@ -1,7 +1,8 @@
 import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
-import { keyboardSources } from './input';
+import { type InputSource, keyboardSources } from './input';
+import { Lobby } from './lobby';
 import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
 import { World } from './world';
@@ -11,31 +12,83 @@ const DT = 1 / 60;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const editor = new Editor(canvas);
-const sources = [...keyboardSources(), ...gamepadSources()];
+const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 
+type Screen = 'edit' | 'lobby' | 'match' | 'results';
+let screen: Screen = 'edit';
 let game: Game | null = null;
+let paused = false;
 let showSolid = true;
+const lobby = new Lobby(sources, () => startMatch());
+
+function setScreen(s: Screen) {
+  screen = s;
+  document.body.dataset.screen = s;
+  editor.enabled = s === 'edit';
+  paused = false;
+  document.body.classList.remove('paused');
+  if (s === 'lobby') { game = null; releaseAll(); lobby.enter(); }
+  if (s === 'edit') game = null;
+  resetMenuEdges();
+}
 
 function resize() {
   const dpr = devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
-  if (game) startPlay();
 }
 addEventListener('resize', resize);
 resize();
 
-function startPlay() {
-  editor.enabled = false;
-  document.body.classList.add('playing');
-  releaseAll();
-  game = new Game(new World(editor.level, canvas.width, canvas.height));
+function startMatch() {
+  game = new Game(new World(editor.level, canvas.width, canvas.height), { ...lobby.settings }, lobby.roster);
+  setScreen('match');
 }
 
-function stopPlay() {
-  editor.enabled = true;
-  document.body.classList.remove('playing');
-  game = null;
+function showResults() {
+  const r = game!.result();
+  const title = document.getElementById('resultTitle')!;
+  title.textContent = r.title;
+  title.style.color = r.color;
+  document.getElementById('resultRows')!.innerHTML = r.rows.map((x) =>
+    `<tr><td>${x.place}.</td><td style="color:${x.color}">${x.name}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.lives}</td></tr>`).join('');
+  setScreen('results');
+}
+
+function togglePause() {
+  paused = !paused;
+  document.body.classList.toggle('paused', paused);
+}
+
+// Menügombok a kontrollereken (Options, ○): csak a lenyomás pillanata számít
+const menuPrev = new Map<InputSource, { start: boolean; back: boolean }>();
+function resetMenuEdges() { for (const s of sources) { const c = s.read(); menuPrev.set(s, { start: c.start, back: c.back }); } }
+function menuPresses() {
+  let start = false, back = false;
+  for (const s of sources) {
+    const c = s.read(), p = menuPrev.get(s) ?? { start: false, back: false };
+    if (c.start && !p.start) start = true;
+    if (c.back && !p.back) back = true;
+    menuPrev.set(s, { start: c.start, back: c.back });
+  }
+  return { start, back };
+}
+
+function step(dt: number) {
+  if (screen === 'lobby') { lobby.update(); return; }
+  if (screen === 'match' && game) {
+    const m = menuPresses();
+    if (m.start) togglePause();
+    if (paused) { if (m.back) setScreen('lobby'); return; }
+    game.step(dt);
+    if (game.readyForResults) showResults();
+    return;
+  }
+  if (screen === 'results') {
+    const m = menuPresses();
+    if (m.start) startMatch();
+    else if (m.back) setScreen('lobby');
+  }
 }
 
 async function fullscreen() {
@@ -60,32 +113,40 @@ if (lightsSupported) {
   lightsBtn.onclick = () => requestLights().catch(() => {}).then(updateLightsBtn);
 } else lightsBtn.hidden = true;
 
-document.getElementById('play')!.onclick = startPlay;
+document.getElementById('play')!.onclick = () => setScreen('lobby');
 document.getElementById('fullscreen')!.onclick = fullscreen;
 addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
-  if (!game && e.code === 'KeyF') fullscreen();
-  else if (!game && e.code === 'Enter') startPlay();
-  else if (game && e.code === 'Escape') stopPlay();
-  else if (game && e.code === 'KeyL') showSolid = !showSolid;
+  if (e.code === 'KeyF' && screen === 'edit') fullscreen();
+  else if (e.code === 'Enter') {
+    if (screen === 'edit') setScreen('lobby');
+    else if (screen === 'lobby') lobby.tryStart();
+    else if (screen === 'results') startMatch();
+  } else if (e.code === 'Escape') {
+    if (screen === 'lobby') setScreen('edit');
+    else if (screen === 'match' || screen === 'results') setScreen('lobby');
+  } else if (e.code === 'KeyP' && screen === 'match') togglePause();
+  else if (e.code === 'KeyL' && game) showSolid = !showSolid;
 });
 
 function draw() {
-  if (!game) { editor.draw(ctx); return; }
+  if (screen === 'edit') { editor.draw(ctx); return; }
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  game.draw(ctx, showSolid);
+  if (screen === 'lobby') lobby.render();
+  if (game) game.draw(ctx, showSolid);
 }
 
 let last = performance.now(), acc = 0;
 function frame(t: number) {
   acc += Math.min(0.1, (t - last) / 1000);
   last = t;
-  while (acc >= DT) { game?.step(DT, sources); acc -= DT; }
+  while (acc >= DT) { step(DT); acc -= DT; }
   draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
-(window as any).kari = { editor, Player, World, Game, get game() { return game; } };
+(window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; } };
+setScreen('edit');

@@ -31,9 +31,10 @@ A valódi bútorok (asztal, szekrény, képkeret) teteje lesz a pálya.
 | R2 vagy ○ | fegyver használata |
 | △ | fegyver eldobása |
 | ↓ + X | leesés az átjárható platformról |
-| Options | szünet |
+| Options | lobbiban indítás, meccs közben szünet |
+| ○ (menüben) | lobbiban kilépés, szünetben/eredménynél vissza a lobbiba |
 
-- Csatlakozás: a lobbiban X-et nyomsz, és megkapod a következő szabad színt.
+- Csatlakozás: a lobbiban X-et nyomsz, és megkapod a következő szabad színt. Csapatmódban ◀ ▶ a csapatváltás.
 - **Rezgés**: találatkor, halálkor, robbanáskor (Gamepad API).
 - **Fénycsík**: a kontroller a játékos színére vált (WebHID; egyszer kell engedélyezni kontrollerenként, USB-n és Bluetooth-on is).
 - A billentyűzet fejlesztéshez és teszthez kell.

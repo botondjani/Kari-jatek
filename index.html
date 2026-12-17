@@ -35,7 +35,7 @@
       <span class="sep"></span>
       <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">Kontroller fények</button>
       <button id="fullscreen" title="F">Teljes képernyő</button>
-      <button id="play" class="primary" title="Enter">▶ Teszt</button>
+      <button id="play" class="primary" title="Enter">▶ Játék</button>
     </div>
     <div class="help">
       Két kattintás = egy vonal. A meredek tömör vonal fal. Shift: vízszintes/függőleges.
@@ -43,7 +43,37 @@
     </div>
   </div>
 
-  <div id="playHint">Kontroller: X ugrás/csatlakozás, □ lökés, R2/○ lövés, △ eldobás, jobb kar célzás · Esc: szerkesztő</div>
+  <div id="lobby" class="overlay">
+    <h1>Kari-játék</h1>
+    <div class="settings">
+      <div><span class="label">Mód</span>
+        <button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapat</button></div>
+      <div><span class="label">Életek</span>
+        <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
+      <div><span class="label">Időkorlát</span>
+        <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
+    </div>
+    <div id="roster"></div>
+    <div id="lobbyMsg"></div>
+    <button id="lobbyStart" class="primary big">Indítás</button>
+    <div id="lobbyHint" class="hint"></div>
+  </div>
+
+  <div id="results" class="overlay">
+    <h1 id="resultTitle"></h1>
+    <table>
+      <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th>Élet</th></tr></thead>
+      <tbody id="resultRows"></tbody>
+    </table>
+    <div class="hint">OPTIONS vagy Enter: új kör · ○ vagy Esc: lobbi</div>
+  </div>
+
+  <div id="pause" class="overlay">
+    <h1>Szünet</h1>
+    <div class="hint">OPTIONS vagy P: folytatás · ○ vagy Esc: lobbi</div>
+  </div>
+
+  <div id="playHint">Kontroller: X ugrás/csatlakozás, □ lökés, R2/○ lövés, △ eldobás, jobb kar célzás · OPTIONS: szünet · Esc: lobbi</div>
 
   <script type="module" src="./src/main.ts"></script>
 </body>

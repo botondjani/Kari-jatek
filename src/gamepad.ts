@@ -4,7 +4,7 @@ import { claimPressed, type Ds4, hexToRgb } from './lights';
 const DEAD = 0.25;
 const AIM_DEAD = 0.35;
 // Standard elrendezés (PS4): 0 X, 1 ○, 2 □, 3 △, 7 R2, 9 Options, 12–15 D-pad fel/le/bal/jobb
-const B = { cross: 0, circle: 1, square: 2, triangle: 3, r2: 7, down: 13, left: 14, right: 15 };
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, r2: 7, options: 9, down: 13, left: 14, right: 15 };
 
 /** PS4 kontroller a Gamepad API-n át; rezgés is, fénycsík a lights modulon át. */
 export class GamepadSource implements InputSource {
@@ -33,6 +33,7 @@ export class GamepadSource implements InputSource {
       moveX, moveY, aimX, aimY,
       jump: btn(B.cross), push: btn(B.square),
       fire: btn(B.r2) || btn(B.circle), drop: btn(B.triangle),
+      start: btn(B.options), back: btn(B.circle),
     };
   }
 

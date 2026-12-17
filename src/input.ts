@@ -4,9 +4,11 @@ export interface Controls {
   /** Célzás iránya; (0, 0), ha nem céloz (ilyenkor a nézési irányba lő). */
   aimX: number; aimY: number;
   jump: boolean; push: boolean; fire: boolean; drop: boolean;
+  /** Menügombok: Options (indítás, szünet) és ○ (vissza, kilépés). */
+  start: boolean; back: boolean;
 }
 
-export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, push: false, fire: false, drop: false };
+export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, push: false, fire: false, drop: false, start: false, back: false };
 
 export interface InputSource {
   readonly id: string;
@@ -42,6 +44,7 @@ export class KeyboardSource implements InputSource {
       fire: this.any(this.map.fire),
       drop: this.any(this.map.drop),
       aimX: 0, aimY: 0,
+      start: false, back: false,   // billentyűzeten az Enter/Esc a menügomb (main.ts)
     };
   }
   active() { return Object.values(this.map).some((c) => this.any(c)); }

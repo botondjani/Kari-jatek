@@ -13,6 +13,34 @@ button:hover { background: #3a3a4c; }
 button.active { background: #2f6fd0; border-color: #5c95ef; }
 button.primary { background: #1f8f4e; border-color: #38b56d; }
 #playHint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); color: #555; font-size: 13px; display: none; }
-body.playing #toolbar { display: none; }
-body.playing #playHint { display: block; }
-body.hidePanel #toolbar { display: none; }
+body:not([data-screen="edit"]) #toolbar, body.hidePanel #toolbar { display: none; }
+body[data-screen="match"] #playHint { display: block; }
+
+.overlay {
+  position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2.2vh; color: #eee; font-size: 2.4vh; text-align: center; pointer-events: none;
+}
+.overlay button, .overlay table { pointer-events: auto; }
+.overlay h1 { font-size: 7vh; margin: 0; text-shadow: 0 0 2vh currentColor; }
+.overlay .hint { color: #888; font-size: 2vh; }
+.overlay button { font-size: 2.4vh; padding: 0.6vh 1.4vh; }
+.overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
+body[data-screen="lobby"] #lobby, body[data-screen="results"] #results { display: flex; }
+#results { background: rgba(0, 0, 0, 0.88); }
+body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
+
+#lobby .settings { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
+#lobby .label { display: inline-block; width: 14vh; text-align: right; margin-right: 1.5vh; color: #aaa; }
+#lobby .val { display: inline-block; min-width: 10vh; font-weight: bold; }
+#roster { display: flex; gap: 6vh; min-height: 18vh; align-items: flex-start; }
+#roster .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
+#roster h3 { margin: 0 0 0.5vh; font-size: 3vh; }
+#roster .card {
+  border: 0.3vh solid var(--c); color: var(--c); box-shadow: 0 0 1.5vh var(--c);
+  border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
+}
+#roster .empty { color: #777; font-size: 3vh; }
+#lobbyMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
+#results table { border-collapse: collapse; font-size: 3vh; }
+#results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
+#results td { padding: 0.6vh 2.5vh; font-weight: bold; }
