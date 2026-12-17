@@ -1,51 +1,41 @@
 import { Editor } from './editor';
-import { type InputSource, keyboardSources } from './input';
+import { Game } from './game';
+import { gamepadSources } from './gamepad';
+import { keyboardSources } from './input';
+import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
-import { drawPlayer, drawWorld } from './render';
 import { World } from './world';
 
-const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
 const DT = 1 / 60;
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const editor = new Editor(canvas);
-const sources = keyboardSources();
+const sources = [...keyboardSources(), ...gamepadSources()];
 
-let mode: 'edit' | 'play' = 'edit';
-let world: World | null = null;
-let players: { src: InputSource; p: Player }[] = [];
+let game: Game | null = null;
 let showSolid = true;
 
 function resize() {
   const dpr = devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
-  if (world) world = new World(editor.level, canvas.width, canvas.height);
+  if (game) startPlay();
 }
 addEventListener('resize', resize);
 resize();
 
-function join(src: InputSource) {
-  const p = new Player(COLORS[players.length % COLORS.length]);
-  p.spawn(world!);
-  players.push({ src, p });
-}
-
 function startPlay() {
-  mode = 'play';
   editor.enabled = false;
   document.body.classList.add('playing');
-  world = new World(editor.level, canvas.width, canvas.height);
-  players = [];
-  join(sources[0]);
+  releaseAll();
+  game = new Game(new World(editor.level, canvas.width, canvas.height));
 }
 
 function stopPlay() {
-  mode = 'edit';
   editor.enabled = true;
   document.body.classList.remove('playing');
-  world = null;
+  game = null;
 }
 
 async function fullscreen() {
@@ -62,39 +52,40 @@ async function fullscreen() {
   await document.documentElement.requestFullscreen().catch(() => {});
 }
 
+// Kontroller fénycsík (WebHID)
+const lightsBtn = document.getElementById('lights') as HTMLButtonElement;
+const updateLightsBtn = () => { lightsBtn.textContent = `Kontroller fények (${lightCount()})`; };
+if (lightsSupported) {
+  initLights(updateLightsBtn).then(updateLightsBtn);
+  lightsBtn.onclick = () => requestLights().catch(() => {}).then(updateLightsBtn);
+} else lightsBtn.hidden = true;
+
 document.getElementById('play')!.onclick = startPlay;
 document.getElementById('fullscreen')!.onclick = fullscreen;
 addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
-  if (e.code === 'KeyF') fullscreen();
-  else if (mode === 'edit' && e.code === 'Enter') startPlay();
-  else if (mode === 'play' && e.code === 'Escape') stopPlay();
-  else if (mode === 'play' && e.code === 'KeyL') showSolid = !showSolid;
+  if (!game && e.code === 'KeyF') fullscreen();
+  else if (!game && e.code === 'Enter') startPlay();
+  else if (game && e.code === 'Escape') stopPlay();
+  else if (game && e.code === 'KeyL') showSolid = !showSolid;
 });
 
-function step(dt: number) {
-  if (mode !== 'play' || !world) return;
-  for (const s of sources) if (!players.some((pl) => pl.src === s) && s.active() && players.length < 4) join(s);
-  for (const { src, p } of players) p.update(src.read(), world, dt);
-}
-
 function draw() {
-  if (mode === 'edit' || !world) { editor.draw(ctx); return; }
+  if (!game) { editor.draw(ctx); return; }
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  drawWorld(ctx, world, showSolid);
-  for (const { p } of players) drawPlayer(ctx, p, world.ppu);
+  game.draw(ctx, showSolid);
 }
 
 let last = performance.now(), acc = 0;
 function frame(t: number) {
   acc += Math.min(0.1, (t - last) / 1000);
   last = t;
-  while (acc >= DT) { step(DT); acc -= DT; }
+  while (acc >= DT) { game?.step(DT, sources); acc -= DT; }
   draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-// Teszteléshez
-(window as any).kari = { editor, Player, World, get players() { return players; }, get world() { return world; } };
+// Automatikus tesztekhez
+(window as any).kari = { editor, Player, World, Game, get game() { return game; } };

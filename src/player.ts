@@ -22,7 +22,11 @@ export const P = {
   BUFFER: 0.12,
   DROP: 0.25,
   SNAP: 0.3,
-  RESPAWN: 1.0,
+  RESPAWN: 1.2,
+  INVULN: 2.0,
+  LIVES: 3,
+  PUSH_CD: 0.45,
+  PUSH_ANIM: 0.15,
 };
 
 export class Player {
@@ -34,6 +38,14 @@ export class Player {
   facing = 1;
   phase = 0;
   alive = false;
+  lives: number = P.LIVES;
+  /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
+  invuln = 0;
+  pushAnim = 0;
+  /** Ebben a lépésben lökött. */
+  pushing = false;
+  private pushCd = 0;
+  private prevPush = false;
   private respawnTimer = 0;
   private coyote = 0;
   private wallCoyote = 0;
@@ -46,19 +58,38 @@ export class Player {
 
   constructor(readonly color: string) {}
 
-  spawn(w: World) {
-    const p = w.spawnPoint();
+  get wantsRespawn() { return !this.alive && this.lives > 0 && this.respawnTimer <= 0; }
+
+  spawn(w: World, avoid: { x: number; y: number }[] = []) {
+    const p = w.spawnPoint(avoid);
     this.x = p.x; this.y = p.y; this.vx = this.vy = 0;
     this.alive = true; this.grounded = false; this.wallDir = 0;
+    this.invuln = P.INVULN;
+  }
+
+  /** Lökés vagy találat: a lendület felülírja a mozgást, rövid ideig gyengébb az irányítás. */
+  knockback(vx: number, vy: number, stun: number) {
+    this.vx = vx; this.vy = vy;
+    this.lock = Math.max(this.lock, stun);
+    this.grounded = false;
+    this.canCut = false;
   }
 
   get sliding() { return !this.grounded && this.wallDir !== 0 && this.vy > 0; }
 
   update(c: Controls, w: World, dt: number) {
+    this.pushing = false;
     if (!this.alive) {
-      if ((this.respawnTimer -= dt) <= 0) this.spawn(w);
+      this.respawnTimer -= dt;
       return;
     }
+    this.invuln = Math.max(0, this.invuln - dt);
+    this.pushAnim = Math.max(0, this.pushAnim - dt);
+    this.pushCd = Math.max(0, this.pushCd - dt);
+    if (c.push && !this.prevPush && this.pushCd <= 0) {
+      this.pushing = true; this.pushCd = P.PUSH_CD; this.pushAnim = P.PUSH_ANIM;
+    }
+    this.prevPush = c.push;
     const jumpPressed = c.jump && !this.prevJump;
     this.prevJump = c.jump;
     this.buffer = jumpPressed ? P.BUFFER : Math.max(0, this.buffer - dt);
@@ -72,7 +103,7 @@ export class Player {
     let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) : P.ACC_AIR;
     if (this.lock > 0) acc *= 0.25;
     this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
-    if (c.moveX) this.facing = Math.sign(c.moveX);
+    if (c.moveX && this.lock <= 0) this.facing = Math.sign(c.moveX);
 
     // Gravitáció, falon csúszás
     this.vy = Math.min(this.vy + P.GRAVITY * dt, P.MAX_FALL);
@@ -124,7 +155,9 @@ export class Player {
   }
 
   die() {
+    if (!this.alive) return;
     this.alive = false;
+    this.lives--;
     this.respawnTimer = P.RESPAWN;
   }
 

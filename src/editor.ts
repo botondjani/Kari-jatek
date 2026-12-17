@@ -1,6 +1,6 @@
 import { distPointSeg, type Vec } from './geom';
 import { type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
-import { drawFigure, ONEWAY_COLOR } from './render';
+import { drawFigure, IDLE, ONEWAY_COLOR } from './render';
 import { WALK_NY } from './world';
 
 type Tool = SegKind | 'spawn' | 'erase';
@@ -214,7 +214,7 @@ export class Editor {
     ctx.setLineDash([]);
 
     const s = this.level.charSize * ch;
-    const idle = { phase: 0, speed: 0, air: false, slide: false, facing: 1 };
+    const idle = IDLE;
     this.level.spawns.forEach((p, i) => {
       const hi = eraseHi?.kind === 'spawn' && eraseHi.index === i;
       drawFigure(ctx, p.x * cw, p.y * ch, s, hi ? '#ff3030' : '#3bff6a', idle, 0.8);

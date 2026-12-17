@@ -46,11 +46,18 @@ export class World {
     return s.ay + t * (s.by - s.ay);
   }
 
-  spawnPoint(): Vec {
-    if (this.spawns.length) {
-      const p = this.spawns[Math.floor(Math.random() * this.spawns.length)];
-      return { x: p.x, y: p.y };
+  /** Kezdőpont, lehetőleg távol a megadott pontoktól (a többi játékostól). */
+  spawnPoint(avoid: Vec[] = []): Vec {
+    const cands = this.spawns.length ? this.spawns.map((p) => ({ ...p })) : Array.from({ length: 8 }, () => this.randomFloorPoint());
+    let best = cands[0], bestD = -1;
+    for (const c of cands) {
+      const d = Math.min(Infinity, ...avoid.map((a) => Math.hypot(a.x - c.x, a.y - c.y))) + Math.random() * 0.5;
+      if (d > bestD) { bestD = d; best = c; }
     }
+    return best;
+  }
+
+  private randomFloorPoint(): Vec {
     const floors = this.segs.filter((s) => s.walkable);
     if (!floors.length) return { x: this.W / 2, y: 1 };
     const s = floors[Math.floor(Math.random() * floors.length)];

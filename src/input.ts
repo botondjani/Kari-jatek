@@ -1,11 +1,15 @@
 /** Egy játékos pillanatnyi irányítása. Később a gamepad és a telefon is ezt adja. */
-export interface Controls { moveX: number; moveY: number; jump: boolean }
+export interface Controls { moveX: number; moveY: number; jump: boolean; push: boolean }
 
 export interface InputSource {
   readonly id: string;
   read(): Controls;
   /** Nyom-e éppen valamit (csatlakozáshoz). */
   active(): boolean;
+  /** Rezgés, 0..1 erősséggel. */
+  rumble?(strong: number, weak: number, ms: number): void;
+  /** A játékos színe (pl. a kontroller fénycsíkjához). */
+  setColor?(color: string): void;
 }
 
 const down = new Set<string>();
@@ -17,7 +21,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 
-interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[] }
+interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[]; push: string[] }
 
 export class KeyboardSource implements InputSource {
   constructor(readonly id: string, private map: KeyMap) {}
@@ -27,12 +31,13 @@ export class KeyboardSource implements InputSource {
       moveX: (this.any(this.map.right) ? 1 : 0) - (this.any(this.map.left) ? 1 : 0),
       moveY: this.any(this.map.down) ? 1 : 0,
       jump: this.any(this.map.jump),
+      push: this.any(this.map.push),
     };
   }
   active() { return Object.values(this.map).some((c) => this.any(c)); }
 }
 
 export const keyboardSources = (): InputSource[] => [
-  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'] }),
-  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'] }),
+  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'], push: ['KeyE'] }),
+  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], push: ['Period'] }),
 ];
