@@ -28,6 +28,8 @@ export function initAudio() {
 }
 
 export const isMuted = () => muted;
+/** A zenének: a hangkimenet, ha már elindult (első kattintás vagy gombnyomás után). */
+export const audioOut = () => (ac ? { ac, master, noiseBuf } : null);
 export function toggleMute() {
   muted = !muted;
   localStorage.setItem('kari.muted', muted ? '1' : '0');
@@ -99,6 +101,24 @@ export const sfx = {
   join: (i: number) => tone({ type: 'square', f0: [440, 554, 659, 880][i % 4], dur: 0.12, vol: 0.1 }),
   beep: (high = false) => tone({ type: 'square', f0: high ? 880 : 440, dur: high ? 0.35 : 0.15, vol: 0.12 }),
   tick: () => tone({ type: 'square', f0: 1200, dur: 0.04, vol: 0.06 }),
+  // Lobbi és menü
+  leave: () => [659, 440].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.1, vol: 0.08, delay: i * 0.08 })),
+  toggle: (on: boolean) => tone({ type: 'triangle', f0: on ? 660 : 440, f1: on ? 990 : 330, dur: 0.1, vol: 0.12 }),
+  blip: () => tone({ type: 'square', f0: 700, dur: 0.04, vol: 0.06 }),
+  pause: (on: boolean) => [0, 1].forEach((i) => tone({ type: 'triangle', f0: (on ? [880, 440] : [440, 880])[i], dur: 0.09, vol: 0.12, delay: i * 0.08 })),
+  // Játékmódok
+  score: (pan: number) => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: i === 4 ? 0.5 : 0.1, vol: 0.14, pan, delay: i * 0.07 }));
+    noise({ dur: 1.1, vol: 0.12, f0: 900, f1: 1500, filter: 'bandpass', q: 0.7, pan, attack: 0.25, delay: 0.1 });   // ujjongás-szerű zúgás
+  },
+  capture: (pan: number) => [392, 523, 659].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.08, vol: 0.07, pan, delay: i * 0.06 })),
+  hillMove: (pan: number) => { noise({ dur: 0.5, vol: 0.2, f0: 400, f1: 3000, filter: 'bandpass', q: 2, pan, attack: 0.2 }); tone({ type: 'sine', f0: 300, f1: 900, dur: 0.5, vol: 0.1, pan }); },
+  siren: () => [0, 1, 2].forEach((i) => tone({ type: 'sawtooth', f0: 420, f1: 840, dur: 0.35, vol: 0.06, delay: i * 0.4 })),
+  sizzle: (pan: number) => { noise({ dur: 0.8, vol: 0.3, f0: 6000, f1: 2000, filter: 'highpass', pan, attack: 0.02 }); tone({ type: 'sine', f0: 200, f1: 60, dur: 0.5, vol: 0.2, pan }); },
+  crateLand: (pan: number) => { noise({ dur: 0.18, vol: 0.35, f0: 500, f1: 80, pan }); tone({ type: 'triangle', f0: 180, f1: 120, dur: 0.08, vol: 0.15, pan }); },
+  streak: (n: number, pan: number) => Array.from({ length: n }, (_, i) => tone({ type: 'square', f0: 660 * 2 ** (i / 4), dur: 0.07, vol: 0.08, pan, delay: i * 0.06 })),
+  /** Kiesett (elfogyott az élete): szomorú trombita. */
+  out: (pan: number) => [392, 370, 349, 330].forEach((f, i) => tone({ type: 'sawtooth', f0: f, f1: i === 3 ? 280 : f, dur: i === 3 ? 0.6 : 0.22, vol: 0.07, pan, delay: i * 0.25 })),
   fanfare: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone({ type: 'square', f0: f, dur: i === 5 ? 0.5 : 0.12, vol: 0.1, delay: i * 0.12 })),
 };
 
@@ -121,4 +141,29 @@ export function engine() {
     },
     stop() { g.gain.setTargetAtTime(0, ac!.currentTime, 0.1); o.stop(ac!.currentTime + 0.5); lfo.stop(ac!.currentTime + 0.5); },
   };
+}
+
+/**
+ * Magyar bemondó a böngésző beépített felolvasójával. Csak akkor szól, ha van magyar hang
+ * (Windowson pl. „Microsoft Szabolcs”, ha a magyar nyelvi csomag fent van); különben csendben marad.
+ */
+let huVoice: SpeechSynthesisVoice | null = null;
+let speechOn = localStorage.getItem('kari.voice') !== '0';
+if ('speechSynthesis' in window) {
+  const pick = () => { huVoice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('hu')) ?? null; };
+  pick();
+  speechSynthesis.addEventListener?.('voiceschanged', pick);
+}
+export const hasVoice = () => !!huVoice;
+export const isVoiceOn = () => speechOn;
+export function toggleVoice() { speechOn = !speechOn; localStorage.setItem('kari.voice', speechOn ? '1' : '0'); if (!speechOn) speechSynthesis.cancel(); return speechOn; }
+export function say(text: string, interrupt = false) {
+  if (!huVoice || muted || !speechOn || !ac) return;
+  try {   // a felolvasó hibája soha nem állíthatja meg a játékot
+    if (interrupt) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = huVoice.lang; u.rate = 1.1; u.pitch = 1.1;
+    u.voice = huVoice;
+    speechSynthesis.speak(u);
+  } catch { /* nincs hang */ }
 }

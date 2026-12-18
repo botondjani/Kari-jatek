@@ -8,7 +8,8 @@ import { initLights, lightCount, lightsSupported, releaseAll, requestLights } fr
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
 import { PhoneHost } from './phonehost';
-import { initAudio, isMuted, toggleMute } from './sfx';
+import { hasVoice, initAudio, isMuted, isVoiceOn, sfx, toggleMute, toggleVoice } from './sfx';
+import { isMusicOn, setMood, toggleMusic } from './music';
 import { World } from './world';
 
 const DT = 1 / 60;
@@ -79,6 +80,7 @@ function showResults() {
 
 function togglePause() {
   paused = !paused;
+  sfx.pause(paused);
   document.body.classList.toggle('paused', paused);
 }
 
@@ -140,6 +142,14 @@ const muteBtn = document.getElementById('mute')!;
 const updateMuteBtn = (m: boolean) => { muteBtn.textContent = m ? 'Ki' : 'Be'; };
 updateMuteBtn(isMuted());
 muteBtn.onclick = () => updateMuteBtn(toggleMute());
+const musicBtn = document.getElementById('music')!, voiceBtn = document.getElementById('voice')!;
+const updateMusicBtn = () => { musicBtn.textContent = isMusicOn() ? 'Be' : 'Ki'; };
+// A magyar hang később töltődik be, ezért a gomb felirata időnként frissül
+const updateVoiceBtn = () => { voiceBtn.textContent = !hasVoice() ? 'nincs magyar hang' : isVoiceOn() ? 'Be' : 'Ki'; voiceBtn.classList.toggle('dim', !hasVoice()); };
+updateMusicBtn(); updateVoiceBtn();
+setInterval(updateVoiceBtn, 2000);
+musicBtn.onclick = () => { toggleMusic(); updateMusicBtn(); };
+voiceBtn.onclick = () => { toggleVoice(); updateVoiceBtn(); };
 
 document.getElementById('play')!.onclick = () => setScreen('lobby');
 document.getElementById('fullscreen')!.onclick = fullscreen;
@@ -155,6 +165,8 @@ addEventListener('keydown', (e) => {
     else if (screen === 'match' || screen === 'results') setScreen('lobby');
   } else if (e.code === 'KeyP' && screen === 'match') togglePause();
   else if (e.code === 'KeyM') updateMuteBtn(toggleMute());
+  else if (e.code === 'KeyN') { toggleMusic(); updateMusicBtn(); }
+  else if (e.code === 'KeyB') { toggleVoice(); updateVoiceBtn(); }
   else if (e.code === 'KeyL' && game) showSolid = !showSolid;
 });
 
@@ -182,11 +194,21 @@ function draw() {
   if (game) game.draw(ctx, showSolid);
 }
 
+/** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
+function currentMood() {
+  if (screen === 'lobby' || screen === 'results') return 'lobby';
+  if (screen !== 'match' || !game) return 'off';
+  if (paused) return 'pause';
+  if (game.countdown > 0 || game.finished) return 'off';
+  return game.timeLeft <= 60 ? 'finale' : 'match';
+}
+
 let last = performance.now(), acc = 0;
 function frame(t: number) {
   acc += Math.min(0.1, (t - last) / 1000);
   last = t;
   while (acc >= DT) { step(DT); acc -= DT; }
+  setMood(currentMood());
   draw();
   requestAnimationFrame(frame);
 }

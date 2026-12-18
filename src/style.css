@@ -88,3 +88,6 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #qr svg { width: 100%; height: 100%; display: block; }
 #phoneBox:not([data-status="ready"]) #qr { opacity: 0.15; }
 #roster .ph.lost { opacity: 0.35; text-decoration: line-through; }
+
+#lobby .val.dim { color: #666; font-weight: normal; font-size: 0.8em; }
+#lobby .label.inl { width: auto; margin-left: 3vh; }

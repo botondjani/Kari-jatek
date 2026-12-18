@@ -37,6 +37,11 @@ A valódi bútorok teteje lesz a pálya.
 
 Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyilak, pont, perjel · M némítás · Esc vissza.
 
+### Hang
+- **M**: minden hang ki/be · **N**: zene ki/be · **B**: bemondó ki/be (a lobbiban gombbal is).
+- Háttérzene: a lobbiban nyugodt, meccs közben pörgős, az utolsó percben gyorsabb; szünetben elhalkul.
+- Bemondó: kimondja a játékot, a „Harc!”-ot, a kieséseket, a sorozatokat (Dupla!) és a győztest. Csak akkor szól, ha a Windowsban van magyar hang (Beállítások → Idő és nyelv → Nyelv → Magyar → Beszéd). Ha nincs, a lobbiban „nincs magyar hang” látszik.
+
 ### Telefon mint kontroller
 Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lövés gombot elhúzva lehet célozni. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
 

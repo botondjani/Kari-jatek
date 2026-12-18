@@ -102,7 +102,7 @@ export class Lobby {
     $('roster').addEventListener('click', (ev) => {
       const slot = (ev.target as HTMLElement).closest<HTMLElement>('[data-slot]')?.dataset.slot;
       const e = this.roster.find((x) => String(x.slot) === slot);
-      if (e) { e.easy = !e.easy; this.dirty = true; }
+      if (e) { e.easy = !e.easy; this.dirty = true; sfx.toggle(e.easy); }
     });
     const stepGoal = (d: number) => {
       const g = GAMES[this.settings.game].goal!, vs = g.values, i = vs.indexOf(goalOf(this.settings));
@@ -161,11 +161,12 @@ export class Lobby {
         continue;
       }
       if (c.back && !p.back) { this.leave(entry); continue; }
-      if (c.drop && !p.drop) { entry.easy = !entry.easy; this.dirty = true; src.rumble?.(0.2, 0.2, 80); }
+      if (c.drop && !p.drop) { entry.easy = !entry.easy; this.dirty = true; src.rumble?.(0.2, 0.2, 80); sfx.toggle(entry.easy); }
       if (c.start && !p.start) { this.tryStart(); return; }
       if (this.settings.mode === 'team' && c.moveX !== 0 && p.moveX === 0) {
         entry.team = (entry.team + Math.sign(c.moveX) + 4) % 4;
         this.recolor();
+        sfx.blip();
       }
     }
   }
@@ -186,6 +187,7 @@ export class Lobby {
   private leave(e: Entry) {
     this.roster = this.roster.filter((x) => x !== e);
     this.recolor();
+    sfx.leave();
   }
 
   /** Színek: egyéniben saját szín, csapatban a csapat színének árnyalatai. A fénycsík is ezt kapja. */
@@ -217,6 +219,7 @@ export class Lobby {
     else if (this.settings.mode === 'team' && this.roster.length > 1 && teams.size < 2) this.message = 'Legalább két csapat kell!';
     else { this.onStart(); return; }
     this.dirty = true;
+    sfx.blip();
   }
 
   /** Külső változás (pl. telefon csatlakozott/lecsatlakozott): újrarajzolás. */
