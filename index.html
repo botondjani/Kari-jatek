@@ -31,6 +31,8 @@
       <button id="generate" title="G">🎲 Véletlen platformok</button>
     </div>
     <div class="row">
+      <button id="editBack" title="Mentés nélkül vissza a pályaválasztóba">◀ Vissza</button>
+      <span class="sep"></span>
       <input id="levelName" placeholder="Pálya neve" />
       <span class="sep"></span>
       <button id="export">Export</button>
@@ -46,6 +48,12 @@
       Gyors pálya: elég a padlót és 1-2 bútor tetejét berajzolni (vagy semmit), a 🎲 (G) köréjük tesz platformokat. Nem tetszik? Nyomd meg újra.
     </div>
   </div>
+
+  <!-- Felső sáv a menükben: vissza gomb és hol tartunk -->
+  <nav id="topbar">
+    <button id="levelsBack" class="back" title="○ vagy Esc">◀ Vissza</button>
+    <div id="steps"><button data-step="lobby">1. Játékosok és játék</button><span class="sep">›</span><button data-step="levels">2. Pálya</button><span class="sep">›</span><span class="last">3. Harc!</span></div>
+  </nav>
 
   <div id="lobby" class="overlay">
     <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
@@ -74,9 +82,9 @@
 
   <div id="levels" class="overlay">
     <h1>Melyik pályán?</h1>
+    <div id="levelsGame"></div>
     <div id="levelGrid"></div>
     <div id="levelsMsg"></div>
-    <div><button id="levelsBack">◀ Vissza</button></div>
     <div id="levelsHint" class="hint"></div>
   </div>
 
@@ -86,6 +94,11 @@
       <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th id="resultScoreHead">Élet</th><th title="Győzelmek ma este">🏆</th></tr></thead>
       <tbody id="resultRows"></tbody>
     </table>
+    <div class="actions">
+      <button id="rAgain" class="primary big">↻ Új kör ugyanitt</button>
+      <button id="rLevels" class="big">Másik pálya</button>
+      <button id="rLobby" class="big">◀ Lobbi</button>
+    </div>
     <div class="hint">OPTIONS vagy Enter: új kör ugyanitt · □ vagy L: másik pálya · ○ vagy Esc: lobbi</div>
   </div>
 

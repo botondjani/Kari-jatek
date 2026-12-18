@@ -27,6 +27,10 @@ export class Editor {
   private name: string | null = null;
   /** „Kész”: mentés után ide megy tovább. */
   onDone: (name: string) => void = () => {};
+  /** „Vissza”: mentés nélkül ide megy. */
+  onBack: () => void = () => {};
+  /** A pálya megnyitáskor (a Vissza ehhez hasonlítva kérdez rá az elvetésre). */
+  private opened = '';
   private tool: Tool = 'solid';
   private pending: Vec | null = null;
   private mouse: Vec | null = null;
@@ -181,7 +185,14 @@ export class Editor {
     this.undoStack = [];
     this.pending = null;
     saveCurrent(this.level);
+    this.opened = JSON.stringify(this.level);
     $<HTMLInputElement>('levelName').value = this.name ?? '';
+  }
+
+  /** Vissza mentés nélkül; ha változott a pálya, előbb rákérdez. */
+  back() {
+    if (JSON.stringify(this.level) !== this.opened && !confirm('Mentés nélkül lépsz ki? A változtatások elvesznek.')) return;
+    this.onBack();
   }
 
   /** Mentés a beírt néven (átnevezésnél a régi név törlődik), majd tovább. Üres pályát nem ment. */
@@ -215,6 +226,7 @@ export class Editor {
       if (confirm('Biztosan törlöd a teljes pályát?')) this.change(() => { this.level = { ...emptyLevel(), charSize: this.level.charSize }; });
     };
     $('done').onclick = () => this.done();
+    $('editBack').onclick = () => this.back();
     $('levelName').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.done(); });
     $('export').onclick = () => {
       const name = $<HTMLInputElement>('levelName').value.trim() || 'palya';

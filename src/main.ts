@@ -37,6 +37,7 @@ const picker = new LevelPicker(sources,
   () => setScreen('lobby'),
   () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: ○ vissza a lobbiba, ott X a kontrolleren!'));
 editor.onDone = () => setScreen('levels');
+editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
 const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); });
 let qrFor = '';
@@ -61,7 +62,7 @@ function setScreen(s: Screen) {
   document.body.classList.remove('paused');
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; }
   if (s === 'lobby') { releaseAll(); lobby.enter(); }
-  if (s === 'levels') picker.enter();
+  if (s === 'levels') { picker.enter(); document.getElementById('levelsGame')!.textContent = lobby.summary(); }
   resetMenuEdges();
 }
 
@@ -108,6 +109,13 @@ click('pResume', () => { if (paused) togglePause(); });
 click('pRestart', () => startMatch());
 click('pLevels', () => setScreen('levels'));
 click('pLobby', () => setScreen('lobby'));
+// Eredmény után; felső sáv lépései
+click('rAgain', () => { if (screen === 'results') startMatch(); });
+click('rLevels', () => setScreen('levels'));
+click('rLobby', () => setScreen('lobby'));
+document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => {
+  b.onclick = () => { b.blur(); if (b.dataset.step === 'lobby') setScreen('lobby'); else if (screen === 'lobby') lobby.tryStart(); };
+});
 const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = showSolid ? 'Látszik' : 'Rejtve'; };
 click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 

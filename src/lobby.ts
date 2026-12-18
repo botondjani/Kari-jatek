@@ -237,6 +237,16 @@ export class Lobby {
   /** Külső változás (pl. telefon csatlakozott/lecsatlakozott): újrarajzolás. */
   refresh() { this.dirty = true; }
 
+  /** A választott játék röviden (a pályaválasztó fölé). */
+  summary() {
+    const s = this.settings, goal = s.mix ? undefined : GAMES[s.game].goal, practice = !s.mix && s.game === 'practice';
+    const parts = [s.mix ? '🎲 Vegyes' : GAMES[s.game].name, s.mode === 'team' ? 'csapatban' : 'mindenki mindenki ellen'];
+    if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice) parts.push(`${s.lives} élet`);
+    if (!practice) parts.push(s.time ? `${s.time} perc` : 'nincs időkorlát');
+    parts.push(`${this.roster.length} játékos`);
+    return parts.join(' · ');
+  }
+
   /** A lobbi felülete (HTML, a kivetített képen). */
   render() {
     if (!this.dirty) return;

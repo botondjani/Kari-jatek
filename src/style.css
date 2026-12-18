@@ -27,6 +27,19 @@ body[data-screen="match"] #playHint { display: block; }
 .overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
 body[data-screen="lobby"] #lobby, body[data-screen="levels"] #levels, body[data-screen="results"] #results { display: flex; }
 #results { background: rgba(0, 0, 0, 0.88); }
+#results .actions { display: flex; gap: 2vh; }
+
+/* Felső sáv a menükben */
+#topbar { position: fixed; top: 2vh; left: 2vh; display: none; align-items: center; gap: 3vh; z-index: 2; }
+body[data-screen="lobby"] #topbar, body[data-screen="levels"] #topbar { display: flex; }
+#topbar .back { font-size: 2.8vh; padding: 0.8vh 2.4vh; }
+body[data-screen="lobby"] #levelsBack { display: none; }
+#steps { display: flex; align-items: center; gap: 1vh; font-size: 2vh; color: #666; }
+#steps button { font-size: 2vh; background: none; border: none; color: #888; padding: 0.4vh 0.8vh; }
+#steps button:hover { color: #fff; }
+#steps .last { padding: 0 0.8vh; }
+body[data-screen="lobby"] #steps [data-step="lobby"], body[data-screen="levels"] #steps [data-step="levels"] { color: #fff; font-weight: bold; border-bottom: 0.3vh solid #5c95ef; border-radius: 0; }
+#levelsGame { color: #9fd3ff; font-size: 2.4vh; }
 body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
 #pause .menu { display: flex; flex-direction: column; gap: 1.4vh; min-width: 40vh; }
 #pause .settings { display: flex; flex-direction: column; gap: 1.2vh; margin-top: 2vh; }
