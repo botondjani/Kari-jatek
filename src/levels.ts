@@ -20,6 +20,8 @@ export class LevelPicker {
     private sources: InputSource[],
     private onPlay: (name: string, level: Level) => void,
     private onEdit: (name: string | null) => void,
+    /** Új véletlen pálya a szerkesztőben. */
+    private onGenerate: () => void,
     private onBack: () => void,
     /** Indulhat-e a meccs; ha nem, az ok (kiírjuk). */
     private canPlay: () => string | null,
@@ -28,7 +30,7 @@ export class LevelPicker {
       const t = ev.target as HTMLElement, card = t.closest<HTMLElement>('[data-i]');
       if (!card) return;
       const i = +card.dataset.i!, name = this.names[i];
-      if (name === undefined) { this.onEdit(null); return; }   // + Új pálya
+      if (name === undefined) { this.extra(i); return; }   // + Új pálya / 🎲
       if (t.closest('.edit')) this.onEdit(name);
       else if (t.closest('.del')) {
         if (confirm(`Biztosan törlöd a(z) „${name}” pályát?`)) { deleteNamed(name); this.enter(); }
@@ -51,7 +53,8 @@ export class LevelPicker {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
       this.prev.set(s, c);
       if (c.moveX !== 0 && p.moveX === 0) {
-        this.sel = (this.sel + Math.sign(c.moveX) + this.names.length + 1) % (this.names.length + 1);
+        const n = this.names.length + 2;
+        this.sel = (this.sel + Math.sign(c.moveX) + n) % n;
         sfx.blip();
         this.mark();
       }
@@ -60,10 +63,13 @@ export class LevelPicker {
     }
   }
 
-  /** A kiválasztott pálya indítása (az „Új pálya” kártyán: szerkesztő). */
+  /** Az utolsó két kártya: üres új pálya, vagy véletlen pálya. */
+  private extra(i: number) { if (i === this.names.length) this.onEdit(null); else this.onGenerate(); }
+
+  /** A kiválasztott pálya indítása (az utolsó két kártyán: szerkesztő). */
   play() {
     const name = this.names[this.sel];
-    if (name === undefined) { this.onEdit(null); return; }
+    if (name === undefined) { this.extra(this.sel); return; }
     const why = this.canPlay();
     if (why) { $('levelsMsg').textContent = why; sfx.blip(); return; }
     const l = loadNamed(name);
@@ -81,14 +87,15 @@ export class LevelPicker {
     grid.innerHTML = this.names.map((n, i) =>
       `<div class="lv" data-i="${i}"><canvas width="320" height="180"></canvas><div class="nm">${esc(n)}</div>`
       + '<button class="edit" title="Szerkesztés">✎</button><button class="del" title="Törlés">🗑</button></div>').join('')
-      + `<div class="lv new" data-i="${this.names.length}"><div class="plus">+</div><div class="nm">Új pálya</div></div>`;
+      + `<div class="lv new" data-i="${this.names.length}"><div class="plus">+</div><div class="nm">Új pálya</div></div>`
+      + `<div class="lv new" data-i="${this.names.length + 1}"><div class="plus">🎲</div><div class="nm">Véletlen pálya</div></div>`;
     grid.querySelectorAll('canvas').forEach((cv, i) => {
       const l = loadNamed(this.names[i]);
       if (l) drawThumb(cv, l);
     });
     $('levelsHint').textContent = this.names.length
       ? '◀ ▶: választás · X vagy kattintás: indítás · ✎: szerkesztés · ○ vagy Esc: vissza'
-      : 'Még nincs pálya: rajzolj egyet a falon lévő bútorokra!';
+      : 'Még nincs pálya: rajzolj egyet a falon lévő bútorokra, vagy kérj egy véletlent (🎲)!';
     this.mark();
   }
 }

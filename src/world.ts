@@ -11,6 +11,8 @@ export interface WSeg {
   /** Egységnyi normál, felfelé (ny <= 0) mutat. */
   nx: number; ny: number;
   walkable: boolean;
+  /** Generált (nem valódi bútor): a játékban jól látszó vonallal rajzoljuk. */
+  virtual: boolean;
   /** Ugródeszkánál: mikor pattant fel róla valaki utoljára (játékidő, csak a rajzoláshoz). */
   hitAt?: number;
 }
@@ -36,7 +38,7 @@ export class World {
       const len = Math.hypot(bx - ax, by - ay) || 1;
       let nx = (by - ay) / len, ny = -(bx - ax) / len;
       if (ny > 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
-      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY };
+      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY, virtual: !!s.gen };
     });
     this.spawns = level.spawns.map((p) => ({ x: p.x * this.W, y: p.y * this.H }));
   }

@@ -4,7 +4,7 @@ import type { Vec } from './geom';
 export type SegKind = 'solid' | 'oneway' | 'spring';
 
 /** Szakasz a vetített kép arányában (0..1) megadott koordinátákkal. */
-export interface Seg { a: Vec; b: Vec; kind: SegKind }
+export interface Seg { a: Vec; b: Vec; kind: SegKind; /** Véletlen generált (nem valódi bútor): a játékban jól látszik. */ gen?: boolean }
 
 export interface Level {
   segs: Seg[];

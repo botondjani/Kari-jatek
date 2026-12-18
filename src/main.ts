@@ -33,6 +33,7 @@ const lobby = new Lobby(sources, () => setScreen('levels'));
 const picker = new LevelPicker(sources,
   (name, l) => { level = l; setLastLevelName(name); startMatch(); },
   (name) => { editor.open(name); setScreen('edit'); },
+  () => { editor.open(null); editor.generate(); setScreen('edit'); },
   () => setScreen('lobby'),
   () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: ○ vissza a lobbiba, ott X a kontrolleren!'));
 editor.onDone = () => setScreen('levels');
@@ -94,7 +95,21 @@ function togglePause() {
   paused = !paused;
   sfx.pause(paused);
   document.body.classList.toggle('paused', paused);
+  if (paused) updateLinesBtn();
 }
+
+// Menü meccs közben (⚙, Esc, OPTIONS): folytatás, újrakezdés, pályaváltás, lobbi, beállítások
+const click = (id: string, fn: () => void) => {
+  const b = document.getElementById(id)!;
+  b.onclick = () => { b.blur(); fn(); };
+};
+click('menuBtn', () => { if (screen === 'match' && !paused) togglePause(); });
+click('pResume', () => { if (paused) togglePause(); });
+click('pRestart', () => startMatch());
+click('pLevels', () => setScreen('levels'));
+click('pLobby', () => setScreen('lobby'));
+const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = showSolid ? 'Látszik' : 'Rejtve'; };
+click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 
 // Menügombok a kontrollereken (Options, ○): csak a lenyomás pillanata számít
 type MenuKeys = { start: boolean; back: boolean; push: boolean };
@@ -154,14 +169,14 @@ if (lightsSupported) {
 } else lightsBtn.hidden = true;
 
 initAudio();
-const muteBtn = document.getElementById('mute')!;
-const updateMuteBtn = (m: boolean) => { muteBtn.textContent = m ? 'Ki' : 'Be'; };
+const muteBtns = [document.getElementById('mute')!, document.getElementById('pMute')!];
+const updateMuteBtn = (m: boolean) => { for (const b of muteBtns) b.textContent = m ? 'Ki' : 'Be'; };
 updateMuteBtn(isMuted());
-muteBtn.onclick = () => updateMuteBtn(toggleMute());
-const musicBtn = document.getElementById('music')!;
-const updateMusicBtn = () => { musicBtn.textContent = isMusicOn() ? 'Be' : 'Ki'; };
+for (const b of muteBtns) b.onclick = () => { b.blur(); updateMuteBtn(toggleMute()); };
+const musicBtns = [document.getElementById('music')!, document.getElementById('pMusic')!];
+const updateMusicBtn = () => { for (const b of musicBtns) b.textContent = isMusicOn() ? 'Be' : 'Ki'; };
 updateMusicBtn();
-musicBtn.onclick = () => { toggleMusic(); updateMusicBtn(); };
+for (const b of musicBtns) b.onclick = () => { b.blur(); toggleMusic(); updateMusicBtn(); };
 
 document.querySelectorAll<HTMLButtonElement>('[data-act="fullscreen"]').forEach((b) => { b.onclick = () => { b.blur(); fullscreen(); }; });
 addEventListener('keydown', (e) => {
@@ -174,12 +189,13 @@ addEventListener('keydown', (e) => {
     else if (screen === 'results') startMatch();
   } else if (e.code === 'Escape') {
     if (screen === 'edit') editor.done();
-    else if (screen === 'levels' || screen === 'match' || screen === 'results') setScreen('lobby');
+    else if (screen === 'match') togglePause();
+    else if (screen === 'levels' || screen === 'results') setScreen('lobby');
   } else if (e.code === 'KeyL' && screen === 'results') setScreen('levels');
   else if (e.code === 'KeyP' && screen === 'match') togglePause();
   else if (e.code === 'KeyM') updateMuteBtn(toggleMute());
   else if (e.code === 'KeyN') { toggleMusic(); updateMusicBtn(); }
-  else if (e.code === 'KeyL' && game) showSolid = !showSolid;
+  else if (e.code === 'KeyL' && game) { showSolid = !showSolid; updateLinesBtn(); }
 });
 
 /** Lobbi: a csatlakozott játékosok kis figurái futnak és ugrálnak a kép alján. */

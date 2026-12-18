@@ -1,5 +1,6 @@
 import { distPointSeg, type Vec } from './geom';
 import { deleteNamed, type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
+import { generateLevel } from './generate';
 import { type ReachProblem, reachProblems } from './reach';
 import { drawFigure, drawSpring, IDLE, ONEWAY_COLOR, SPRING_COLOR } from './render';
 import { WALK_NY, World } from './world';
@@ -157,12 +158,19 @@ export class Editor {
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.resize(1 / 1.08);
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.resize(1.08);
     else if (e.code === 'KeyH') document.body.classList.toggle('hidePanel');
+    else if (e.code === 'KeyG') this.generate();
   }
 
   private setTool(t: Tool) {
     this.tool = t;
     this.pending = null;
     document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+  }
+
+  /** Véletlen platformok a kézzel rajzolt vonalak köré (az előző generáltakat lecseréli). */
+  generate() {
+    this.pending = null;
+    this.change(() => { this.level = generateLevel(this.level, innerWidth / innerHeight); });
   }
 
   /** Mentett pálya megnyitása, vagy új (üres) pálya. */
@@ -202,6 +210,7 @@ export class Editor {
     $('sizeDown').onclick = () => this.resize(1 / 1.08);
     $('sizeUp').onclick = () => this.resize(1.08);
     $('undo').onclick = () => this.undo();
+    $('generate').onclick = () => this.generate();
     $('clear').onclick = () => {
       if (confirm('Biztosan törlöd a teljes pályát?')) this.change(() => { this.level = { ...emptyLevel(), charSize: this.level.charSize }; });
     };

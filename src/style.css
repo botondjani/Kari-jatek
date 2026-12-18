@@ -27,7 +27,16 @@ body[data-screen="match"] #playHint { display: block; }
 .overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
 body[data-screen="lobby"] #lobby, body[data-screen="levels"] #levels, body[data-screen="results"] #results { display: flex; }
 #results { background: rgba(0, 0, 0, 0.88); }
-body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
+body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
+#pause .menu { display: flex; flex-direction: column; gap: 1.4vh; min-width: 40vh; }
+#pause .settings { display: flex; flex-direction: column; gap: 1.2vh; margin-top: 2vh; }
+#pause .label { color: #aaa; margin: 0 1vh 0 2vh; }
+#menuBtn {
+  position: fixed; top: 1.5vh; right: 1.5vh; display: none; font-size: 3.2vh; line-height: 1; padding: 0.6vh 1vh;
+  opacity: 0.35; background: rgba(40, 40, 52, 0.8); border-radius: 1vh;
+}
+#menuBtn:hover { opacity: 1; }
+body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 
 #lobby .settings { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
 #lobby .label { display: inline-block; width: 14vh; text-align: right; margin-right: 1.5vh; color: #aaa; }

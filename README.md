@@ -15,14 +15,16 @@ A valódi bútorok teteje lesz a pálya.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
+   - **🎲 Véletlen platformok** (G): elég a padlót és 1-2 bútor tetejét berajzolni (vagy semmit), a játék köréjük tesz tükrös, átjárható platformokat, mindig bejárhatóan (a bútorok közé hidat is). Nem tetszik? Nyomd meg újra; Ctrl+Z visszahozza az előzőt. Ha nincs padló, a kép aljára tesz egyet. A generált vonalak a játékban jól látszanak.
    - **✓ Kész** (vagy Enter / Esc): név szerint menti, és visszavisz a pályaválasztóba.
 
 ## Menü
 1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt és az időt. OPTIONS vagy Enter: tovább.
    - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
    - **×** a kártya sarkában: kirúgja a játékost.
-2. **Pályaválasztó:** a mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja. Ugyanaz a pálya minden játékhoz jó.
-3. **Eredmény után:** OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
+2. **Pályaválasztó:** a mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). Ugyanaz a pálya minden játékhoz jó.
+3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
+4. **Eredmény után:** OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
    - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, láda, lövés, eldobás). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; hat kör alatt mind sorra kerül.
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
@@ -36,10 +38,10 @@ A valódi bútorok teteje lesz a pálya.
 | □ | lökés |
 | R2 / ○ | lövés |
 | △ | fegyver eldobása |
-| OPTIONS | menüben tovább / indítás, meccs közben szünet |
+| OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
 | ○ (menüben) | kilépés / vissza a lobbiba |
 
-Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyilak, pont, perjel · M némítás · Esc vissza.
+Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyilak, pont, perjel · M némítás · Esc menü / vissza.
 
 ### Hang
 - **M**: minden hang ki/be · **N**: zene ki/be (a lobbiban gombbal is).

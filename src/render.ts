@@ -301,14 +301,14 @@ export function drawSpring(ctx: CanvasRenderingContext2D, ax: number, ay: number
   ctx.restore();
 }
 
-/** Pálya a játékban: a tömör vonal halványan (a valódi bútor látszik), az átjárható szaggatottan. */
+/** Pálya a játékban: a tömör vonal halványan (a valódi bútor látszik; a generált padló erősen), az átjárható szaggatottan. */
 export function drawWorld(ctx: CanvasRenderingContext2D, w: World, showSolid: boolean, time = 0) {
   const s = w.ppu;
   ctx.save();
   ctx.lineCap = 'round';
   for (const g of w.segs) {
     if (g.kind === 'spring') { drawSpring(ctx, g.ax * s, g.ay * s, g.bx * s, g.by * s, s, time - (g.hitAt ?? -Infinity)); continue; }
-    if (g.kind === 'solid' && !showSolid) continue;
+    if (g.kind === 'solid' && !showSolid && !g.virtual) continue;
     ctx.beginPath();
     ctx.moveTo(g.ax * s, g.ay * s);
     ctx.lineTo(g.bx * s, g.by * s);
@@ -319,7 +319,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, w: World, showSolid: bo
       ctx.setLineDash([0.18 * s, 0.14 * s]);
     } else {
       ctx.strokeStyle = '#fff';
-      ctx.globalAlpha = 0.18;
+      ctx.globalAlpha = g.virtual ? 0.75 : 0.18;
       ctx.lineWidth = Math.max(1, 0.03 * s);
       ctx.setLineDash([]);
     }

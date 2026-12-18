@@ -27,6 +27,8 @@
       <span class="sep"></span>
       <button id="undo" title="Ctrl+Z">Visszavonás</button>
       <button id="clear">Minden törlése</button>
+      <span class="sep"></span>
+      <button id="generate" title="G">🎲 Véletlen platformok</button>
     </div>
     <div class="row">
       <input id="levelName" placeholder="Pálya neve" />
@@ -40,7 +42,8 @@
     </div>
     <div class="help">
       Két kattintás = egy vonal. A meredek tömör vonal fal. Majdnem vízszintes/függőleges vonal magától beugrik (zöld); Alt: szabad kézzel, Shift: mindig egyenes.
-      Jobb klikk: mégse / törlés. 1–5: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.
+      Jobb klikk: mégse / törlés. 1–5: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.<br>
+      Gyors pálya: elég a padlót és 1-2 bútor tetejét berajzolni (vagy semmit), a 🎲 (G) köréjük tesz platformokat. Nem tetszik? Nyomd meg újra.
     </div>
   </div>
 
@@ -86,12 +89,25 @@
     <div class="hint">OPTIONS vagy Enter: új kör ugyanitt · □ vagy L: másik pálya · ○ vagy Esc: lobbi</div>
   </div>
 
+  <button id="menuBtn" title="Menü (Esc)">⚙</button>
   <div id="pause" class="overlay">
     <h1>Szünet</h1>
-    <div class="hint">OPTIONS vagy P: folytatás · ○ vagy Esc: lobbi</div>
+    <div class="menu">
+      <button id="pResume" class="primary big">▶ Folytatás</button>
+      <button id="pRestart">↻ Újrakezdés</button>
+      <button id="pLevels">Másik pálya</button>
+      <button id="pLobby">Lobbi: játék és játékosok</button>
+    </div>
+    <div class="settings">
+      <div><span class="label">Hang (M)</span><button id="pMute" class="val"></button>
+        <span class="label">Zene (N)</span><button id="pMusic" class="val"></button></div>
+      <div><span class="label">Bútorvonalak (L)</span><button id="pLines" class="val"></button>
+        <button data-act="fullscreen">⛶ Teljes képernyő</button></div>
+    </div>
+    <div class="hint">OPTIONS, P vagy Esc: folytatás · ○: lobbi</div>
   </div>
 
-  <div id="playHint">X ugrás · □ lökés · R2/○ lövés · △ eldobás · jobb kar: célzás · OPTIONS: szünet · Esc: lobbi</div>
+  <div id="playHint">X ugrás · □ lökés · R2/○ lövés · △ eldobás · jobb kar: célzás · OPTIONS, Esc vagy ⚙: menü</div>
 
   <script type="module" src="./src/main.ts"></script>
 </body>
