@@ -2,7 +2,29 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export interface Settings { mode: Mode; lives: number; /** perc, 0 = nincs időkorlát */ time: number }
+export type GameKind = 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'lava';
+export interface Settings {
+  mode: Mode; game: GameKind; lives: number;
+  /** perc, 0 = nincs időkorlát */ time: number;
+  /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
+  goals: Partial<Record<GameKind, number>>;
+}
+
+/** A játékok: életes (utolsó túlélő) vagy pontos (goal: a cél lehetséges értékei). */
+export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { values: number[]; def: number; unit: string } }> = {
+  survive: { name: 'Utolsó túlélő', desc: 'Akinek utoljára marad élete, nyer. Az utolsó percben szűkül a pálya.' },
+  kills: { name: 'Kiütésgyűjtés', desc: 'Végtelen élet: aki (vagy akinek a csapata) előbb eléri a kiütéscélt, nyer.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'kiütés' } },
+  koth: { name: 'Király a dombon', desc: 'Állj egyedül a világító zónában: minden másodperc egy pont. A zóna időnként odébb ugrik.', goal: { values: [20, 30, 45, 60, 90], def: 30, unit: 'mp' } },
+  ctf: { name: 'Zászlórablás', desc: 'Lopd el az ellenfél zászlaját, és vidd haza a sajátodhoz! Csak akkor számít, ha a tiéd otthon van.', goal: { values: [1, 2, 3, 5], def: 3, unit: 'zászló' } },
+  snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról!' },
+  lava: { name: 'Láva', desc: 'Lentről emelkedik a láva: menekülj egyre feljebb! Akinek utoljára marad élete, nyer.' },
+};
+export const GAME_KINDS = Object.keys(GAMES) as GameKind[];
+/** A beállított cél (pontos játékoknál), különben Infinity. */
+export function goalOf(s: Settings) {
+  const g = GAMES[s.game].goal;
+  return g ? s.goals[s.game] ?? g.def : Infinity;
+}
 
 export const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
 export const TEAM_NAMES = ['Piros', 'Kék', 'Zöld', 'Sárga'];
@@ -15,9 +37,10 @@ export interface Entry { src: InputSource; slot: number; team: number; name: str
 function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '');
-    if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time)) return s;
+    if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time))
+      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {} };
   } catch { /* alapértékek */ }
-  return { mode: 'ffa', lives: 3, time: 5 };
+  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {} };
 }
 
 /** Színkeverés fehérrel (a csapattársak árnyalatai). */
@@ -43,6 +66,16 @@ export class Lobby {
   constructor(private sources: InputSource[], private onStart: () => void) {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => { this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
+    $('games').innerHTML = GAME_KINDS.map((k) => `<button data-game="${k}">${GAMES[k].name}</button>`).join('');
+    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) =>
+      b.addEventListener('click', () => { this.settings.game = b.dataset.game as GameKind; this.changed(); }));
+    const stepGoal = (d: number) => {
+      const g = GAMES[this.settings.game].goal!, vs = g.values, i = vs.indexOf(goalOf(this.settings));
+      this.settings.goals[this.settings.game] = vs[Math.max(0, Math.min(vs.length - 1, (i < 0 ? vs.indexOf(g.def) : i) + d))];
+      this.changed();
+    };
+    $('goalDown').onclick = () => stepGoal(-1);
+    $('goalUp').onclick = () => stepGoal(1);
     $('livesDown').onclick = () => { this.settings.lives = Math.max(1, this.settings.lives - 1); this.changed(); };
     $('livesUp').onclick = () => { this.settings.lives = Math.min(9, this.settings.lives + 1); this.changed(); };
     const stepTime = (d: number) => {
@@ -131,6 +164,12 @@ export class Lobby {
     this.dirty = false;
     const s = this.settings;
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
+    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === s.game));
+    $('gameDesc').textContent = GAMES[s.game].desc;
+    const goal = GAMES[s.game].goal;
+    $('livesRow').hidden = !!goal;
+    $('goalRow').hidden = !goal;
+    if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;

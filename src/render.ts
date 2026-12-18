@@ -100,6 +100,8 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   const color = p.hitFlash > 0 ? '#ffffff' : p.color;
   const pose = poseOf(p);
   drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, color, pose, blink ? 0.25 : 1);
+  // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
+  if (p.frost > 0.1) drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * (blink ? 0.25 : 1));
   if (!p.weapon || pose.aimA === null) return;
 
   // Fegyver a kézben

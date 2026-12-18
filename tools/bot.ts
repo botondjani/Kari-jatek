@@ -48,8 +48,18 @@ export class Bot implements InputSource {
       const keep = p.weapon === 'pistol' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'shotgun' ? 2 : 0;
       gx = enemy.x + Math.sign(p.x - enemy.x || 1) * keep; gy = enemy.y;
     }
+    // Játékmód célja: király-zóna, zászló
+    const carrying = g.flags.find((f) => f.carrier === p);
+    const own = g.flags.find((f) => f.team === p.team);
+    const obj = g.hill ? { x: g.hill.x, y: g.hill.y }
+      : carrying ? own!.home
+      : own && own.carrier ? { x: own.carrier.x, y: own.carrier.y }
+      : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0] ?? null;
+    if (obj && !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying)) { gx = obj.x; gy = obj.y; }
     const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
-    if (crate && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
+    if (crate && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
+    // Láva: a cél a láva fölött legyen
+    if (g.lava && gy > g.lava.y - 1.5) [gx, gy] = this.aboveLava(g.lava.y - 1.5);
     const danger = g.grenades.find((n) => Math.hypot(n.x - p.x, n.y - (p.y - 0.5)) < 3.5 && n.fuse < 1.3);
     if (danger) { gx = p.x + Math.sign(p.x - danger.x || 1) * 5; gy = p.y; }
     const z = g.zone ?? [0, w.W];
@@ -104,6 +114,20 @@ export class Bot implements InputSource {
     this.plan = { dir: 0, jump: false, commit: false, drop: false }; this.planT = 0;
   }
 
+  /** A legközelebbi járható pont a megadott magasság fölött (ha nincs ilyen, a legmagasabb). */
+  private aboveLava(maxY: number): [number, number] {
+    const p = this.p;
+    let best: [number, number] = [p.x, -Infinity], bd = Infinity, top: [number, number] = [p.x, Infinity];
+    for (const s of this.game!.world.segs) {
+      if (!s.walkable) continue;
+      const lo = Math.min(s.ax, s.bx) + 0.3, hi = Math.max(s.ax, s.bx) - 0.3, x = Math.max(lo, Math.min(hi, p.x)), y = World.yAt(s, x);
+      if (y < top[1]) top = [x, y];
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (y < maxY && d < bd) { bd = d; best = [x, y]; }
+    }
+    return bd < Infinity ? best : top;
+  }
+
   private choosePlan(gx: number, gy: number, wantSeg = -1, walkOnly = false) {
     const p = this.p, w = this.game!.world;
     const plans: Plan[] = [];
@@ -115,6 +139,7 @@ export class Bot implements InputSource {
       const o = simulate(p, pl, w);
       const z = this.game!.zone;
       if (z && (o.x < z[0] + 0.3 || o.x > z[1] - 0.3)) o.dead = true;
+      if (this.game!.lava && o.y > this.game!.lava.y - 0.2) o.dead = true;
       if (o.dead) { if (o.t > bestDeath) { bestDeath = o.t; fallback = pl; } continue; }
       if (walkOnly && o.seg !== wantSeg) continue;
       let s = (wantSeg >= 0 && o.seg === wantSeg ? -3 : 0) + Math.abs(o.x - gx) + 1.5 * Math.abs(o.y - gy) + (o.grounded ? 0 : 3) + (pl.jump ? 0.15 : 0) + o.t * 0.3;

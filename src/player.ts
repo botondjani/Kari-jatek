@@ -28,6 +28,8 @@ export const P = {
   SNAP: 0.3,
   RESPAWN: 1.2,
   INVULN: 3.0,
+  /** Fagyás (hógolyótól): ennyi egységet enged fel másodpercenként. */
+  FROST_DECAY: 0.25,
   LIVES: 3,
   PUSH_CD: 0.6,
   PUSH_ANIM: 0.15,
@@ -56,6 +58,8 @@ export class Player {
   lastHitHow: HitHow | null = null;
   /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
   invuln = 0;
+  /** Fagyás: minden hógolyótalálat növeli, és minél nagyobb, annál messzebbre repül a következő találattól vagy lökéstől. */
+  frost = 0;
   pushAnim = 0;
   /** Rejtett életerő: nincs kiírva, csak felvillanás jelzi a találatot. */
   hp: number = P.HP;
@@ -99,6 +103,7 @@ export class Player {
     this.hp = P.HP;
     this.weapon = null;
     this.lastHitBy = null;
+    this.frost = 0;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
@@ -133,6 +138,7 @@ export class Player {
       return;
     }
     this.invuln = Math.max(0, this.invuln - dt);
+    this.frost = Math.max(0, this.frost - dt * P.FROST_DECAY);
     this.pushAnim = Math.max(0, this.pushAnim - dt);
     this.pushCd = Math.max(0, this.pushCd - dt);
     if (c.push && !this.prevPush && this.pushCd <= 0) {

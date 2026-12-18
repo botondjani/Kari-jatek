@@ -42,7 +42,7 @@
       <button id="play" class="primary" title="Enter">▶ Játék</button>
     </div>
     <div class="help">
-      Két kattintás = egy vonal. A meredek tömör vonal fal. Shift: vízszintes/függőleges.
+      Két kattintás = egy vonal. A meredek tömör vonal fal. Majdnem vízszintes/függőleges vonal magától beugrik (zöld); Alt: szabad kézzel, Shift: mindig egyenes.
       Jobb klikk: mégse / törlés. 1–4: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.
     </div>
   </div>
@@ -52,7 +52,11 @@
     <div class="settings">
       <div><span class="label">Mód</span>
         <button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapat</button></div>
-      <div><span class="label">Életek</span>
+      <div><span class="label">Játék</span><span id="games"></span></div>
+      <div id="gameDesc"></div>
+      <div id="goalRow"><span class="label">Cél</span>
+        <button id="goalDown">−</button><span id="goal" class="val"></span><button id="goalUp">+</button></div>
+      <div id="livesRow"><span class="label">Életek</span>
         <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
       <div><span class="label">Időkorlát</span>
         <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
@@ -67,7 +71,7 @@
   <div id="results" class="overlay">
     <h1 id="resultTitle"></h1>
     <table>
-      <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th>Élet</th></tr></thead>
+      <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th id="resultScoreHead">Élet</th></tr></thead>
       <tbody id="resultRows"></tbody>
     </table>
     <div class="hint">OPTIONS vagy Enter: új kör · ○ vagy Esc: lobbi</div>

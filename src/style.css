@@ -40,6 +40,9 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
   border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
 }
 #roster .empty { color: #777; font-size: 3vh; }
+#games { display: inline-flex; flex-wrap: wrap; gap: 0.8vh; max-width: 70vw; justify-content: center; vertical-align: middle; }
+#gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
+[hidden] { display: none !important; }
 #lobbyMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
 #results table { border-collapse: collapse; font-size: 3vh; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }

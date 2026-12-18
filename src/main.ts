@@ -53,7 +53,8 @@ function showResults() {
   title.textContent = r.title;
   title.style.color = r.color;
   document.getElementById('resultRows')!.innerHTML = r.rows.map((x) =>
-    `<tr><td>${x.place}.</td><td style="color:${x.color}">${x.name}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.lives}</td></tr>`).join('');
+    `<tr><td>${x.place}.</td><td style="color:${x.color}">${x.name}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.score}</td></tr>`).join('');
+  document.getElementById('resultScoreHead')!.textContent = r.scoreLabel;
   setScreen('results');
 }
 

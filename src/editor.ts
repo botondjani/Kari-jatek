@@ -7,6 +7,8 @@ type Tool = SegKind | 'spawn' | 'erase';
 type Hit = { kind: 'seg' | 'spawn'; index: number } | null;
 
 const SNAP_PX = 14;
+/** Ennyi foknál közelebb a vízszinteshez/függőlegeshez a vonal magától beugrik (Alt: kikapcsolva). */
+const AXIS_DEG = 7;
 const ERASE_PX = 22;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -18,10 +20,11 @@ export class Editor {
   private pending: Vec | null = null;
   private mouse: Vec | null = null;
   private shift = false;
+  private alt = false;
   private undoStack: string[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
-    canvas.addEventListener('mousemove', (e) => { this.mouse = this.norm(e); this.shift = e.shiftKey; });
+    canvas.addEventListener('mousemove', (e) => { this.mouse = this.norm(e); this.shift = e.shiftKey; this.alt = e.altKey; });
     canvas.addEventListener('mouseleave', () => { this.mouse = null; });
     canvas.addEventListener('mousedown', (e) => this.enabled && this.onMouseDown(e));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -35,20 +38,28 @@ export class Editor {
   private norm(e: MouseEvent): Vec { return { x: e.clientX / innerWidth, y: e.clientY / innerHeight }; }
   private pxDist(a: Vec, b: Vec) { return Math.hypot((a.x - b.x) * innerWidth, (a.y - b.y) * innerHeight); }
 
-  private snapped(): { p: Vec; snappedEnd: boolean } | null {
+  /** A kurzor helye igazítással: meglévő végpontra, vagy pontosan vízszintesre/függőlegesre. */
+  private snapped(): { p: Vec; snappedEnd: boolean; axis: 'h' | 'v' | null } | null {
     if (!this.mouse) return null;
     let best = SNAP_PX, end: Vec | null = null;
     for (const s of this.level.segs) for (const e of [s.a, s.b]) {
       const d = this.pxDist(e, this.mouse);
       if (d < best) { best = d; end = e; }
     }
-    if (end) return { p: { ...end }, snappedEnd: true };
-    const p = { ...this.mouse };
-    if (this.pending && this.shift) {
-      const dx = (p.x - this.pending.x) * innerWidth, dy = (p.y - this.pending.y) * innerHeight;
-      if (Math.abs(dx) >= Math.abs(dy)) p.y = this.pending.y; else p.x = this.pending.x;
-    }
-    return { p, snappedEnd: false };
+    const p = end ? { ...end } : { ...this.mouse };
+    if (!this.pending) return { p, snappedEnd: !!end, axis: null };
+    const dx = (p.x - this.pending.x) * innerWidth, dy = (p.y - this.pending.y) * innerHeight;
+    const deg = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+    const exact = (a: number, b: number) => Math.abs(a - b) < 0.5;
+    if (exact(dy, 0) && dx) return { p, snappedEnd: !!end, axis: 'h' };
+    if (exact(dx, 0) && dy) return { p, snappedEnd: !!end, axis: 'v' };
+    if (end && !this.shift) return { p, snappedEnd: true, axis: null };
+    // Shift: mindig tengelyre; különben csak ha közel van hozzá (Alt kikapcsolja)
+    const h = this.shift ? Math.abs(dx) >= Math.abs(dy) : !this.alt && deg < AXIS_DEG;
+    const v = this.shift ? !h : !this.alt && deg > 90 - AXIS_DEG;
+    if (h) { p.y = this.pending.y; return { p, snappedEnd: false, axis: 'h' }; }
+    if (v) { p.x = this.pending.x; return { p, snappedEnd: false, axis: 'v' }; }
+    return { p, snappedEnd: false, axis: null };
   }
 
   private hitTest(): Hit {
@@ -224,13 +235,29 @@ export class Editor {
     if (!sp) return;
     const toolColor = this.tool === 'oneway' ? ONEWAY_COLOR : this.tool === 'erase' ? '#ff3030' : '#ffffff';
     if (this.pending) {
-      ctx.strokeStyle = toolColor;
-      ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 3 * dpr;
-      ctx.setLineDash(this.tool === 'oneway' ? [10 * dpr, 7 * dpr] : [4 * dpr, 4 * dpr]);
-      ctx.beginPath(); ctx.moveTo(...X(this.pending)); ctx.lineTo(...X(sp.p)); ctx.stroke();
+      const [ax, ay] = X(this.pending), [bx, by] = X(sp.p);
+      if (sp.axis) {
+        // Pontosan vízszintes/függőleges: zöld segédvonal a kép széléig és felirat
+        ctx.strokeStyle = '#7dff5a';
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1 * dpr;
+        ctx.beginPath();
+        if (sp.axis === 'h') { ctx.moveTo(0, ay); ctx.lineTo(cw, ay); } else { ctx.moveTo(ax, 0); ctx.lineTo(ax, ch); }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = sp.axis ? '#7dff5a' : toolColor;
+      ctx.globalAlpha = sp.axis ? 1 : 0.7;
+      ctx.lineWidth = (sp.axis ? 4 : 3) * dpr;
+      ctx.setLineDash(this.tool === 'oneway' ? [10 * dpr, 7 * dpr] : sp.axis ? [] : [4 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
+      const deg = Math.round((Math.atan2(Math.abs(by - ay), Math.abs(bx - ax)) * 180) / Math.PI);
+      const label = sp.axis === 'h' ? 'vízszintes ✓' : sp.axis === 'v' ? 'függőleges ✓' : `${deg}°${deg > 35 ? ' – fal, nem lehet rajta állni' : ''}`;
+      ctx.font = `bold ${Math.round(15 * dpr)}px system-ui, sans-serif`;
+      ctx.fillStyle = sp.axis ? '#7dff5a' : '#ccc';
+      ctx.fillText(label, bx + 14 * dpr, by - 12 * dpr);
     }
     if (sp.snappedEnd) {
       ctx.strokeStyle = '#ffff00';

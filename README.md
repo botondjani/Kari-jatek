@@ -13,8 +13,9 @@ A valódi bútorok teteje lesz a pálya.
 5. **Pálya:** két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, kezdőpont.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
+   - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - Mentés név szerint. A pálya magától is elmentődik.
-6. **▶ Játék** → lobbi: mindenki X-szel csatlakozik, egérrel állítod a módot, az életeket és az időt, majd OPTIONS vagy Enter indít.
+6. **▶ Játék** → lobbi: mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt és az időt, majd OPTIONS vagy Enter indít.
 
 ## Irányítás
 | Gomb | Funkció |
@@ -36,6 +37,14 @@ Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyila
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
 - A csapattársak nem sebzik és nem lökik egymást.
+
+## További játékok
+- **Kiütésgyűjtés:** végtelen élet, minden kiütés egy pont. Aki (vagy amelyik csapat) előbb eléri a célt (alapból 10), nyer.
+- **Király a dombon:** a világító zónában egyedül (vagy csak a csapatoddal) állva minden másodperc egy pont. Ha többen vannak benne, senki sem kap pontot. A zóna 25 mp-enként odébb ugrik. Cél alapból 30 mp.
+- **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik, a zászló leesik; a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
+- **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
+- **Láva:** életekkel; 5 mp után alulról lassan emelkedik a láva (kb. 100 mp alatt ér fel a legfelső platform alá). Aki beleér, életet veszít. Újraéledés a láva fölött.
+- Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 
 ## Fejlesztés
 ```
