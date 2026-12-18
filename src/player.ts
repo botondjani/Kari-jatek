@@ -48,6 +48,11 @@ export const P = {
   /** Kalapács: felemelés ideje a lecsapás előtt; levegőben lefelé csap (ekkora sebességgel zuhan). */
   WINDUP: 0.22,
   POUND_V: 20,
+  /** Buborékpajzs ideje; közben nem sebezhető, a lövedékek és lökések visszapattannak róla. */
+  SHIELD: 6,
+  /** Csáklya: ekkora sebességgel húzza oda, legfeljebb ennyi ideig. */
+  PULL_V: 22,
+  PULL_T: 0.7,
 };
 
 /** Káosz-módosítók (a meccs egészére, egy közös objektum): gravitáció, ugrás, tapadás, méret, fej, szél. */
@@ -125,6 +130,10 @@ export class Player {
   /** Ebben a lépésben elfogyott vagy lejárt fegyver (az eldobás animációjához). */
   lost: WeaponKind | null = null;
   mods: Mods = NO_MODS;
+  /** Buborékpajzs hátralévő ideje. */
+  shield = 0;
+  /** Csáklya húzza ide (a test közepét); t: meddig még. */
+  pull: { x: number; y: number; t: number } | null = null;
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -170,11 +179,12 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0;
+    this.shield = 0; this.pull = null;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
   hurt(dmg: number, kx: number, ky: number, stun: number): boolean {
-    if (!this.alive || this.invuln > 0) return false;
+    if (!this.alive || this.invuln > 0 || this.shield > 0) return false;
     this.knockback(kx + this.vx * 0.3, ky, stun);
     this.hitFlash = P.HIT_FLASH;
     this.hp -= dmg;
@@ -199,7 +209,7 @@ export class Player {
 
   /** Elgáncsolták: elesik, rövid ideig fekszik. false, ha nem hatott. */
   trip(dir: number): boolean {
-    if (!this.alive || this.invuln > 0 || this.down > 0) return false;
+    if (!this.alive || this.invuln > 0 || this.down > 0 || this.shield > 0) return false;
     this.knockback(dir * 3.5, -5, 0);
     this.down = P.DOWN_T; this.downDir = dir; this.tackle = 0; this.windup = 0; this.pound = false;
     return true;
@@ -210,6 +220,7 @@ export class Player {
     this.vx = vx; this.vy = vy;
     this.jolts++;
     this.lock = Math.max(this.lock, stun);
+    this.pull = null;
     this.grounded = false;
     this.canCut = false;
   }
@@ -240,6 +251,7 @@ export class Player {
     }
     this.invuln = Math.max(0, this.invuln - dt);
     this.frost = Math.max(0, this.frost - dt * P.FROST_DECAY);
+    this.shield = Math.max(0, this.shield - dt);
     this.pushAnim = Math.max(0, this.pushAnim - dt);
     this.pushCd = Math.max(0, this.pushCd - dt);
     this.tackleCd = Math.max(0, this.tackleCd - dt);
@@ -280,7 +292,7 @@ export class Player {
     if (this.weapon && !busy && !this.away && c.fire && this.weaponCd <= 0) {
       this.firing = true;
       this.weaponCd = WEAPONS[this.weapon].cooldown;
-      if (this.weapon === 'sword') this.swing = P.SWING;
+      if (this.weapon === 'sword' || this.weapon === 'glove') this.swing = P.SWING;
       if (this.weapon === 'pistol' || this.weapon === 'shotgun') this.kick = 1;
       if (this.weapon === 'hammer') {
         if (this.grounded) this.windup = P.WINDUP;
@@ -316,6 +328,12 @@ export class Player {
     this.vy = Math.min(this.vy + P.GRAVITY * m.grav * dt, this.pound ? P.POUND_V : P.MAX_FALL * Math.sqrt(m.grav));
     if (m.wind) this.vx += m.wind * (this.grounded ? 0.5 : 1) * dt;
     if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
+    // Csáklya: egyenesen a beakadás felé húzza; odaérve (vagy ha letelt) elengedi, a lendület egy része megmarad
+    if (this.pull) {
+      const dx = this.pull.x - this.x, dy = this.pull.y - (this.y - 0.5), d = Math.hypot(dx, dy);
+      if (d < 0.6 || (this.pull.t -= dt) <= 0) { this.pull = null; this.vx *= 0.6; this.vy *= 0.6; }
+      else { this.vx = (dx / d) * P.PULL_V; this.vy = (dy / d) * P.PULL_V; this.canCut = false; }
+    }
 
     // Ugrás
     let jumped = false;

@@ -233,6 +233,112 @@ export class Tossed {
   }
 }
 
+export const PEEL_LIFE = 20;
+
+/** Banánhéj: a földre esik, és aki rálép, elcsúszik rajta (a dobója az első fél másodpercben nem). */
+export class Peel {
+  age = 0;
+  used = false;
+  private p: Pt;
+  private angle: number;
+
+  constructor(readonly owner: Player, x: number, y: number, vx: number, vy: number, dt: number) {
+    this.p = { x, y, px: x - vx * dt, py: y - vy * dt };
+    this.angle = Math.random() * 6;
+  }
+
+  get x() { return this.p.x; }
+  get y() { return this.p.y; }
+  get dead() { return this.used || this.age > PEEL_LIFE || this.p.y > 50; }
+
+  update(w: World, dt: number) {
+    this.age += dt;
+    const p = this.p, vx = (p.x - p.px) * 0.99, vy = (p.y - p.py) * 0.99;
+    p.px = p.x; p.py = p.y;
+    p.x += vx; p.y += vy + 30 * dt * dt;
+    if (collidePoint(p, 0.06, w, 0.1, 0.3)) this.angle *= 0.8;
+    else this.angle += vx * 8;
+  }
+
+  /** Rálépett-e (talpa a héjon). */
+  touches(q: Player) { return Math.abs(q.x - this.x) < 0.28 && Math.abs(q.y - this.y) < 0.3; }
+
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    ctx.save();
+    // Az utolsó 3 másodpercben villog
+    ctx.globalAlpha = PEEL_LIFE - this.age < 3 && Math.floor(this.age * 8) % 2 === 0 ? 0.3 : 1;
+    ctx.translate(this.x * s, (this.y - 0.04) * s); ctx.rotate(Math.sin(this.angle) * 0.3);
+    ctx.strokeStyle = ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 0.12 * s;
+    ctx.lineWidth = Math.max(2, 0.05 * s); ctx.lineCap = 'round';
+    // Három szétnyílt héjcsík, középen a szár
+    ctx.beginPath();
+    for (const a of [-1, 0, 1]) { ctx.moveTo(0, 0); ctx.quadraticCurveTo(a * 0.14 * s, -0.02 * s, a * 0.2 * s, 0.03 * s - (a ? 0 : 0.08 * s)); }
+    ctx.stroke();
+    ctx.strokeStyle = ctx.shadowColor = '#8a6a2a';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -0.07 * s); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+export const HOOK = { V: 30, RANGE: 9, BACK: 36 };
+
+/** Csáklya: a célzás irányába repül; vonalba akad (oda húzza a dobóját), vagy ellenfelet ránt magához. */
+export class Hook {
+  state: 'fly' | 'stuck' | 'back' = 'fly';
+  dead = false;
+  private dist = 0;
+
+  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
+
+  /** A dobó keze (a kötél vége). */
+  get hand() { const o = this.owner; return { x: o.x + o.facing * 0.2 * o.mods.scale, y: o.y - 0.7 * o.mods.scale }; }
+
+  /** Mozgatás; repülés közben az eltalált ellenfelet adja vissza. */
+  update(w: World, dt: number, targets: Player[]): Player | null {
+    if (!this.owner.alive) { this.dead = true; return null; }
+    if (this.state === 'stuck') { if (!this.owner.pull) this.state = 'back'; return null; }
+    if (this.state === 'back') {
+      const h = this.hand, dx = h.x - this.x, dy = h.y - this.y, d = Math.hypot(dx, dy);
+      if (d < HOOK.BACK * dt + 0.1) { this.dead = true; return null; }
+      this.x += (dx / d) * HOOK.BACK * dt; this.y += (dy / d) * HOOK.BACK * dt;
+      return null;
+    }
+    const x0 = this.x, y0 = this.y, x1 = x0 + this.vx * dt, y1 = y0 + this.vy * dt;
+    let tWall = 1;
+    for (const s of w.segs) {
+      const t = crossT(x0, y0, x1, y1, s.ax, s.ay, s.bx, s.by);
+      if (t !== null && t < tWall) tWall = t;
+    }
+    const ex = x0 + (x1 - x0) * tWall, ey = y0 + (y1 - y0) * tWall;
+    for (const q of targets) {
+      const c = closestSegSeg(x0, y0, ex, ey, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
+      if (c.d2 < (P.R + 0.15) ** 2) { this.x = c.x1; this.y = c.y1; this.state = 'back'; return q; }
+    }
+    this.x = ex; this.y = ey;
+    this.dist += Math.hypot(ex - x0, ey - y0);
+    if (tWall < 1) {
+      this.state = 'stuck';
+      this.owner.pull = { x: ex, y: ey, t: P.PULL_T };
+    } else if (this.dist > HOOK.RANGE || ey > w.H + 1 || ex < -1 || ex > w.W + 1) this.state = 'back';
+    return null;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const h = this.hand, a = Math.atan2(this.y - h.y, this.x - h.x);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#c8a070'; ctx.lineWidth = Math.max(1.5, 0.025 * s);
+    ctx.beginPath(); ctx.moveTo(h.x * s, h.y * s); ctx.lineTo(this.x * s, this.y * s); ctx.stroke();
+    ctx.translate(this.x * s, this.y * s); ctx.rotate(a);
+    ctx.strokeStyle = ctx.shadowColor = '#d8dce8'; ctx.shadowBlur = 0.1 * s; ctx.lineWidth = Math.max(2, 0.045 * s);
+    ctx.beginPath();
+    ctx.moveTo(-0.12 * s, 0); ctx.lineTo(0.02 * s, 0);
+    for (const k of [-1, 1]) { ctx.moveTo(0.02 * s, 0); ctx.quadraticCurveTo(0.08 * s, k * 0.02 * s, 0.03 * s, k * 0.11 * s); }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 /** Rövid ideig látható effekt: robbanás, kardsuhintás nyoma, felirat. */
 export interface Effect { update(dt: number): boolean; draw(ctx: CanvasRenderingContext2D, s: number): void }
 
