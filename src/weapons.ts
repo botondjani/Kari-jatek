@@ -20,8 +20,7 @@ export const WEAPON_TIME = 15;
 export const WEAPON_KINDS = Object.keys(WEAPONS) as WeaponKind[];
 
 export function randomWeapon(except: WeaponKind | null): WeaponKind {
-  // TODO: a banán, a csáklya és a kesztyű még nincs bekötve a játékba, addig nem jön ládából
-  const pool = WEAPON_KINDS.filter((k) => k !== except && k !== 'banana' && k !== 'hook' && k !== 'glove');
+  const pool = WEAPON_KINDS.filter((k) => k !== except);
   return pool[Math.floor(Math.random() * pool.length)];
 }
 

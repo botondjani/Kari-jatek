@@ -94,6 +94,9 @@ export class Grenade {
   /** Elütés (kard, kalapács): új sebesség, és onnantól az ütőé. */
   bat(by: Player, vx: number, vy: number, dt: number) { this.owner = by; this.p.px = this.p.x - vx * dt; this.p.py = this.p.y - vy * dt; this.fuse = Math.max(this.fuse, 0.5); }
   get exploded() { return this.fuse <= 0; }
+  /** Sebesség (a lépés 1/60 mp). */
+  get vx() { return (this.p.x - this.p.px) * 60; }
+  get vy() { return (this.p.y - this.p.py) * 60; }
 
   update(w: World, dt: number) {
     this.fuse -= dt;

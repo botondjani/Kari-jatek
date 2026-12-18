@@ -1,4 +1,4 @@
-import { P, type Player } from './player';
+import { P, type Player, shieldR } from './player';
 import type { WeaponKind } from './weapons';
 import type { World } from './world';
 
@@ -261,6 +261,24 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       line(0, 0, 0.2, -0.16, 0.07, '#ffa040');
       line(0, 0, 0.2, 0.14, 0.07, '#ffa040');
       break;
+    case 'banana':
+      ctx.strokeStyle = ctx.shadowColor = '#ffe14a'; ctx.lineWidth = Math.max(2, 0.07 * s);
+      ctx.beginPath();
+      ctx.moveTo(hx + nx * 0.04 * s, hy + ny * 0.04 * s);
+      ctx.quadraticCurveTo(hx + (dx * 0.14 + nx * 0.1) * s, hy + (dy * 0.14 + ny * 0.1) * s, hx + (dx * 0.26 - nx * 0.02) * s, hy + (dy * 0.26 - ny * 0.02) * s);
+      ctx.stroke();
+      break;
+    case 'hook':
+      line(-0.05, 0, 0.3, 0, 0.045, '#d8dce8');
+      line(0.3, 0, 0.2, -0.1, 0.04, '#d8dce8');
+      line(0.3, 0, 0.2, 0.1, 0.04, '#d8dce8');
+      break;
+    case 'glove':
+      ctx.fillStyle = ctx.shadowColor = '#ff4040';
+      ctx.beginPath(); ctx.arc(hx + dx * 0.08 * s, hy + dy * 0.08 * s, 0.11 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(hx - dx * 0.03 * s, hy - dy * 0.03 * s, 0.045 * s, 0, Math.PI * 2); ctx.fill();
+      break;
     case 'grenade': case 'snowball':
       ctx.fillStyle = ctx.shadowColor = kind === 'grenade' ? '#9fd36b' : '#ffffff';
       ctx.beginPath(); ctx.arc(hx, hy, 0.08 * s, 0, Math.PI * 2); ctx.fill();
@@ -303,6 +321,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
   if (p.frost > 0.1) drawFigure(ctx, X, Y, sc, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
   ctx.restore();
+  if (p.shield > 0) drawBubble(ctx, p, ppu, time);
 
   // Maradék lövések pöttyökkel a fej fölött
   if (p.weapon && p.ammo <= PIPS_MAX) {
@@ -323,7 +342,18 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   // Az utolsó 3 másodpercben villog: mindjárt eltűnik
   const expiring = p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;
   ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1) * (expiring ? 0.25 : 1);
-  drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc);
+  if (p.weapon === 'glove' && p.swing > 0) {
+    // Rugós ütés: a kesztyű kilő, mögötte cikcakk rugó
+    const ext = Math.sin((1 - p.swing / P.SWING) * Math.PI) * 0.8 * sc, n = 7;
+    ctx.strokeStyle = ctx.shadowColor = '#d8dce8'; ctx.lineWidth = Math.max(1.5, 0.025 * sc);
+    ctx.beginPath(); ctx.moveTo(hx, hy);
+    for (let i = 1; i <= n; i++) {
+      const t = (i / n) * ext, side = i === n ? 0 : (i % 2 ? 1 : -1) * 0.06 * sc;
+      ctx.lineTo(hx + dx * t - dy * side, hy + dy * t + dx * side);
+    }
+    ctx.stroke();
+    drawWeapon(ctx, 'glove', hx + dx * ext, hy + dy * ext, dx, dy, p.facing, sc * 1.25);
+  } else drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc);
   const base = ctx.globalAlpha;
   // Kardsuhintás: halványuló ív a penge útján
   if (p.weapon === 'sword' && p.swing > 0) {
@@ -335,7 +365,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     arc(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, (0.36 + 0.6) * sc, p.facing * (Math.PI + 0.45), pose.aimA, '#b8bccc', base * 0.5, 0.18 * ppu);
   }
   // Célzópontok, ha a jobb karral céloz (lőfegyvernél és dobásnál)
-  if (p.aiming && p.weapon !== 'sword' && p.weapon !== 'hammer') {
+  if (p.aiming && p.weapon !== 'sword' && p.weapon !== 'hammer' && p.weapon !== 'glove' && p.weapon !== 'banana') {
     ctx.shadowBlur = 0;
     ctx.fillStyle = p.color;
     for (let i = 1; i <= 3; i++) {
@@ -344,6 +374,25 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
       ctx.beginPath(); ctx.arc(hx + p.aimX * d * ppu, hy + p.aimY * d * ppu, 0.045 * ppu, 0, Math.PI * 2); ctx.fill();
     }
   }
+  ctx.restore();
+}
+
+/** Buborékpajzs: szivárványosan csillogó kör a test körül; lejárta előtt villog. */
+function drawBubble(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
+  if (p.shield < 1.5 && Math.floor(time * 10) % 2 === 0) return;
+  const cx = p.x * ppu, cy = (p.y - p.height / 2) * ppu, r = shieldR(p) * ppu * (1 + Math.sin(time * 5) * 0.03);
+  ctx.save();
+  const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r);
+  g.addColorStop(0, 'rgba(120,220,255,0)'); g.addColorStop(1, 'rgba(120,220,255,0.22)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = 0.2 * ppu; ctx.lineWidth = Math.max(1.5, 0.03 * ppu);
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  // Vándorló csillanás
+  ctx.strokeStyle = ctx.shadowColor = '#ffffff'; ctx.lineWidth = Math.max(2, 0.05 * ppu);
+  const a = time * 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.82, a, a + 0.6); ctx.stroke();
   ctx.restore();
 }
 

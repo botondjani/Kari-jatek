@@ -69,6 +69,9 @@ export interface Mods {
 }
 export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0, wind: 0 };
 
+/** A buborékpajzs sugara (a test köré). */
+export const shieldR = (p: Player) => p.height / 2 + 0.3 * p.mods.scale;
+
 export class Player {
   x = 0; y = 0; vx = 0; vy = 0;   // x,y = talppont
   grounded = false;
