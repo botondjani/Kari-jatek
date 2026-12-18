@@ -1,7 +1,12 @@
-import { closestSegSeg } from './geom';
+import { closestSegSeg, distPointSeg } from './geom';
 import { P, type Player } from './player';
 import { collidePoint, crossT, type Pt } from './pointphys';
+import { drawWeapon } from './render';
+import type { WeaponKind } from './weapons';
 import type { World } from './world';
+
+/** Pont távolsága a játékos testétől (kapszula); a kilógó végtagok miatt kicsit bővebb. */
+export const bodyDist = (x: number, y: number, q: Player) => distPointSeg(x, y, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
 
 export type ShotKind = 'bullet' | 'pellet' | 'snowball';
 
@@ -14,7 +19,7 @@ export class Shot {
   private ox: number; private oy: number;
 
   constructor(
-    readonly kind: ShotKind, readonly owner: Player,
+    readonly kind: ShotKind, public owner: Player,
     public x: number, public y: number, public vx: number, public vy: number,
   ) {
     this.ox = x; this.oy = y;
@@ -80,12 +85,14 @@ export class Grenade {
   bounced = false;
   private p: Pt;
 
-  constructor(readonly owner: Player, x: number, y: number, vx: number, vy: number, dt: number) {
+  constructor(public owner: Player, x: number, y: number, vx: number, vy: number, dt: number) {
     this.p = { x, y, px: x - vx * dt, py: y - vy * dt };
   }
 
   get x() { return this.p.x; }
   get y() { return this.p.y; }
+  /** Elütés (kard, kalapács): új sebesség, és onnantól az ütőé. */
+  bat(by: Player, vx: number, vy: number, dt: number) { this.owner = by; this.p.px = this.p.x - vx * dt; this.p.py = this.p.y - vy * dt; this.fuse = Math.max(this.fuse, 0.5); }
   get exploded() { return this.fuse <= 0; }
 
   update(w: World, dt: number) {
@@ -109,6 +116,119 @@ export class Grenade {
       ctx.fillStyle = '#ff4040'; ctx.shadowColor = '#ff4040';
       ctx.beginPath(); ctx.arc(this.x * s, (this.y - 0.12) * s, 0.035 * s, 0, Math.PI * 2); ctx.fill();
     }
+    ctx.restore();
+  }
+}
+
+const BOOM = { V: 15, OUT: 0.36, PULL: 48, MAX: 17, LIFE: 4, CATCH: 0.5 };
+
+/** Bumeráng: előre repül, aztán visszafordul a dobójához (falon át is), és mindkét úton sebez (egy úton mindenkit egyszer). */
+export class Boomerang {
+  t = 0;
+  back = false;
+  dead = false;
+  /** Visszaért a dobó kezébe. */
+  caught = false;
+  spin = 0;
+  hits = new Set<Player>();
+  trail: { x: number; y: number }[] = [];
+
+  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
+
+  /** Visszafordítás (falnak ütközve vagy kardtól). */
+  turn() { if (!this.back) { this.back = true; this.hits.clear(); } }
+
+  /** Mozgatás; az eltalált játékosokat adja vissza. */
+  update(w: World, dt: number, targets: Player[]): Player[] {
+    this.t += dt;
+    this.spin += dt * 22;
+    if (this.t > BOOM.OUT) this.turn();
+    const o = this.owner;
+    if (!o.alive || this.t > BOOM.LIFE) { this.dead = true; return []; }
+    if (this.back) {
+      // Gyorsulás a dobó keze felé, oldalirányban csillapítva, hogy ne keringjen körülötte
+      const dx = o.x - this.x, dy = o.y - 0.7 - this.y, d = Math.hypot(dx, dy) || 1;
+      this.vx += (dx / d) * BOOM.PULL * dt; this.vy += (dy / d) * BOOM.PULL * dt;
+      const along = (this.vx * dx + this.vy * dy) / d, side = 1 - Math.min(1, 4 * dt);
+      this.vx = (dx / d) * along + (this.vx - (dx / d) * along) * side;
+      this.vy = (dy / d) * along + (this.vy - (dy / d) * along) * side;
+      const v = Math.hypot(this.vx, this.vy);
+      if (v > BOOM.MAX) { this.vx *= BOOM.MAX / v; this.vy *= BOOM.MAX / v; }
+      if (d < BOOM.CATCH) { this.dead = this.caught = true; return []; }
+    } else {
+      this.vx *= 1 - 1.2 * dt; this.vy *= 1 - 1.2 * dt;
+    }
+    const x0 = this.x, y0 = this.y, x1 = x0 + this.vx * dt, y1 = y0 + this.vy * dt;
+    if (!this.back) {
+      for (const s of w.segs) {
+        if (s.kind !== 'solid' || crossT(x0, y0, x1, y1, s.ax, s.ay, s.bx, s.by) === null) continue;
+        this.turn(); this.vx *= -0.5; this.vy *= -0.5;
+        return [];
+      }
+    }
+    this.x = x1; this.y = y1;
+    this.trail.push({ x: x0, y: y0 });
+    if (this.trail.length > 6) this.trail.shift();
+    const hit: Player[] = [];
+    for (const q of targets) {
+      if (this.hits.has(q)) continue;
+      const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
+      if (c.d2 < (P.R + 0.16) ** 2) { this.hits.add(q); hit.push(q); }
+    }
+    return hit;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    ctx.save();
+    this.trail.forEach((p, i) => {
+      ctx.globalAlpha = 0.08 + 0.05 * i;
+      drawWeapon(ctx, 'boomerang', p.x * s, p.y * s, Math.cos(this.spin - (6 - i) * 0.35), Math.sin(this.spin - (6 - i) * 0.35), 1, s);
+    });
+    ctx.globalAlpha = 1;
+    drawWeapon(ctx, 'boomerang', this.x * s, this.y * s, Math.cos(this.spin), Math.sin(this.spin), 1, s);
+    ctx.restore();
+  }
+}
+
+/** Eldobott (△) vagy elhasznált fegyver: pörögve repül, leesik, elhalványul. Eldobva az első ellenfelet meglöki. */
+export class Tossed {
+  age = 0;
+  private p: Pt;
+  private angle = 0;
+  private spin: number;
+
+  constructor(readonly kind: WeaponKind, readonly owner: Player, x: number, y: number, vx: number, vy: number, dt: number, public harmful: boolean) {
+    this.p = { x, y, px: x - vx * dt, py: y - vy * dt };
+    this.spin = (vx >= 0 ? 1 : -1) * (harmful ? 16 : 7);
+  }
+
+  get x() { return this.p.x; }
+  get y() { return this.p.y; }
+  get dead() { return this.age > 2 || this.p.y > 50; }
+
+  /** Mozgatás; az eltalált játékost adja vissza (csak az elsőt, utána ártalmatlan). */
+  update(w: World, dt: number, targets: Player[]): Player | null {
+    this.age += dt;
+    const p = this.p, vx = (p.x - p.px) * 0.995, vy = (p.y - p.py) * 0.995;
+    p.px = p.x; p.py = p.y;
+    p.x += vx; p.y += vy + 30 * dt * dt;
+    this.angle += this.spin * dt;
+    if (collidePoint(p, 0.08, w, 0.35, 0.6)) { this.harmful = false; this.spin *= 0.6; }
+    if (!this.harmful) return null;
+    const q = targets.find((q) => bodyDist(p.x, p.y, q) < P.R + 0.18);
+    if (!q) return null;
+    this.harmful = false;
+    // Visszapattan róla
+    p.px = p.x + vx * 0.4; p.py = p.y + vy * 0.2 + 3 * dt;
+    return q;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (2 - this.age) * 2);
+    const dx = Math.cos(this.angle), dy = Math.sin(this.angle);
+    // A fegyver közepe körül pörög
+    drawWeapon(ctx, this.kind, (this.x - dx * 0.2) * s, (this.y - dy * 0.2) * s, dx, dy, 1, s);
     ctx.restore();
   }
 }
@@ -216,3 +336,27 @@ export class Ring implements Effect {
     ctx.restore();
   }
 }
+
+/** Lökéshullám a talajon (kalapács): két oldalra futó ív és por. */
+export class Shockwave implements Effect {
+  private age = 0;
+  constructor(private x: number, private y: number, private r: number) {}
+  update(dt: number) { return (this.age += dt) < 0.4; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = this.age / 0.4, d = this.r * easeOutQ(k), h = 0.35 * (1 - k);
+    ctx.save();
+    ctx.globalAlpha = 0.9 * (1 - k);
+    ctx.strokeStyle = '#e8e0c8'; ctx.shadowColor = '#e8e0c8'; ctx.shadowBlur = 0.2 * s;
+    ctx.lineWidth = Math.max(2, 0.07 * s * (1 - k * 0.5)); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      const x = (this.x + side * d) * s, y = this.y * s;
+      ctx.moveTo(x - side * 0.12 * s, y - h * s); ctx.quadraticCurveTo(x + side * 0.1 * s, y - h * 0.5 * s, x, y);
+    }
+    // repedés a talajon
+    ctx.moveTo((this.x - d * 0.5) * s, this.y * s); ctx.lineTo((this.x + d * 0.5) * s, this.y * s);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+const easeOutQ = (k: number) => 1 - (1 - k) * (1 - k);

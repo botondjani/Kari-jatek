@@ -2,8 +2,8 @@ import { approach, closestSegSeg } from './geom';
 import type { Controls } from './input';
 import { WEAPON_TIME, WEAPONS, type WeaponKind } from './weapons';
 
-/** Mivel találták el: fegyver, lökés vagy becsúszás. */
-export type HitHow = WeaponKind | 'push' | 'slide';
+/** Mivel találták el: fegyver, lökés, becsúszás vagy eldobott fegyver. */
+export type HitHow = WeaponKind | 'push' | 'slide' | 'toss';
 import { World, WALK_NY, type WSeg } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
@@ -45,6 +45,9 @@ export const P = {
   LOW_H: 0.5,
   /** Elgáncsolva ennyi ideig fekszik. */
   DOWN_T: 0.9,
+  /** Kalapács: felemelés ideje a lecsapás előtt; levegőben lefelé csap (ekkora sebességgel zuhan). */
+  WINDUP: 0.22,
+  POUND_V: 20,
 };
 
 export class Player {
@@ -94,6 +97,19 @@ export class Player {
   /** Elgáncsolva fekszik: hátralévő idő és melyik irányba esett. */
   down = 0;
   downDir = 1;
+  /** Lövés utáni visszarúgás a karban (1-ről fogy 0-ra). */
+  kick = 0;
+  /** A bumeráng repül (nincs a kézben). */
+  away = false;
+  /** Kalapács: hátralévő felemelési idő; pound: levegőből lecsap, földet éréskor csattan. */
+  windup = 0;
+  pound = false;
+  /** Ebben a lépésben csapott le a kalapáccsal: 1 állva, 2 levegőből (nagyobb lökéshullám). */
+  slammed = 0;
+  /** Ebben a lépésben dobta el (△) ezt a fegyvert. */
+  tossed: WeaponKind | null = null;
+  /** Ebben a lépésben elfogyott vagy lejárt fegyver (az eldobás animációjához). */
+  lost: WeaponKind | null = null;
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -134,6 +150,8 @@ export class Player {
     this.invuln = P.INVULN;
     this.hp = P.HP;
     this.weapon = null;
+    this.away = this.pound = false;
+    this.windup = this.kick = 0;
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0;
@@ -149,7 +167,17 @@ export class Player {
     return true;
   }
 
-  pickUp(w: WeaponKind) { this.weapon = w; this.weaponCd = 0.15; this.ammo = WEAPONS[w].ammo; this.weaponTime = WEAPON_TIME; }
+  pickUp(w: WeaponKind) {
+    this.weapon = w; this.weaponCd = 0.15; this.ammo = WEAPONS[w].ammo; this.weaponTime = WEAPON_TIME;
+    this.away = this.pound = false; this.windup = 0;
+  }
+
+  /** A fegyver elvesztése (elfogyott, lejárt): az eldobás animációjához megjegyzi. */
+  loseWeapon() {
+    if (!this.away) this.lost = this.weapon;
+    this.weapon = null; this.lostWeapon = true;
+    this.away = this.pound = false; this.windup = 0;
+  }
 
   /** Testmagasság a találatokhoz: becsúszva és fekve alacsony. */
   get height() { return this.tackle > 0 || this.down > 0 ? P.LOW_H : P.H; }
@@ -158,7 +186,7 @@ export class Player {
   trip(dir: number): boolean {
     if (!this.alive || this.invuln > 0 || this.down > 0) return false;
     this.knockback(dir * 3.5, -5, 0);
-    this.down = P.DOWN_T; this.downDir = dir; this.tackle = 0;
+    this.down = P.DOWN_T; this.downDir = dir; this.tackle = 0; this.windup = 0; this.pound = false;
     return true;
   }
 
@@ -181,6 +209,8 @@ export class Player {
     this.firing = false;
     this.tackled = false;
     this.lostWeapon = false;
+    this.slammed = 0;
+    this.tossed = this.lost = null;
     this.jumped = 0;
     this.landed = 0;
     this.bounced = null;
@@ -198,7 +228,7 @@ export class Player {
     this.pushAnim = Math.max(0, this.pushAnim - dt);
     this.pushCd = Math.max(0, this.pushCd - dt);
     this.tackleCd = Math.max(0, this.tackleCd - dt);
-    const busy = this.tackle > 0 || this.down > 0;
+    const busy = this.tackle > 0 || this.down > 0 || this.windup > 0 || this.pound;
     // Fegyver nélkül a „lövés” gomb lök
     if (!this.weapon && !busy && c.fire && !this.prevFire && this.pushCd <= 0) {
       this.pushing = true; this.pushCd = P.PUSH_CD; this.pushAnim = P.PUSH_ANIM;
@@ -215,6 +245,7 @@ export class Player {
     this.prevSlide = c.slide;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     this.swing = Math.max(0, this.swing - dt);
+    this.kick = Math.max(0, this.kick - dt * 7);
     this.weaponCd = Math.max(0, this.weaponCd - dt);
 
     // Célzás: jobb kar; ha nincs kitérítve, a nézési irány
@@ -223,13 +254,23 @@ export class Player {
       this.aimX = c.aimX; this.aimY = c.aimY;
       if (Math.abs(c.aimX) > 0.2) this.facing = Math.sign(c.aimX);
     }
-    if (c.drop && !this.prevDrop) this.weapon = null;
+    if (c.drop && !this.prevDrop && this.weapon) {
+      if (!this.away) this.tossed = this.weapon;
+      this.weapon = null; this.away = this.pound = false; this.windup = 0;
+    }
     this.prevDrop = c.drop;
-    if (this.weapon && this.weapon !== 'snowball' && (this.weaponTime -= dt) <= 0) { this.weapon = null; this.lostWeapon = true; }
-    if (this.weapon && !busy && c.fire && this.weaponCd <= 0) {
+    if (this.weapon && (this.weaponTime -= dt) <= 0) this.loseWeapon();
+    // Kalapács: felemelés után lecsap
+    if (this.windup > 0 && (this.windup -= dt) <= 0) { this.windup = 0; this.slammed = 1; this.swing = P.SWING; }
+    if (this.weapon && !busy && !this.away && c.fire && this.weaponCd <= 0) {
       this.firing = true;
       this.weaponCd = WEAPONS[this.weapon].cooldown;
       if (this.weapon === 'sword') this.swing = P.SWING;
+      if (this.weapon === 'pistol' || this.weapon === 'shotgun') this.kick = 1;
+      if (this.weapon === 'hammer') {
+        if (this.grounded) this.windup = P.WINDUP;
+        else { this.pound = true; this.vy = Math.max(this.vy, P.POUND_V); this.canCut = false; }
+      }
     }
     // Aki támad, elveszti az újraéledési védelmet
     if (this.firing || this.pushing || this.tackled) this.invuln = 0;
@@ -242,26 +283,26 @@ export class Player {
     this.lock = Math.max(0, this.lock - dt);
     this.drop = Math.max(0, this.drop - dt);
 
-    // Vízszintes mozgás; becsúszás közben csak lassul
-    if (this.tackle > 0) {
+    // Vízszintes mozgás; becsúszás és kalapácsemelés közben csak lassul
+    if (this.tackle > 0 || this.windup > 0) {
       this.tackle = Math.max(0, this.tackle - dt);
-      this.vx = approach(this.vx, 0, P.SLIDE_FRICTION * dt);
+      this.vx = approach(this.vx, 0, (this.windup > 0 ? P.DEC_GROUND : P.SLIDE_FRICTION) * dt);
     } else {
       let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) : P.ACC_AIR;
-      if (this.lock > 0) acc *= 0.25;
+      if (this.lock > 0 || this.pound) acc *= 0.25;
       if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 : 0;
       this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
       if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
     }
     if (!this.aiming) { this.aimX = this.facing; this.aimY = 0; }
 
-    // Gravitáció, falon csúszás
-    this.vy = Math.min(this.vy + P.GRAVITY * dt, P.MAX_FALL);
+    // Gravitáció, falon csúszás (lecsapáskor gyorsabban zuhan)
+    this.vy = Math.min(this.vy + P.GRAVITY * dt, this.pound ? P.POUND_V : P.MAX_FALL);
     if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
 
     // Ugrás
     let jumped = false;
-    if (this.buffer > 0) {
+    if (this.buffer > 0 && !this.pound && this.windup <= 0) {
       if (this.grounded && this.groundOneway && c.moveY > 0.5) {
         this.drop = P.DROP; this.buffer = 0; this.grounded = false;
       } else if (this.coyote > 0) {
@@ -298,6 +339,7 @@ export class Player {
     }
 
     if (!wasGrounded && this.grounded) this.landed = vyBefore;
+    if (this.pound && this.grounded) { this.pound = false; this.slammed = 2; this.swing = P.SWING; }
     // Ha lecsúszott a peremről, a csúszásnak vége (a lendület megmarad)
     if (!this.grounded && !jumped) this.tackle = 0;
     // Ugródeszka: aki ráér, felpattan (a teljes magasságra, akár nyomja az ugrást, akár nem)

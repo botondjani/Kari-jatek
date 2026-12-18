@@ -78,6 +78,12 @@ export const sfx = {
   slide: (pan: number) => { play('throw', { pan, vol: 0.4, rate: 0.6 }); play('land', { pan, vol: 0.35, rate: 0.8 }); },
   trip: (pan: number) => { play('hit', { pan, vol: 0.45, rate: 0.85 }); play('land', { pan, vol: 0.6, rate: 0.7, delay: 0.12 }); },
   empty: (pan: number) => play('wallHit', { pan, vol: 0.3, rate: 1.4 }),
+  /** Kalapács lecsapása; big: levegőből. */
+  slam: (pan: number, big: boolean) => { play('explosion', { pan, vol: big ? 0.55 : 0.35, rate: 1.4 }); play('land', { pan, vol: 0.9, rate: 0.55 }); },
+  /** Kard hárít (lövedék, másik kard). */
+  clang: (pan: number) => { play('swordHit', { pan, vol: 0.5, rate: 1.5 }); play('wallHit', { pan, vol: 0.35, rate: 1.8 }); },
+  whoosh: (pan: number, vol = 0.3) => play('sword', { pan, vol, rate: 0.7, jitter: 0.1 }),
+  catch: (pan: number) => play('pickup', { pan, vol: 0.3, rate: 1.5 }),
   pistol: (pan: number) => play('pistol', { pan, vol: 0.55 }),
   shotgun: (pan: number) => play('shotgun', { pan, vol: 0.8, jitter: 0.08 }),
   throw: (pan: number) => play('throw', { pan, vol: 0.45 }),

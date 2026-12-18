@@ -45,7 +45,7 @@ export class Bot implements InputSource {
     // Cél: ellenfél (fegyvertől függő távolságban) vagy láda; gránát elől menekül
     let gx = p.x, gy = p.y;
     if (enemy) {
-      const keep = p.weapon === 'pistol' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'shotgun' ? 2 : 0;
+      const keep = p.weapon === 'pistol' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'shotgun' ? 2 : 0;
       gx = enemy.x + Math.sign(p.x - enemy.x || 1) * keep; gy = enemy.y;
     }
     // Játékmód célja: király-zóna, zászló
@@ -80,7 +80,7 @@ export class Bot implements InputSource {
     if (!p.weapon) return;
     const los = clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6);
     // Előretartás: hova ér az ellenfél, mire odaér a lövedék
-    const lead = p.weapon === 'pistol' ? d / 32 : p.weapon === 'snowball' ? d / 17 : 0;
+    const lead = p.weapon === 'pistol' ? d / 32 : p.weapon === 'snowball' ? d / 17 : p.weapon === 'boomerang' ? d / 15 : 0;
     let ax = ex + enemy.vx * lead * this.skill, ay = ey;
     if (p.weapon === 'snowball') ay -= 0.024 * ax * ax;
     if (p.weapon === 'grenade') [ax, ay] = ballistic(ax, ey, 12, 30);
@@ -92,6 +92,8 @@ export class Bot implements InputSource {
       case 'sword': c.fire = d < 1.3; break;
       case 'snowball': c.fire = los && d < 10; break;
       case 'grenade': c.fire = d > 2.5 && d < 10; break;
+      case 'boomerang': c.fire = los && d < 7; break;
+      case 'hammer': c.fire = d < 1.2 || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && Math.abs(ex) < 2.2) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;
     }
   }
 

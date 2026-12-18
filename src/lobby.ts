@@ -2,12 +2,14 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'lava' | 'brawl';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'brawl';
 export interface Settings {
   mode: Mode; game: GameKind; lives: number;
   /** Vegyes: minden kör más játék, véletlen sorrendben (a game akkor a soron következő). */
   mix?: boolean;
   /** perc, 0 = nincs időkorlát */ time: number;
+  /** Láva: ennyi perc után kezd emelkedni (0: rögtön), -1: nincs. Bármelyik játékhoz (a gyakorláson kívül). */
+  lava: number;
   /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
   goals: Partial<Record<GameKind, number>>;
 }
@@ -21,7 +23,6 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   ctf: { name: 'Zászlórablás', desc: 'Lopd el az ellenfél zászlaját, és vidd haza a sajátodhoz! Csak akkor számít, ha a tiéd otthon van.', goal: { values: [1, 2, 3, 5], def: 3, unit: 'zászló' } },
   snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról!' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
-  lava: { name: 'Láva', desc: 'Lentről emelkedik a láva: menekülj egyre feljebb! Akinek utoljára marad élete, nyer.' },
 };
 export const GAME_KINDS = Object.keys(GAMES) as GameKind[];
 /** A Vegyesben sorra kerülő játékok (a gyakorlás nem). */
@@ -36,6 +37,9 @@ export const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
 export const TEAM_NAMES = ['Piros', 'Kék', 'Zöld', 'Sárga'];
 export const MAX_PLAYERS = 4;
 const TIMES = [0, 3, 5, 7, 10];
+export const LAVA_STEPS = [-1, 0, 1, 2, 3, 5];
+/** A láva beállítása szövegesen. */
+export const lavaText = (m: number) => m < 0 ? 'nincs' : m === 0 ? 'rögtön' : `${m} perc után`;
 const SETTINGS_KEY = 'kari.settings';
 
 export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string }
@@ -59,10 +63,13 @@ export function addWins(names: string[]) {
 function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '');
-    if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time))
-      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {} };
+    if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time)) {
+      // A régi külön „Láva” játék: utolsó túlélő rögtön induló lávával
+      const lava = s.game === 'lava' ? 0 : LAVA_STEPS.includes(s.lava) ? s.lava : -1;
+      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava };
+    }
   } catch { /* alapértékek */ }
-  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {} };
+  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {}, lava: -1 };
 }
 
 /** Színkeverés fehérrel (a csapattársak árnyalatai). */
@@ -145,6 +152,13 @@ export class Lobby {
     };
     $('timeDown').onclick = () => stepTime(-1);
     $('timeUp').onclick = () => stepTime(1);
+    const stepLava = (d: number) => {
+      const i = LAVA_STEPS.indexOf(this.settings.lava);
+      this.settings.lava = LAVA_STEPS[Math.max(0, Math.min(LAVA_STEPS.length - 1, i + d))];
+      this.changed();
+    };
+    $('lavaDown').onclick = () => stepLava(-1);
+    $('lavaUp').onclick = () => stepLava(1);
     $('lobbyStart').onclick = () => this.tryStart();
     document.querySelectorAll('#lobby button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
@@ -243,6 +257,7 @@ export class Lobby {
     const parts = [s.mix ? '🎲 Vegyes' : GAMES[s.game].name, s.mode === 'team' ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice) parts.push(`${s.lives} élet`);
     if (!practice) parts.push(s.time ? `${s.time} perc` : 'nincs időkorlát');
+    if (!practice && s.lava >= 0) parts.push(`🌋 láva ${lavaText(s.lava)}`);
     parts.push(`${this.roster.length} játékos`);
     return parts.join(' · ');
   }
@@ -261,6 +276,9 @@ export class Lobby {
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
+    $('lavaRow').hidden = !s.mix && s.game === 'practice';
+    $('lava').textContent = lavaText(s.lava);
+    $('lava').classList.toggle('on', s.lava >= 0);
     $('lobbyMsg').textContent = this.message;
     const roster = $('roster');
     // Névírás közben nem rajzoljuk újra (elveszne a beírt szöveg); utána igen

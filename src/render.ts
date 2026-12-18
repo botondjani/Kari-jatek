@@ -133,13 +133,32 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore();
 }
 
-/** A fegyvert tartó kar szöge; kardsuhintáskor fentről lefelé lendül. */
+const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
+
+/** A fegyvert tartó kar szöge (0 = le, π/2 = jobbra). Kard: suhintás fentről lefelé; kalapács: felemelés a feje fölé, majd
+ *  lecsapás előre a földre; lőfegyver: lövés után felrándul. */
 function armAngle(p: Player): number | null {
-  if (!p.weapon || p.tackle > 0 || p.down > 0) return null;
-  const a = Math.atan2(p.aimX, p.aimY);
-  if (p.weapon !== 'sword') return a;
-  const k = 1 - p.swing / P.SWING;
-  return p.swing > 0 ? a + p.facing * (1.3 - 2.5 * k) : a + p.facing * 0.5;
+  if (!p.weapon || p.away || p.tackle > 0 || p.down > 0) return null;
+  const a = Math.atan2(p.aimX, p.aimY), f = p.facing;
+  switch (p.weapon) {
+    case 'sword': {
+      const k = 1 - p.swing / P.SWING;
+      return p.swing > 0 ? a + f * (1.3 - 2.5 * k) : a + f * 0.5;
+    }
+    case 'hammer': {
+      // over: a feje fölött hátul; a szög előre-felfelé nő (nem lefelé, hátra fordul át)
+      const rest = f * 0.85, over = f * (Math.PI + 0.45), strike = f * 0.55;
+      if (p.pound) return over;
+      if (p.windup > 0) {
+        const k = 1 - p.windup / P.WINDUP;
+        return k < 0.7 ? mix(rest, over, easeOut(k / 0.7)) : mix(over, strike, (k - 0.7) / 0.3);
+      }
+      return p.swing > 0 ? mix(rest, strike, p.swing / P.SWING) : rest;
+    }
+    case 'pistol': return a + f * p.kick * 0.35;
+    case 'shotgun': return a + f * p.kick * 0.6;
+    default: return a;
+  }
 }
 
 /** Rajzoláshoz simított mozgásállapot játékosonként (a játék logikáját nem befolyásolja). */
@@ -203,13 +222,50 @@ export function poseOf(p: Player): Pose {
   };
 }
 
-const WEAPON_LOOK: Record<WeaponKind, { len: number; color: string; width: number }> = {
-  pistol: { len: 0.24, color: '#d0d0d0', width: 0.07 },
-  shotgun: { len: 0.5, color: '#c8a070', width: 0.08 },
-  sword: { len: 0.8, color: '#cfe8ff', width: 0.05 },
-  grenade: { len: 0, color: '#9fd36b', width: 0 },
-  snowball: { len: 0, color: '#ffffff', width: 0 },
-};
+/** Fegyver rajzolása: (hx, hy) a fogás helye pixelben, (dx, dy) egységnyi irány, f: melyik oldalra néz (a markolat lefelé lóg). */
+export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: number, hy: number, dx: number, dy: number, f: number, s: number) {
+  const nx = -dy * f, ny = dx * f;   // merőleges, „lefelé”
+  const line = (a: number, an: number, b: number, bn: number, w: number, color: string) => {
+    ctx.strokeStyle = color; ctx.shadowColor = color; ctx.lineWidth = Math.max(1.5, w * s);
+    ctx.beginPath();
+    ctx.moveTo(hx + (dx * a + nx * an) * s, hy + (dy * a + ny * an) * s);
+    ctx.lineTo(hx + (dx * b + nx * bn) * s, hy + (dy * b + ny * bn) * s);
+    ctx.stroke();
+  };
+  ctx.lineCap = 'round';
+  ctx.shadowBlur = 0.12 * s;
+  switch (kind) {
+    case 'pistol':
+      line(0, 0.1, 0, 0, 0.06, '#a8a8a8');            // markolat
+      line(-0.03, 0, 0.26, 0, 0.07, '#d0d0d0');       // cső
+      break;
+    case 'shotgun':
+      line(-0.24, 0.07, -0.02, 0, 0.09, '#a07040');  // tus
+      line(-0.02, 0, 0.52, 0, 0.075, '#c8a070');
+      line(0.12, 0.05, 0.3, 0.05, 0.05, '#8a6a48');  // előagy
+      break;
+    case 'sword':
+      line(-0.08, 0, 0.05, 0, 0.06, '#a07040');      // markolat
+      line(0.05, -0.11, 0.05, 0.11, 0.05, '#e0c060'); // keresztvas
+      line(0.05, 0, 0.82, 0, 0.05, '#cfe8ff');       // penge
+      break;
+    case 'hammer':
+      line(-0.08, 0, 0.62, 0, 0.055, '#c8a070');     // nyél
+      line(0.6, -0.12, 0.6, 0.18, 0.16, '#b8bccc');  // fej
+      break;
+    case 'boomerang':
+      line(0, 0, 0.2, -0.16, 0.07, '#ffa040');
+      line(0, 0, 0.2, 0.14, 0.07, '#ffa040');
+      break;
+    case 'grenade': case 'snowball':
+      ctx.fillStyle = ctx.shadowColor = kind === 'grenade' ? '#9fd36b' : '#ffffff';
+      ctx.beginPath(); ctx.arc(hx, hy, 0.08 * s, 0, Math.PI * 2); ctx.fill();
+      break;
+  }
+}
+
+/** Ennyi lövés felett nem mutatjuk a maradékot (csak kevés lövésnél érdekes). */
+const PIPS_MAX = 12;
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
   const a = animate(p, time);
@@ -241,44 +297,39 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
   if (p.frost > 0.1) drawFigure(ctx, X, Y, ppu, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
   ctx.restore();
+
+  // Maradék lövések pöttyökkel a fej fölött
+  if (p.weapon && p.ammo <= PIPS_MAX) {
+    ctx.save();
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = 0.75 * alpha;
+    const gap = 0.1 * ppu, x0 = X - ((p.ammo - 1) * gap) / 2;
+    for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - 1.3 * ppu, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
   if (!p.weapon || pose.aimA === null) return;
 
   // Fegyver a kézben
   const hand = figureParts(pose).hand;
   const hx = X + hand.x * ppu, hy = Y + hand.y * ppu;
   const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
-  const look = WEAPON_LOOK[p.weapon];
   ctx.save();
   // Az utolsó 3 másodpercben villog: mindjárt eltűnik
-  const expiring = p.weapon !== 'snowball' && p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;
+  const expiring = p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;
   ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1) * (expiring ? 0.25 : 1);
-  ctx.strokeStyle = ctx.fillStyle = look.color;
-  ctx.shadowColor = look.color; ctx.shadowBlur = 0.12 * ppu;
-  ctx.lineCap = 'round';
-  if (look.len) {
-    ctx.lineWidth = Math.max(2, look.width * ppu);
-    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + dx * look.len * ppu, hy + dy * look.len * ppu); ctx.stroke();
-    // Kardsuhintás: halványuló ív a penge útján
-    if (p.weapon === 'sword' && p.swing > 0) {
-      const k = 1 - p.swing / P.SWING, base = Math.atan2(p.aimX, p.aimY);
-      ctx.globalAlpha = 0.45 * (1 - k);
-      ctx.lineWidth = Math.max(2, 0.14 * ppu);
-      ctx.beginPath();
-      const from = base + p.facing * 1.3, to = pose.aimA, r = (0.36 + look.len * 0.8) * ppu;
-      // a váll körül: a kéz mínusz a kar
-      const cx = X + (hand.x - dx * 0.36) * ppu, cy = Y + (hand.y - dy * 0.36) * ppu;
-      for (let i = 0; i <= 8; i++) {
-        const t = from + (to - from) * (i / 8);
-        const px = cx + Math.sin(t) * r, py = cy + Math.cos(t) * r;
-        if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-      }
-      ctx.stroke();
-    }
-  } else {
-    ctx.beginPath(); ctx.arc(hx, hy, 0.08 * ppu, 0, Math.PI * 2); ctx.fill();
+  drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, ppu);
+  const base = ctx.globalAlpha;
+  // Kardsuhintás: halványuló ív a penge útján
+  if (p.weapon === 'sword' && p.swing > 0) {
+    const k = 1 - p.swing / P.SWING, from = Math.atan2(p.aimX, p.aimY) + p.facing * 1.3;
+    arc(ctx, X + (hand.x - dx * 0.36) * ppu, Y + (hand.y - dy * 0.36) * ppu, (0.36 + 0.65) * ppu, from, pose.aimA, '#cfe8ff', base * 0.45 * (1 - k), 0.14 * ppu);
   }
-  // Célzópontok, ha a jobb karral céloz
-  if (p.aiming && p.weapon !== 'sword') {
+  // Kalapács: lecsapáskor ív a fej útján
+  if (p.weapon === 'hammer' && p.windup > 0 && p.windup < P.WINDUP * 0.3) {
+    arc(ctx, X + (hand.x - dx * 0.36) * ppu, Y + (hand.y - dy * 0.36) * ppu, (0.36 + 0.6) * ppu, p.facing * (Math.PI + 0.45), pose.aimA, '#b8bccc', base * 0.5, 0.18 * ppu);
+  }
+  // Célzópontok, ha a jobb karral céloz (lőfegyvernél és dobásnál)
+  if (p.aiming && p.weapon !== 'sword' && p.weapon !== 'hammer') {
     ctx.shadowBlur = 0;
     ctx.fillStyle = p.color;
     for (let i = 1; i <= 3; i++) {
@@ -287,6 +338,20 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
       ctx.beginPath(); ctx.arc(hx + p.aimX * d * ppu, hy + p.aimY * d * ppu, 0.045 * ppu, 0, Math.PI * 2); ctx.fill();
     }
   }
+  ctx.restore();
+}
+
+/** Halványuló ív (suhintás nyoma) a (cx, cy) körül, a from szögtől a to szögig. */
+function arc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, from: number, to: number, color: string, alpha: number, width: number) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, width); ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 10; i++) {
+    const t = from + (to - from) * (i / 10), px = cx + Math.sin(t) * r, py = cy + Math.cos(t) * r;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 

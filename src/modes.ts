@@ -15,14 +15,16 @@ export class Hill {
   holder: number | null = null;
   contested = false;
 
-  constructor(private w: World) { this.move(); }
+  /** maxY: ennél lejjebb nem lehet (a láva végső szintje fölött marad). */
+  constructor(private w: World, private maxY = Infinity) { this.move(); }
 
-  /** Új hely: felülről nyitott járható ponton, lehetőleg messze az előzőtől. */
+  /** Új hely: felülről nyitott járható ponton, lehetőleg messze az előzőtől (és a láva fölött). */
   move() {
     let best: Vec | null = null;
-    for (let i = 0; i < 10; i++) {
+    const score = (p: Vec) => Math.abs(p.x - this.x) - (p.y > this.maxY ? 100 + p.y : 0);
+    for (let i = 0; i < 20; i++) {
       const p = this.w.randomFloorPoint();
-      if (!best || Math.abs(p.x - this.x) > Math.abs(best.x - this.x)) best = p;
+      if (!best || score(p) > score(best)) best = p;
     }
     const p = best!, s = this.w.segs.find((s) => s.walkable && p.x >= Math.min(s.ax, s.bx) && p.x <= Math.max(s.ax, s.bx) && Math.abs(World.yAt(s, p.x) - p.y) < 0.1);
     const lo = s ? Math.min(s.ax, s.bx) : p.x - 1, hi = s ? Math.max(s.ax, s.bx) : p.x + 1;
@@ -129,8 +131,11 @@ export class Flag {
 
 /** Bázisok n csapatnak: egymástól minél távolabbi, felülről nyitott pontok, véletlen sorrendben
  *  (a pálya ritkán szimmetrikus, így körönként más csapat kapja a jobbik oldalt). */
-export function pickBases(w: World, n: number): Vec[] {
-  const cands = Array.from({ length: 60 }, () => w.randomFloorPoint()).map((p) => ({ x: p.x, y: p.y + 0.05 }));
+export function pickBases(w: World, n: number, maxY = Infinity): Vec[] {
+  let cands = Array.from({ length: 60 }, () => w.randomFloorPoint()).map((p) => ({ x: p.x, y: p.y + 0.05 }));
+  // Láva esetén csak a végső szintje fölött (ha van elég ilyen hely)
+  const dry = cands.filter((p) => p.y < maxY);
+  if (dry.length >= Math.max(2, n)) cands = dry;
   // Az első kettő: messze egymástól, de hasonló magasságban, hogy egyik se legyen könnyebb
   let a = cands[0], b = cands[1], best = -Infinity;
   for (const p of cands) for (const q of cands) {
@@ -148,23 +153,36 @@ export function pickBases(w: World, n: number): Vec[] {
 }
 
 // ---- Láva ----
+/** „Azonnal” is csak ennyi idő után indul; ennyi idő alatt ér fel a végső szintjére. */
 const LAVA_DELAY = 5, LAVA_RISE = 100;
 
 export class Lava {
   y: number;
+  /** Ide emelkedik fel; ennél lejjebb nem érdemes bázist, zónát tenni. */
+  readonly end: number;
   private start: number;
-  private end: number;
+  private delay: number;
 
-  constructor(w: World) {
-    const top = Math.min(...w.segs.filter((s) => s.walkable).map((s) => Math.min(s.ay, s.by)), w.H);
+  /** minutes: ennyi perc után kezd emelkedni (0: rögtön). toTop: életes játékban a végén a legmagasabb platformot is elönti
+   *  (előbb-utóbb mindenki kiesik); pontos játékban a pálya félmagasságáig ér, és megáll az ott lévő platform alatt. */
+  constructor(w: World, minutes: number, toTop: boolean) {
+    const ys = w.segs.filter((s) => s.walkable).map((s) => Math.min(s.ay, s.by)).sort((a, b) => a - b);
+    const top = ys.length ? ys[0] : w.H, bottom = ys.length ? ys[ys.length - 1] : w.H;
     this.start = this.y = w.H + 0.6;
-    // A végén a legmagasabb platformot is elönti: előbb-utóbb mindenki kiesik
-    this.end = top - 1.5;
+    this.delay = Math.max(LAVA_DELAY, minutes * 60);
+    if (toTop) this.end = top - 1.5;
+    else {
+      const mid = (top + bottom) / 2, above = ys.filter((y) => y <= mid);
+      this.end = Math.min(this.start, above[above.length - 1] + 0.45);
+    }
   }
+
+  /** Ennyi másodperc múlva kezd emelkedni (negatív: már emelkedik). */
+  startsIn(playTime: number) { return this.delay - playTime; }
 
   /** playTime: a visszaszámlálás utáni idő. */
   update(playTime: number) {
-    const k = Math.max(0, Math.min(1, (playTime - LAVA_DELAY) / LAVA_RISE));
+    const k = Math.max(0, Math.min(1, (playTime - this.delay) / LAVA_RISE));
     this.y = this.start + (this.end - this.start) * k;
   }
 

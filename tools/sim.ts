@@ -23,7 +23,7 @@ for (const name of levels) {
   let timeouts = 0, lifeTimes: number[] = [];
   for (let m = 0; m < N; m++) {
     const game = (args.game ?? 'survive') as GameKind;
-    const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), goals: args.goal ? { [game]: +args.goal } : {} };
+    const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), lava: +(args.lava ?? -1), goals: args.goal ? { [game]: +args.goal } : {} };
     const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6));
     const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
     const g = new Game(world, settings, roster);

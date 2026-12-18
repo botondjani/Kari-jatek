@@ -54,6 +54,8 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 #lobby .settings { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
 #lobby .label { display: inline-block; width: 14vh; text-align: right; margin-right: 1.5vh; color: #aaa; }
 #lobby .val { display: inline-block; min-width: 10vh; font-weight: bold; }
+#lobby #lava { min-width: 14vh; }
+#lobby #lava.on { color: #ff9a3c; }
 #roster { display: flex; gap: 6vh; min-height: 18vh; align-items: flex-start; }
 #roster .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
 #roster h3 { margin: 0 0 0.5vh; font-size: 3vh; }

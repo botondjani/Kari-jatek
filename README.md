@@ -21,7 +21,7 @@ A valódi bútorok teteje lesz a pálya.
 
 ## Menü
 Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya › 3. Harc!); a lépésekre kattintva is lehet ugrani.
-1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt és az időt. OPTIONS vagy Enter: tovább.
+1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt, az időt és a lávát. OPTIONS vagy Enter: tovább.
    - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
    - **×** a kártya sarkában: kirúgja a játékost.
 2. **Pályaválasztó:** felül a választott játék, a bal felső **◀ Vissza** a lobbiba visz. A mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). Ugyanaz a pálya minden játékhoz jó.
@@ -39,7 +39,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 | X | ugrás, falnál falugrás; lobbiban csatlakozás |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |
 | □ | becsúszás (futás közben): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja) |
-| △ | fegyver eldobása |
+| △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
 | OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
 | ○ (menüben) | kilépés / vissza a lobbiba |
 
@@ -57,7 +57,19 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 
 ## Szabályok (utolsó túlélő)
 - Mindenkinek ugyanannyi élete van; aki kiesik a kép oldalán vagy alján, vagy elfogy az életereje, életet veszít. Az nyer, aki (vagy akinek a csapata) utoljára marad.
-- Ládát repülő dob ejtőernyővel (14–22 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad, de nem örökre: 15 mp után eltűnik (az utolsó 3 mp-ben villog), és a lőszer is fogy (pisztoly 10, sörétes 4, gránát 3 lövés; a kard csak lejár).
+- Ládát repülő dob ejtőernyővel (14–22 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad, de nem örökre: 15 mp után eltűnik (az utolsó 3 mp-ben villog), és a lőszer is fogy (a maradék pöttyökkel látszik a fej fölött); az üres fegyver kiesik a kézből.
+
+### Fegyverek
+| Fegyver | Lövés | Tudnivaló |
+|---|---|---|
+| Pisztoly | 12 | gyors, messzire hord; 3 találat öl |
+| Sörétes | 4 | közelről szinte biztos kiütés, távolabb gyenge; hátrarúg |
+| Gránát | 3 | pattog, 1,3 mp múlva vagy ellenfélbe csapódva robban; lelőve vagy másik robbanástól azonnal robban |
+| Hógolyó | 15 | nem sebez, csak lök és átfagyaszt |
+| Kard | ∞ | 2 találat öl, messzire lök; **suhintás közben visszaüti a lövedékeket** (a lövőt találja el), elüti a gránátot és a bumerángot; két egymás felé suhintó kard összecsendül, és mindkettő hátrarepül |
+| Bumeráng | ∞ | előre repül, visszafordul (falnak ütközve is), és oda-vissza is sebez; vissza kell kapni, addig nincs a kézben |
+| Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. Ugrás közben lefelé csap, földet érve nagyobb a hullám |
+
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
 - A csapattársak nem sebzik és nem lökik egymást.
@@ -68,7 +80,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik, a zászló leesik; a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
-- **Láva:** életekkel; 5 mp után alulról lassan emelkedik a láva (kb. 100 mp alatt ér fel a legfelső platform alá). Aki beleér, életet veszít. Újraéledés a láva fölött.
+- **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 
 ## Fejlesztés
