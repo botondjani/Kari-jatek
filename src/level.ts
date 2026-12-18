@@ -51,3 +51,25 @@ export function loadNamed(name: string): Level | null {
   const l = savedMap()[name];
   return l ? parseLevel(JSON.stringify(l)) : null;
 }
+
+export function deleteNamed(name: string) {
+  const m = savedMap();
+  delete m[name];
+  localStorage.setItem(SAVED, JSON.stringify(m));
+}
+
+const LAST = 'kari.lastLevel';
+export const lastLevelName = () => localStorage.getItem(LAST);
+export const setLastLevelName = (n: string) => localStorage.setItem(LAST, n);
+
+/** Régebbi változatból: a szerkesztőben hagyott, el nem mentett pálya se vesszen el. */
+export function migrateCurrent() {
+  const cur = loadCurrent();
+  if (!cur.segs.length) return;
+  const json = JSON.stringify(cur), m = savedMap();
+  if (Object.values(m).some((l) => JSON.stringify(l) === json)) return;
+  let name = 'Nappali', i = 2;
+  while (m[name]) name = `Nappali ${i++}`;
+  saveNamed(name, cur);
+  if (!lastLevelName()) setLastLevelName(name);
+}

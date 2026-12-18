@@ -37,8 +37,7 @@ export const MAX_PLAYERS = 4;
 const TIMES = [0, 3, 5, 7, 10];
 const SETTINGS_KEY = 'kari.settings';
 
-/** easy: könnyítés (a kisebbeknek): kevesebbet sérül, kisebbet repül. */
-export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string; easy?: boolean }
+export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string }
 
 /** HTML-be írt szöveg (pl. játékosnév) biztonságosan. */
 export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -88,6 +87,8 @@ export class Lobby {
   private dirty = true;
   /** Már kirajzolt kártyák: csak az újonnan csatlakozó kártyája ugrik be. */
   private shown = new Set<number>();
+  /** Melyik játékos nevét írják épp (kártya helyén szövegmező). */
+  private editing: number | null = null;
 
   constructor(private sources: InputSource[], private onStart: () => void) {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
@@ -98,11 +99,34 @@ export class Lobby {
       if (!this.settings.mix) this.settings.game = b.dataset.game as GameKind;
       this.changed();
     }));
-    // Könnyítés kattintással is (a kártyára)
-    $('roster').addEventListener('click', (ev) => {
-      const slot = (ev.target as HTMLElement).closest<HTMLElement>('[data-slot]')?.dataset.slot;
+    // Kártya: kattintásra név beírása, × gombbal kirúgás
+    const roster = $('roster');
+    roster.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement, slot = t.closest<HTMLElement>('[data-slot]')?.dataset.slot;
       const e = this.roster.find((x) => String(x.slot) === slot);
-      if (e) { e.easy = !e.easy; this.dirty = true; sfx.toggle(e.easy); }
+      if (!e) return;
+      if (t.closest('.kick')) { this.leave(e); return; }
+      if (this.editing === e.slot) return;
+      this.editing = e.slot;
+      this.dirty = true;
+      this.render();
+      const inp = roster.querySelector<HTMLInputElement>('input.nameEdit');
+      inp?.focus(); inp?.select();
+    });
+    roster.addEventListener('keydown', (ev) => {
+      if (!(ev.target instanceof HTMLInputElement)) return;
+      if (ev.key === 'Enter') ev.target.blur();
+      else if (ev.key === 'Escape') { this.editing = null; this.dirty = true; ev.stopPropagation(); }
+    });
+    roster.addEventListener('focusout', (ev) => {
+      const inp = ev.target;
+      if (!(inp instanceof HTMLInputElement) || this.editing === null) return;
+      const slot = this.editing;
+      this.editing = null;
+      names[slot] = inp.value.trim();
+      localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+      for (const e of this.roster) if (e.slot === slot) e.name = nameOf(slot);
+      this.recolor();   // a telefon is megkapja az új nevet
     });
     const stepGoal = (d: number) => {
       const g = GAMES[this.settings.game].goal!, vs = g.values, i = vs.indexOf(goalOf(this.settings));
@@ -121,18 +145,6 @@ export class Lobby {
     $('timeDown').onclick = () => stepTime(-1);
     $('timeUp').onclick = () => stepTime(1);
     $('lobbyStart').onclick = () => this.tryStart();
-    $('names').innerHTML = COLORS.map((c, i) =>
-      `<input data-name="${i}" maxlength="12" placeholder="${i + 1}. játékos" style="--c:${c}" value="${esc(names[i] ?? '')}">`).join('');
-    document.querySelectorAll<HTMLInputElement>('[data-name]').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        const i = +inp.dataset.name!;
-        names[i] = inp.value;
-        localStorage.setItem(NAMES_KEY, JSON.stringify(names));
-        for (const e of this.roster) if (e.slot === i) e.name = nameOf(i);
-        this.recolor();
-      });
-      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur(); });
-    });
     document.querySelectorAll('#lobby button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
 
@@ -161,7 +173,6 @@ export class Lobby {
         continue;
       }
       if (c.back && !p.back) { this.leave(entry); continue; }
-      if (c.drop && !p.drop) { entry.easy = !entry.easy; this.dirty = true; src.rumble?.(0.2, 0.2, 80); sfx.toggle(entry.easy); }
       if (c.start && !p.start) { this.tryStart(); return; }
       if (this.settings.mode === 'team' && c.moveX !== 0 && p.moveX === 0) {
         entry.team = (entry.team + Math.sign(c.moveX) + 4) % 4;
@@ -215,8 +226,8 @@ export class Lobby {
 
   tryStart() {
     const teams = new Set(this.roster.map((e) => e.team));
-    if (!this.roster.length) this.message = 'Előbb csatlakozzatok: X a kontrolleren!';
-    else if (this.settings.mode === 'team' && this.roster.length > 1 && teams.size < 2) this.message = 'Legalább két csapat kell!';
+    // Játékosok nélkül is tovább lehet menni (pl. pályát rajzolni); a meccshez a pályaválasztó kéri őket
+    if (this.settings.mode === 'team' && this.roster.length > 1 && teams.size < 2) this.message = 'Legalább két csapat kell!';
     else { this.onStart(); return; }
     this.dirty = true;
     sfx.blip();
@@ -240,9 +251,14 @@ export class Lobby {
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;
-    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${phoneMark(e.src)}${esc(e.name)}`
-      + `${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}${e.easy ? '<div class="easy">★ könnyítés</div>' : ''}</div>`;
     const roster = $('roster');
+    // Névírás közben nem rajzoljuk újra (elveszne a beírt szöveg); utána igen
+    if (this.editing !== null && roster.contains(document.activeElement) && roster.querySelector('input.nameEdit')) { this.dirty = true; return; }
+    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}" title="Kattints a név beírásához">`
+      + (this.editing === e.slot
+        ? `<input class="nameEdit" maxlength="12" placeholder="${e.slot + 1}. játékos" value="${esc(names[e.slot] ?? '')}">`
+        : `${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
+      + '<button class="kick" title="Kirúgás">×</button></div>';
     if (s.mode === 'ffa') {
       roster.innerHTML = `<div class="col">${this.roster.map(card).join('') || '<div class="empty">Nyomj X-et a csatlakozáshoz!</div>'}</div>`;
     } else {
@@ -252,7 +268,7 @@ export class Lobby {
     }
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = s.mode === 'team'
-      ? 'X: csatlakozás · ◀ ▶: csapatváltás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő'
-      : 'X: csatlakozás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő';
+      ? 'X: csatlakozás · ◀ ▶: csapatváltás · ○: kilépés · kattintás a kártyára: név · ×: kirúgás · OPTIONS vagy Enter: indítás'
+      : 'X: csatlakozás · ○: kilépés · kattintás a kártyára: név · ×: kirúgás · OPTIONS vagy Enter: indítás';
   }
 }

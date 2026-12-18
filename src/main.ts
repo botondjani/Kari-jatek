@@ -8,9 +8,11 @@ import { initLights, lightCount, lightsSupported, releaseAll, requestLights } fr
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
 import { PhoneHost } from './phonehost';
-import { hasVoice, initAudio, isMuted, isVoiceOn, sfx, toggleMute, toggleVoice } from './sfx';
+import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
 import { World } from './world';
+import { type Level, migrateCurrent, setLastLevelName } from './level';
+import { LevelPicker } from './levels';
 
 const DT = 1 / 60;
 
@@ -19,12 +21,21 @@ const ctx = canvas.getContext('2d')!;
 const editor = new Editor(canvas);
 const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 
-type Screen = 'edit' | 'lobby' | 'match' | 'results';
-let screen: Screen = 'edit';
+/** Menü: lobbi (játék és játékosok) → pályaválasztó (→ szerkesztő) → meccs → eredmény. */
+type Screen = 'lobby' | 'levels' | 'edit' | 'match' | 'results';
+let screen: Screen = 'lobby';
+migrateCurrent();
+let level: Level | null = null;
 let game: Game | null = null;
 let paused = false;
 let showSolid = true;
-const lobby = new Lobby(sources, () => startMatch());
+const lobby = new Lobby(sources, () => setScreen('levels'));
+const picker = new LevelPicker(sources,
+  (name, l) => { level = l; setLastLevelName(name); startMatch(); },
+  (name) => { editor.open(name); setScreen('edit'); },
+  () => setScreen('lobby'),
+  () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: ○ vissza a lobbiba, ott X a kontrolleren!'));
+editor.onDone = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
 const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); });
 let qrFor = '';
@@ -47,8 +58,9 @@ function setScreen(s: Screen) {
   editor.enabled = s === 'edit';
   paused = false;
   document.body.classList.remove('paused');
-  if (s === 'lobby' || s === 'edit') { game?.dispose(); game = null; }
+  if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; }
   if (s === 'lobby') { releaseAll(); lobby.enter(); }
+  if (s === 'levels') picker.enter();
   resetMenuEdges();
 }
 
@@ -62,7 +74,7 @@ resize();
 
 function startMatch() {
   game?.dispose();
-  game = new Game(new World(editor.level, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
+  game = new Game(new World(level!, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
   setScreen('match');
 }
 
@@ -85,21 +97,24 @@ function togglePause() {
 }
 
 // Menügombok a kontrollereken (Options, ○): csak a lenyomás pillanata számít
-const menuPrev = new Map<InputSource, { start: boolean; back: boolean }>();
-function resetMenuEdges() { for (const s of sources) { const c = s.read(); menuPrev.set(s, { start: c.start, back: c.back }); } }
+type MenuKeys = { start: boolean; back: boolean; push: boolean };
+const menuPrev = new Map<InputSource, MenuKeys>();
+function resetMenuEdges() { for (const s of sources) { const c = s.read(); menuPrev.set(s, { start: c.start, back: c.back, push: c.push }); } }
 function menuPresses() {
-  let start = false, back = false;
+  let start = false, back = false, push = false;
   for (const s of sources) {
-    const c = s.read(), p = menuPrev.get(s) ?? { start: false, back: false };
+    const c = s.read(), p = menuPrev.get(s) ?? { start: false, back: false, push: false };
     if (c.start && !p.start) start = true;
     if (c.back && !p.back) back = true;
-    menuPrev.set(s, { start: c.start, back: c.back });
+    if (c.push && !p.push) push = true;
+    menuPrev.set(s, { start: c.start, back: c.back, push: c.push });
   }
-  return { start, back };
+  return { start, back, push };
 }
 
 function step(dt: number) {
   if (screen === 'lobby') { lobby.update(); return; }
+  if (screen === 'levels') { picker.update(); return; }
   if (screen === 'match' && game) {
     const m = menuPresses();
     if (m.start) togglePause();
@@ -111,6 +126,7 @@ function step(dt: number) {
   if (screen === 'results') {
     const m = menuPresses();
     if (m.start) startMatch();
+    else if (m.push) setScreen('levels');
     else if (m.back) setScreen('lobby');
   }
 }
@@ -142,31 +158,27 @@ const muteBtn = document.getElementById('mute')!;
 const updateMuteBtn = (m: boolean) => { muteBtn.textContent = m ? 'Ki' : 'Be'; };
 updateMuteBtn(isMuted());
 muteBtn.onclick = () => updateMuteBtn(toggleMute());
-const musicBtn = document.getElementById('music')!, voiceBtn = document.getElementById('voice')!;
+const musicBtn = document.getElementById('music')!;
 const updateMusicBtn = () => { musicBtn.textContent = isMusicOn() ? 'Be' : 'Ki'; };
-// A magyar hang később töltődik be, ezért a gomb felirata időnként frissül
-const updateVoiceBtn = () => { voiceBtn.textContent = !hasVoice() ? 'nincs magyar hang' : isVoiceOn() ? 'Be' : 'Ki'; voiceBtn.classList.toggle('dim', !hasVoice()); };
-updateMusicBtn(); updateVoiceBtn();
-setInterval(updateVoiceBtn, 2000);
+updateMusicBtn();
 musicBtn.onclick = () => { toggleMusic(); updateMusicBtn(); };
-voiceBtn.onclick = () => { toggleVoice(); updateVoiceBtn(); };
 
-document.getElementById('play')!.onclick = () => setScreen('lobby');
-document.getElementById('fullscreen')!.onclick = fullscreen;
+document.querySelectorAll<HTMLButtonElement>('[data-act="fullscreen"]').forEach((b) => { b.onclick = () => { b.blur(); fullscreen(); }; });
 addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).tagName === 'INPUT') return;
-  if (e.code === 'KeyF' && screen === 'edit') fullscreen();
+  if ((e.target as HTMLElement).tagName === 'INPUT' || e.defaultPrevented) return;
+  if (e.code === 'KeyF' && screen !== 'match') fullscreen();
   else if (e.code === 'Enter') {
-    if (screen === 'edit') setScreen('lobby');
+    if (screen === 'edit') editor.done();
     else if (screen === 'lobby') lobby.tryStart();
+    else if (screen === 'levels') picker.play();
     else if (screen === 'results') startMatch();
   } else if (e.code === 'Escape') {
-    if (screen === 'lobby') setScreen('edit');
-    else if (screen === 'match' || screen === 'results') setScreen('lobby');
-  } else if (e.code === 'KeyP' && screen === 'match') togglePause();
+    if (screen === 'edit') editor.done();
+    else if (screen === 'levels' || screen === 'match' || screen === 'results') setScreen('lobby');
+  } else if (e.code === 'KeyL' && screen === 'results') setScreen('levels');
+  else if (e.code === 'KeyP' && screen === 'match') togglePause();
   else if (e.code === 'KeyM') updateMuteBtn(toggleMute());
   else if (e.code === 'KeyN') { toggleMusic(); updateMusicBtn(); }
-  else if (e.code === 'KeyB') { toggleVoice(); updateVoiceBtn(); }
   else if (e.code === 'KeyL' && game) showSolid = !showSolid;
 });
 
@@ -196,8 +208,8 @@ function draw() {
 
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
 function currentMood() {
-  if (screen === 'lobby' || screen === 'results') return 'lobby';
-  if (screen !== 'match' || !game) return 'off';
+  if (screen !== 'match') return 'lobby';   // menük, szerkesztő, eredmény
+  if (!game) return 'off';
   if (paused) return 'pause';
   if (game.countdown > 0 || game.finished) return 'off';
   return game.timeLeft <= 60 ? 'finale' : 'match';
@@ -216,7 +228,7 @@ requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
 (window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; } };
-setScreen('edit');
+setScreen('lobby');
 
 // Offline működés (csak a kész, élesített változatban)
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

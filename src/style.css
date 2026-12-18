@@ -1,5 +1,5 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
-canvas { display: block; width: 100vw; height: 100vh; }
+#game { display: block; width: 100vw; height: 100vh; }
 #toolbar {
   position: fixed; top: 8px; left: 8px; padding: 8px; border-radius: 8px;
   background: rgba(30, 30, 40, 0.85); color: #ddd; font-size: 14px;
@@ -25,7 +25,7 @@ body[data-screen="match"] #playHint { display: block; }
 .overlay .hint { color: #888; font-size: 2vh; }
 .overlay button { font-size: 2.4vh; padding: 0.6vh 1.4vh; }
 .overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
-body[data-screen="lobby"] #lobby, body[data-screen="results"] #results { display: flex; }
+body[data-screen="lobby"] #lobby, body[data-screen="levels"] #levels, body[data-screen="results"] #results { display: flex; }
 #results { background: rgba(0, 0, 0, 0.88); }
 body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
 
@@ -39,20 +39,21 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
   border: 0.3vh solid var(--c); color: var(--c); box-shadow: 0 0 1.5vh var(--c);
   border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
 }
-#roster .card { pointer-events: auto; cursor: pointer; }
+#roster .card { pointer-events: auto; cursor: text; position: relative; padding-right: 5vh; }
+#roster .kick {
+  position: absolute; right: 0.8vh; top: 50%; transform: translateY(-50%); width: 3.2vh; height: 3.2vh; padding: 0;
+  border-radius: 50%; font-size: 2.4vh; line-height: 1; color: #bbb; background: #222; border: 0.2vh solid #555; cursor: pointer;
+}
+#roster .kick:hover { color: #fff; background: #a22; border-color: #f55; }
+#roster .nameEdit {
+  width: 16vh; font: inherit; color: var(--c); background: #111; border: none; border-bottom: 0.3vh solid var(--c); outline: none; padding: 0;
+}
 #roster .wins { color: #ffd23b; font-size: 2.4vh; }
-#roster .easy { font-size: 1.9vh; color: #ffe680; }
 #roster .empty { color: #777; font-size: 3vh; }
 #games { display: inline-flex; flex-wrap: wrap; gap: 0.8vh; max-width: 82vw; justify-content: center; vertical-align: middle; }
-#names { display: inline-flex; gap: 0.8vh; vertical-align: middle; }
-#names input {
-  pointer-events: auto; width: 13vh; font-size: 2.1vh; padding: 0.4vh 0.8vh; text-align: center; font-weight: bold;
-  color: var(--c); border-color: var(--c); background: #111; box-shadow: 0 0 0.8vh color-mix(in srgb, var(--c) 50%, transparent);
-}
-#names input::placeholder { color: color-mix(in srgb, var(--c) 45%, #000); font-weight: normal; }
 #gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
 [hidden] { display: none !important; }
-#lobbyMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
+#lobbyMsg, #levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
 #results table { border-collapse: collapse; font-size: 3vh; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
 #results td { padding: 0.6vh 2.5vh; font-weight: bold; }
@@ -89,5 +90,23 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #phoneBox:not([data-status="ready"]) #qr { opacity: 0.15; }
 #roster .ph.lost { opacity: 0.35; text-decoration: line-through; }
 
-#lobby .val.dim { color: #666; font-weight: normal; font-size: 0.8em; }
 #lobby .label.inl { width: auto; margin-left: 3vh; }
+
+/* Pályaválasztó */
+#levelGrid { display: flex; flex-wrap: wrap; gap: 2.5vh; justify-content: center; max-width: 90vw; max-height: 66vh; overflow-y: auto; padding: 2.5vh; pointer-events: auto; }
+#levelGrid .lv {
+  position: relative; width: 32vh; border: 0.3vh solid #444; border-radius: 1.2vh; padding: 1vh; cursor: pointer; background: #0b0b0b;
+  transition: transform 0.12s, border-color 0.2s, box-shadow 0.2s;
+}
+#levelGrid .lv:hover { transform: translateY(-0.3vh); border-color: #777; }
+#levelGrid .lv.sel { border-color: #5c95ef; box-shadow: 0 0 2vh #5c95ef; }
+#levelGrid canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0.6vh; }
+#levelGrid .nm { margin-top: 0.8vh; font-size: 2.6vh; font-weight: bold; }
+#levelGrid .new { display: flex; flex-direction: column; justify-content: center; color: #8fd; }
+#levelGrid .plus { font-size: 9vh; line-height: 1; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
+#levelGrid .edit, #levelGrid .del { position: absolute; top: 1.4vh; font-size: 2vh; padding: 0.3vh 0.8vh; opacity: 0.75; }
+#levelGrid .edit { right: 6vh; }
+#levelGrid .del { right: 1.4vh; }
+#levelGrid .edit:hover, #levelGrid .del:hover { opacity: 1; }
+#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; }
+#corner button { font-size: 1.9vh; }

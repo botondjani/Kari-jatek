@@ -1,21 +1,22 @@
 import { Crate, Plane } from './crate';
 import { Debris } from './debris';
+import { distPointSeg } from './geom';
 import { type InputSource, NO_CONTROLS } from './input';
 import { COLORS, type Entry, GAMES, type GameKind, goalOf, type Settings, TEAM_NAMES } from './lobby';
 import { Flag, Hill, Lava, pickBases } from './modes';
 import { type HitHow, P, Player } from './player';
 import { Blast, Dust, type Effect, FloatText, Grenade, Ring, Shot, Sparks } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
-import { engine, say, sfx } from './sfx';
+import { engine, sfx } from './sfx';
 import { randomWeapon, WEAPONS } from './weapons';
 import type { World } from './world';
 
-const PUSH = { REACH: 1.1, HEIGHT: 0.9, VX: 8, VY: 4.5, STUN: 0.22 };
+const PUSH = { REACH: 0.85, HEIGHT: 0.9, VX: 8, VY: 4.5, STUN: 0.22 };
 const BLAST_R = 2.6;
 const SWORD_REACH = 1.35;
 /** Repülő: az első ennyi idő után, utána PLANE_MIN + véletlen PLANE_RAND másodpercenként.
  *  Annyi ládát dob, ahány élő játékosnál nincs fegyver (legalább egyet), de legfeljebb MAX_CRATES lehet kint. */
-const PLANE_FIRST = 2, PLANE_MIN = 5, PLANE_RAND = 4, MAX_CRATES = 4;
+const PLANE_FIRST = 2, PLANE_MIN = 14, PLANE_RAND = 8, MAX_CRATES = 4;
 /** Ennyi időn belüli találat számít kiütésnek, ha utána meghal (pl. lelökték). */
 const CREDIT_TIME = 6;
 /** A „Vége!” felirat ideje az eredmények előtt. */
@@ -23,7 +24,6 @@ const END_DELAY = 2;
 /** Visszaszámlálás a meccs elején (3, 2, 1, Harc!). */
 const COUNTDOWN = 3;
 /** Könnyítés: ennyiszeres sebzést és lökést kap. */
-const EASY_GUARD = 0.75;
 /** Utolsó perc: a kép két széléről halálzóna szűkül FINALE_SHRINK alatt FINALE_HALF félszélességig, és sűrűbben jön láda. */
 const FINALE = 60, FINALE_SHRINK = 45, FINALE_HALF = 3.5;
 /** Ennyi időn belüli kiütések számítanak sorozatnak. */
@@ -96,7 +96,6 @@ export class Game {
     for (const e of roster) {
       // Egyéniben mindenki külön csapat, így a friendly fire szabálya mindkét módra ugyanaz
       const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, settings.mode === 'team' ? e.team : 10 + e.slot);
-      if (e.easy) p.guard = EASY_GUARD;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
       this.players.push({ src: e.src, p, wasAlive: true, name: e.name, lesson: 0, moved: 0 });
@@ -107,8 +106,7 @@ export class Game {
       this.flags = teams.map((t, i) => new Flag(t, this.teamColor(t), bases[i]));
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
-    sfx.beep();
-    say(GAMES[this.kind].name, true);
+    sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
       if (!s.walkable) continue;
@@ -173,8 +171,8 @@ export class Game {
     this.countdown = Math.max(-10, this.countdown - dt);
     if (counting) {
       if (Math.ceil(this.countdown) !== before) {
-        if (this.countdown <= 0) { sfx.beep(true); say('Harc!', true); for (const s of this.players) s.src.rumble?.(0.4, 0.4, 150); }
-        else sfx.beep();
+        if (this.countdown <= 0) { sfx.go(); for (const s of this.players) s.src.rumble?.(0.4, 0.4, 150); }
+        else sfx.count();
       }
       for (const { p } of this.players) p.update(NO_CONTROLS, this.world, dt);
     } else if (this.finished) {
@@ -192,7 +190,7 @@ export class Game {
       this.timeLeft -= dt;
       if (sec <= 10 && Math.ceil(this.timeLeft) < sec && this.timeLeft > 0) sfx.tick();
       const z = this.zone;
-      if (sec > FINALE && z) { sfx.siren(); say('Utolsó perc! Szűkül a pálya!'); this.addShake(0.4); }
+      if (sec > FINALE && z) { sfx.siren(); this.addShake(0.4); }
       this.lava?.update(this.time - COUNTDOWN);
       for (const s of this.players) {
         const { src, p } = s;
@@ -225,7 +223,7 @@ export class Game {
       this.updateShots(dt);
       this.updateCrates(dt);
       this.checkEnd();
-      if (this.finished) { sfx.fanfare(); say(this.result().title, true); this.dispose(); }
+      if (this.finished) { sfx.fanfare(); this.dispose(); }
     }
     for (const d of this.debris) d.update(this.world, dt);
     this.debris = this.debris.filter((d) => !d.dead);
@@ -253,7 +251,7 @@ export class Game {
     if (k) {
       const n = this.kills.filter((e) => e.killer === k && this.time - e.t < STREAK_TIME).length;
       this.effects.push(new FloatText(STREAK_TEXT[Math.min(n, STREAK_TEXT.length - 1)], k.x, k.y - 1.6 - 0.5 * (n - 1), k.color));
-      if (n >= 2) { sfx.streak(n + 1, this.pan(k.x)); say(STREAK_TEXT[Math.min(n, STREAK_TEXT.length - 1)]); }
+      if (n >= 2) sfx.streak(n, this.pan(k.x));
     }
     if (fell) {
       // Kiesés: fényes robbanás ott, ahol elhagyta a képet (vagy belépett a halálzónába)
@@ -263,7 +261,7 @@ export class Game {
     }
     if (p.lives <= 0) {
       p.outAt = this.time;
-      if (this.contenders().size >= 2) { sfx.out(this.pan(p.x)); say(`${s.name} kiesett!`); }
+      if (this.contenders().size >= 2) sfx.out(this.pan(p.x));
     }
   }
 
@@ -282,7 +280,7 @@ export class Game {
     if (this.hill) {
       const x = this.hill.x, held = this.hill.holder;
       this.hill.update(dt, this.players.map((s) => s.p));
-      if (this.hill.x !== x) { sfx.hillMove(this.pan(this.hill.x)); say('Odébb ment a domb!'); }
+      if (this.hill.x !== x) sfx.hillMove(this.pan(this.hill.x));
       else if (this.hill.holder !== null && this.hill.holder !== held) sfx.capture(this.pan(x));
       if (this.hill.holder !== null) this.addScore(this.hill.holder, dt);
     }
@@ -308,7 +306,6 @@ export class Game {
         this.addScore(c.team, 1);
         f.reset();
         sfx.score(this.pan(c.x));
-        say(this.settings.mode === 'team' ? `Pont: ${TEAM_NAMES[c.team]} csapat!` : 'Pont!');
         this.addShake(0.5);
         this.effects.push(new FloatText('Pont!', c.x, c.y - 1.8, c.color), new Ring(c.x, c.y - 0.5, c.color));
         for (const s of this.players) if (s.p.team === c.team) s.src.rumble?.(0.6, 0.6, 250);
@@ -327,7 +324,7 @@ export class Game {
     s.hadWeapon = !!p.weapon;
     const last = s.lesson! >= this.lessons.length;
     this.effects.push(new FloatText(last ? 'Kész! ✓' : '✓', p.x, p.y - 1.5, p.color));
-    if (last) sfx.beep(true); else sfx.pickup(this.pan(p.x));
+    if (last) sfx.score(this.pan(p.x)); else sfx.done(this.pan(p.x));
     s.src.rumble?.(0.2, 0.4, 90);
   }
 
@@ -483,7 +480,7 @@ export class Game {
       g.update(this.world, dt);
       if (g.bounced) sfx.bounce(this.pan(g.x));
       // Ellenfélbe csapódva azonnal robban
-      if (this.targetsFor(g.owner).some((q) => Math.hypot(q.x - g.x, q.y - 0.5 - g.y) < 0.45)) g.fuse = 0;
+      if (this.targetsFor(g.owner).some((q) => distPointSeg(g.x, g.y, q.x, q.y - P.H + P.R, q.x, q.y - P.R) < P.R + 0.12)) g.fuse = 0;
       if (g.exploded) this.explode(g);
     }
     this.grenades = this.grenades.filter((g) => !g.exploded);
@@ -559,7 +556,7 @@ export class Game {
       if (dx < -0.2 || dx > PUSH.REACH || Math.abs(q.y - p.y) > PUSH.HEIGHT) continue;
       this.credit(q, p, 'push');
       const f = 1 + 0.15 * q.frost;   // a fagyott játékost könnyebb lelökni
-      q.knockback(p.facing * PUSH.VX * f * q.guard, -PUSH.VY * f * q.guard, PUSH.STUN);
+      q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN);
       b.src.rumble?.(0.7, 0.5, 180);
       hit = true;
     }

@@ -45,8 +45,6 @@ export class Player {
   groundOneway = false;
   /** Falérintés: a fal normáljának iránya (+1: bal oldali fal, -1: jobb oldali), 0 ha nincs. */
   wallDir = 0;
-  /** Sebzés és lökés szorzója (könnyítésnél kisebb). */
-  guard = 1;
   facing = 1;
   phase = 0;
   alive = false;
@@ -119,9 +117,9 @@ export class Player {
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
   hurt(dmg: number, kx: number, ky: number, stun: number): boolean {
     if (!this.alive || this.invuln > 0) return false;
-    this.knockback(kx * this.guard + this.vx * 0.3, ky * this.guard, stun);
+    this.knockback(kx + this.vx * 0.3, ky, stun);
     this.hitFlash = P.HIT_FLASH;
-    this.hp -= dmg * this.guard;
+    this.hp -= dmg;
     if (this.hp <= 0) this.die();
     return true;
   }

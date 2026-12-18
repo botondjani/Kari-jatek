@@ -31,7 +31,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     try {
       const res = await fetch(req);
-      if (res.ok) cache.put(key, res.clone());
+      if (res.status === 200) cache.put(key, res.clone());
       return res;
     } catch {
       return (await cache.match(key, { ignoreSearch: true })) ?? Response.error();

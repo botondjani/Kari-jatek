@@ -39,7 +39,8 @@ export class Shot {
       if (t !== null && t < tWall) tWall = t;
     }
     if (tWall < 1) { x1 = x0 + (x1 - x0) * tWall; y1 = y0 + (y1 - y0) * tWall; }
-    const r = P.R + (this.kind === 'snowball' ? 0.09 : 0.04);
+    // A kapszulán túl a kilógó kar és láb is számít (futás közben ~0,3-ig ér ki)
+    const r = P.R + (this.kind === 'snowball' ? 0.12 : 0.1);
     for (const q of targets) {
       const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - P.H + P.R, q.x, q.y - P.R);
       if (c.d2 < r * r) { this.dead = true; this.x = c.x1; this.y = c.y1; return q; }

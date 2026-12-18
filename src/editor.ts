@@ -1,5 +1,5 @@
 import { distPointSeg, type Vec } from './geom';
-import { type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
+import { deleteNamed, type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
 import { type ReachProblem, reachProblems } from './reach';
 import { drawFigure, drawSpring, IDLE, ONEWAY_COLOR, SPRING_COLOR } from './render';
 import { WALK_NY, World } from './world';
@@ -18,10 +18,14 @@ const REACH_TEXT: Record<ReachProblem, string> = {
 };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Pályaszerkesztő: egérrel, közvetlenül a kivetített képen. Minden változás azonnal mentődik. */
+/** Pályaszerkesztő: egérrel, közvetlenül a kivetített képen. Minden változás azonnal mentődik (piszkozatként). */
 export class Editor {
   level: Level = loadCurrent();
   enabled = true;
+  /** A szerkesztett pálya mentett neve (új pályánál null). */
+  private name: string | null = null;
+  /** „Kész”: mentés után ide megy tovább. */
+  onDone: (name: string) => void = () => {};
   private tool: Tool = 'solid';
   private pending: Vec | null = null;
   private mouse: Vec | null = null;
@@ -149,7 +153,7 @@ export class Editor {
     const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring' };
     if (tools[e.code]) this.setTool(tools[e.code]);
     else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
-    else if (e.code === 'Escape') this.pending = null;
+    else if (e.code === 'Escape' && this.pending) { this.pending = null; e.preventDefault(); }   // a félkész vonalat dobja el, nem lép ki
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.resize(1 / 1.08);
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.resize(1.08);
     else if (e.code === 'KeyH') document.body.classList.toggle('hidePanel');
@@ -161,9 +165,35 @@ export class Editor {
     document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
   }
 
-  private refreshList() {
-    const sel = $<HTMLSelectElement>('levelList');
-    sel.replaceChildren(...listSaved().map((n) => new Option(n, n)));
+  /** Mentett pálya megnyitása, vagy új (üres) pálya. */
+  open(name: string | null) {
+    const l = name ? loadNamed(name) : null;
+    this.name = l ? name : null;
+    this.level = l ?? { ...emptyLevel(), charSize: this.level.charSize };
+    this.undoStack = [];
+    this.pending = null;
+    saveCurrent(this.level);
+    $<HTMLInputElement>('levelName').value = this.name ?? '';
+  }
+
+  /** Mentés a beírt néven (átnevezésnél a régi név törlődik), majd tovább. Üres pályát nem ment. */
+  done() {
+    const input = $<HTMLInputElement>('levelName');
+    if (!this.level.segs.length) { this.onDone(this.name ?? ''); return; }
+    let name = input.value.trim();
+    if (!name) {
+      const all = listSaved();
+      let i = all.length + 1;
+      while (all.includes(`Pálya ${i}`)) i++;
+      name = prompt('Mi legyen a pálya neve?', `Pálya ${i}`)?.trim() ?? '';
+      if (!name) return;
+    }
+    if (name !== this.name && listSaved().includes(name) && !confirm(`Már van „${name}” nevű pálya. Felülírjam?`)) return;
+    saveNamed(name, this.level);
+    if (this.name && this.name !== name) deleteNamed(this.name);
+    this.name = name;
+    input.value = name;
+    this.onDone(name);
   }
 
   private wireToolbar() {
@@ -175,20 +205,8 @@ export class Editor {
     $('clear').onclick = () => {
       if (confirm('Biztosan törlöd a teljes pályát?')) this.change(() => { this.level = { ...emptyLevel(), charSize: this.level.charSize }; });
     };
-    $('save').onclick = () => {
-      const name = $<HTMLInputElement>('levelName').value.trim();
-      if (!name) { alert('Adj nevet a pályának!'); return; }
-      saveNamed(name, this.level);
-      this.refreshList();
-      $<HTMLSelectElement>('levelList').value = name;
-    };
-    $('load').onclick = () => {
-      const name = $<HTMLSelectElement>('levelList').value;
-      const l = name ? loadNamed(name) : null;
-      if (!l) return;
-      this.change(() => { this.level = l; });
-      $<HTMLInputElement>('levelName').value = name;
-    };
+    $('done').onclick = () => this.done();
+    $('levelName').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.done(); });
     $('export').onclick = () => {
       const name = $<HTMLInputElement>('levelName').value.trim() || 'palya';
       const a = document.createElement('a');
@@ -206,12 +224,11 @@ export class Editor {
       try {
         const l = parseLevel(await f.text());
         this.change(() => { this.level = l; });
-        $<HTMLInputElement>('levelName').value = f.name.replace(/\.json$/i, '');
+        if (!$<HTMLInputElement>('levelName').value.trim()) $<HTMLInputElement>('levelName').value = f.name.replace(/\.json$/i, '');
       } catch (err) { alert(`Nem sikerült betölteni: ${(err as Error).message}`); }
     };
     // Gombnyomás után ne a gombon maradjon a fókusz (Szóköz/Enter ne kattintsa újra)
     document.querySelectorAll('#toolbar button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
-    this.refreshList();
   }
 
   private checkReach(cw: number, ch: number) {

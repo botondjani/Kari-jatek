@@ -30,17 +30,13 @@
     </div>
     <div class="row">
       <input id="levelName" placeholder="Pálya neve" />
-      <button id="save">Mentés</button>
-      <select id="levelList"></select>
-      <button id="load">Betöltés</button>
       <span class="sep"></span>
       <button id="export">Export</button>
       <button id="import">Import</button>
       <input id="importFile" type="file" accept=".json,application/json" hidden />
       <span class="sep"></span>
-      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">Kontroller fények</button>
-      <button id="fullscreen" title="F">Teljes képernyő</button>
-      <button id="play" class="primary" title="Enter">▶ Játék</button>
+      <button data-act="fullscreen" title="F">Teljes képernyő</button>
+      <button id="done" class="primary" title="Enter">✓ Kész</button>
     </div>
     <div class="help">
       Két kattintás = egy vonal. A meredek tömör vonal fal. Majdnem vízszintes/függőleges vonal magától beugrik (zöld); Alt: szabad kézzel, Shift: mindig egyenes.
@@ -49,6 +45,8 @@
   </div>
 
   <div id="lobby" class="overlay">
+    <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
+      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button></div>
     <h1>Kari-játék</h1>
     <div class="settings">
       <div><span class="label">Mód</span>
@@ -61,16 +59,22 @@
         <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
       <div><span class="label">Időkorlát</span>
         <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
-      <div><span class="label">Nevek</span><span id="names"></span></div>
       <div><span class="label">Hang (M)</span><button id="mute" class="val"></button>
-        <span class="label inl">Zene (N)</span><button id="music" class="val"></button>
-        <span class="label inl">Bemondó (B)</span><button id="voice" class="val"></button></div>
+        <span class="label inl">Zene (N)</span><button id="music" class="val"></button></div>
     </div>
     <div id="roster"></div>
     <div id="lobbyMsg"></div>
-    <button id="lobbyStart" class="primary big">Indítás</button>
+    <button id="lobbyStart" class="primary big">Tovább: pályaválasztás ▶</button>
     <div id="lobbyHint" class="hint"></div>
     <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
+  </div>
+
+  <div id="levels" class="overlay">
+    <h1>Melyik pályán?</h1>
+    <div id="levelGrid"></div>
+    <div id="levelsMsg"></div>
+    <div><button id="levelsBack">◀ Vissza</button></div>
+    <div id="levelsHint" class="hint"></div>
   </div>
 
   <div id="results" class="overlay">
@@ -79,7 +83,7 @@
       <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th id="resultScoreHead">Élet</th><th title="Győzelmek ma este">🏆</th></tr></thead>
       <tbody id="resultRows"></tbody>
     </table>
-    <div class="hint">OPTIONS vagy Enter: új kör · ○ vagy Esc: lobbi</div>
+    <div class="hint">OPTIONS vagy Enter: új kör ugyanitt · □ vagy L: másik pálya · ○ vagy Esc: lobbi</div>
   </div>
 
   <div id="pause" class="overlay">
