@@ -11,12 +11,14 @@ A valódi bútorok teteje lesz a pálya.
 3. **Teljes képernyő** (F): a játék a projektoron nyílik meg. Az első alkalommal a Chrome engedélyt kér.
 4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni.
 5. **Pálya:** két kattintással húzol egy vonalat a valódi tárgyak tetején.
-   - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, kezdőpont.
+   - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
    - Mentés név szerint. A pálya magától is elmentődik.
 6. **▶ Játék** → lobbi: mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt és az időt, majd OPTIONS vagy Enter indít.
+   - **Nevek:** a színes mezőkbe írd be a testvérek nevét; a játék megjegyzi.
+   - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, láda, lövés, eldobás). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; hat kör alatt mind sorra kerül.
    - **△ (vagy kattintás a kártyára): könnyítés** a kisebbeknek: 25%-kal kevesebb sebzés és kisebb lökés.
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).

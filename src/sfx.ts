@@ -75,6 +75,7 @@ function noise({ dur, vol = 0.3, f0, f1 = f0, filter = 'lowpass', q = 1, pan = 0
 
 export const sfx = {
   jump: (pan: number) => tone({ type: 'square', f0: 300, f1: 560, dur: 0.09, vol: 0.06, pan }),
+  spring: (pan: number) => tone({ type: 'sine', f0: 180, f1: 900, dur: 0.28, vol: 0.12, pan }),
   wallJump: (pan: number) => tone({ type: 'square', f0: 420, f1: 760, dur: 0.09, vol: 0.06, pan }),
   land: (pan: number) => noise({ dur: 0.08, vol: 0.12, f0: 600, f1: 200, pan }),
   push: (pan: number) => noise({ dur: 0.16, vol: 0.25, f0: 1800, f1: 500, filter: 'bandpass', q: 2, pan, attack: 0.03 }),

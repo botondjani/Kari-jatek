@@ -2,7 +2,7 @@ import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
 import { type InputSource, keyboardSources } from './input';
-import { addWins, Lobby, wins } from './lobby';
+import { addWins, esc, Lobby, wins } from './lobby';
 import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
@@ -55,7 +55,7 @@ function showResults() {
   title.textContent = r.title;
   title.style.color = r.color;
   document.getElementById('resultRows')!.innerHTML = r.rows.map((x) =>
-    `<tr><td>${x.place}.</td><td style="color:${x.color}">${x.name}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.score}</td><td class="wins">${wins[x.name] ?? 0}</td></tr>`).join('');
+    `<tr><td>${x.place}.</td><td style="color:${x.color}">${esc(x.name)}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.score}</td><td class="wins">${wins[x.name] ?? 0}</td></tr>`).join('');
   document.getElementById('resultScoreHead')!.textContent = r.scoreLabel;
   setScreen('results');
 }

@@ -17,6 +17,7 @@
     <div class="row">
       <button data-tool="solid" title="1">Tömör vonal</button>
       <button data-tool="oneway" title="2">Átjárható platform</button>
+      <button data-tool="spring" title="5">Ugródeszka</button>
       <button data-tool="spawn" title="3">Kezdőpont</button>
       <button data-tool="erase" title="4">Törlés</button>
       <span class="sep"></span>
@@ -43,7 +44,7 @@
     </div>
     <div class="help">
       Két kattintás = egy vonal. A meredek tömör vonal fal. Majdnem vízszintes/függőleges vonal magától beugrik (zöld); Alt: szabad kézzel, Shift: mindig egyenes.
-      Jobb klikk: mégse / törlés. 1–4: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.
+      Jobb klikk: mégse / törlés. 1–5: eszköz, Ctrl+Z: visszavonás, H: panel elrejtése.
     </div>
   </div>
 
@@ -60,6 +61,7 @@
         <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
       <div><span class="label">Időkorlát</span>
         <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
+      <div><span class="label">Nevek</span><span id="names"></span></div>
       <div><span class="label">Hang (M)</span><button id="mute" class="val"></button></div>
     </div>
     <div id="roster"></div>

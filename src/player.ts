@@ -4,7 +4,7 @@ import { WEAPONS, type WeaponKind } from './weapons';
 
 /** Mivel találták el: fegyver vagy lökés. */
 export type HitHow = WeaponKind | 'push';
-import { World, WALK_NY } from './world';
+import { World, WALK_NY, type WSeg } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
@@ -16,6 +16,7 @@ export const P = {
   ACC_AIR: 32,
   GRAVITY: 38,
   JUMP_V: 13,      // ~2,2 karaktermagasság
+  SPRING_V: 19,    // ugródeszka: ~4,75 karaktermagasság
   JUMP_CUT: 0.45,  // korán elengedett ugrás
   MAX_FALL: 18,
   WALL_SLIDE: 3.5,
@@ -78,6 +79,9 @@ export class Player {
   firing = false;
   /** Ebben a lépésben ugrott: 1 talajról, 2 falról. */
   jumped = 0;
+  /** Ebben a lépésben erről az ugródeszkáról pattant fel. */
+  bounced: WSeg | null = null;
+  private onSpring: WSeg | null = null;
   /** Ebben a lépésben ért földet ekkora sebességgel (0, ha nem). */
   landed = 0;
   swing = 0;
@@ -133,6 +137,9 @@ export class Player {
     this.canCut = false;
   }
 
+  /** Épp átesik az átjárható platformon (lefelé + ugrás). */
+  get dropping() { return this.drop > 0; }
+
   get sliding() { return !this.grounded && this.wallDir !== 0 && this.vy > 0; }
 
   update(c: Controls, w: World, dt: number) {
@@ -140,6 +147,7 @@ export class Player {
     this.firing = false;
     this.jumped = 0;
     this.landed = 0;
+    this.bounced = null;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
@@ -212,7 +220,7 @@ export class Player {
 
     // Mozgatás részlépésekben, hogy gyorsan se essen át a vonalakon
     const wasGrounded = this.grounded, vyBefore = this.vy;
-    this.grounded = false; this.groundOneway = false; this.wallDir = 0;
+    this.grounded = false; this.groundOneway = false; this.wallDir = 0; this.onSpring = null;
     const steps = Math.max(1, Math.ceil((Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt) / (P.R * 0.5)));
     for (let i = 0; i < steps; i++) {
       const prevY = this.y;
@@ -230,6 +238,12 @@ export class Player {
     }
 
     if (!wasGrounded && this.grounded) this.landed = vyBefore;
+    // Ugródeszka: aki ráér, felpattan (a teljes magasságra, akár nyomja az ugrást, akár nem)
+    if (this.grounded && this.onSpring) {
+      this.vy = -P.SPRING_V;
+      this.grounded = false; this.canCut = false;
+      this.jumped = 3; this.bounced = this.onSpring;
+    }
     if (this.sliding) this.facing = this.wallDir;
     if (this.grounded) this.phase += Math.abs(this.vx) * dt * 2.2;
 
@@ -248,7 +262,7 @@ export class Player {
     for (let iter = 0; iter < 3; iter++) {
       let hit = false;
       for (const s of w.segs) {
-        if (s.kind === 'oneway') {
+        if (s.kind !== 'solid') {
           if (this.drop > 0 || this.vy < 0) continue;
           if (prevY > World.yAt(s, this.x) + 0.05) continue;
         }
@@ -261,7 +275,7 @@ export class Player {
           nx = s.nx; ny = s.ny;
           if ((this.x - s.ax) * nx + (prevY - P.H / 2 - s.ay) * ny < 0) { nx = -nx; ny = -ny; }
         }
-        if (s.kind === 'oneway' && ny > -0.5) continue;
+        if (s.kind !== 'solid' && ny > -0.5) continue;
         const pen = P.R - d;
         if (-ny >= WALK_NY) {
           // Talaj: függőlegesen tolja ki, hogy lejtőn ne csússzon
@@ -269,6 +283,7 @@ export class Player {
           if (this.vy > 0) this.vy = 0;
           this.grounded = true;
           this.groundOneway = s.kind === 'oneway';
+          if (s.kind === 'spring') this.onSpring = s;
         } else {
           this.x += nx * pen;
           this.y += ny * pen;

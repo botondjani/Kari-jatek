@@ -2,7 +2,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'lava';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'lava';
 export interface Settings {
   mode: Mode; game: GameKind; lives: number;
   /** Vegyes: minden kör más játék, véletlen sorrendben (a game akkor a soron következő). */
@@ -14,6 +14,7 @@ export interface Settings {
 
 /** A játékok: életes (utolsó túlélő) vagy pontos (goal: a cél lehetséges értékei). */
 export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { values: number[]; def: number; unit: string } }> = {
+  practice: { name: 'Gyakorlás', desc: 'Nem lehet kiesni. A figurád fölött a következő feladat: így megtanuljátok az irányítást.' },
   survive: { name: 'Utolsó túlélő', desc: 'Akinek utoljára marad élete, nyer. Az utolsó percben szűkül a pálya.' },
   kills: { name: 'Kiütésgyűjtés', desc: 'Végtelen élet: aki (vagy akinek a csapata) előbb eléri a kiütéscélt, nyer.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'kiütés' } },
   koth: { name: 'Király a dombon', desc: 'Állj egyedül a világító zónában: minden másodperc egy pont. A zóna időnként odébb ugrik.', goal: { values: [20, 30, 45, 60, 90], def: 30, unit: 'mp' } },
@@ -22,6 +23,8 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   lava: { name: 'Láva', desc: 'Lentről emelkedik a láva: menekülj egyre feljebb! Akinek utoljára marad élete, nyer.' },
 };
 export const GAME_KINDS = Object.keys(GAMES) as GameKind[];
+/** A Vegyesben sorra kerülő játékok (a gyakorlás nem). */
+const MIX_KINDS = GAME_KINDS.filter((k) => k !== 'practice');
 /** A beállított cél (pontos játékoknál), különben Infinity. */
 export function goalOf(s: Settings) {
   const g = GAMES[s.game].goal;
@@ -36,6 +39,14 @@ const SETTINGS_KEY = 'kari.settings';
 
 /** easy: könnyítés (a kisebbeknek): kevesebbet sérül, kisebbet repül. */
 export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string; easy?: boolean }
+
+/** HTML-be írt szöveg (pl. játékosnév) biztonságosan. */
+export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A játékosok neve színenként (helyenként); üresen „1. játékos”. */
+const NAMES_KEY = 'kari.names';
+const names: string[] = (() => { try { const n = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '[]'); return Array.isArray(n) ? n : []; } catch { return []; } })();
+export const nameOf = (slot: number) => names[slot]?.trim() || `${slot + 1}. játékos`;
 
 /** Esti összesítés: ki hányszor nyert (a böngészőfül bezárásáig megmarad). */
 const WINS_KEY = 'kari.wins';
@@ -108,6 +119,18 @@ export class Lobby {
     $('timeDown').onclick = () => stepTime(-1);
     $('timeUp').onclick = () => stepTime(1);
     $('lobbyStart').onclick = () => this.tryStart();
+    $('names').innerHTML = COLORS.map((c, i) =>
+      `<input data-name="${i}" maxlength="12" placeholder="${i + 1}. játékos" style="--c:${c}" value="${esc(names[i] ?? '')}">`).join('');
+    document.querySelectorAll<HTMLInputElement>('[data-name]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = +inp.dataset.name!;
+        names[i] = inp.value;
+        localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+        for (const e of this.roster) if (e.slot === i) e.name = nameOf(i);
+        this.dirty = true;
+      });
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur(); });
+    });
     document.querySelectorAll('#lobby button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
 
@@ -151,7 +174,7 @@ export class Lobby {
     // Csapatmódban a kevesebb tagú csapatba (piros vagy kék) kerül
     const count = (t: number) => this.roster.filter((e) => e.team === t).length;
     const team = count(1) < count(0) ? 1 : 0;
-    this.roster.push({ src, slot, team, name: `${slot + 1}. játékos`, color: COLORS[slot] });
+    this.roster.push({ src, slot, team, name: nameOf(slot), color: COLORS[slot] });
     this.roster.sort((a, b) => a.slot - b.slot);
     this.recolor();
     src.rumble?.(0.3, 0.3, 120);
@@ -179,7 +202,7 @@ export class Lobby {
   nextGame(): GameKind {
     if (!this.settings.mix) return this.settings.game;
     if (!this.bag.length) {
-      this.bag = [...GAME_KINDS].sort(() => Math.random() - 0.5);
+      this.bag = [...MIX_KINDS].sort(() => Math.random() - 0.5);
       if (this.bag[this.bag.length - 1] === this.lastGame) this.bag.unshift(this.bag.pop()!);
     }
     return (this.lastGame = this.bag.pop()!);
@@ -203,13 +226,13 @@ export class Lobby {
     document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.mix ? 'mix' : s.game)));
     $('gameDesc').textContent = s.mix ? 'Minden kör más játék, véletlen sorrendben. A célok a játékoknál beállítottak.' : GAMES[s.game].desc;
     const goal = s.mix ? undefined : GAMES[s.game].goal;
-    $('livesRow').hidden = !!goal;
+    $('livesRow').hidden = !!goal || (!s.mix && s.game === 'practice');
     $('goalRow').hidden = !goal;
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;
-    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${e.name}`
+    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${esc(e.name)}`
       + `${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}${e.easy ? '<div class="easy">★ könnyítés</div>' : ''}</div>`;
     const roster = $('roster');
     if (s.mode === 'ffa') {

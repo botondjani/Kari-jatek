@@ -1,7 +1,7 @@
 import { distPointSeg, type Vec } from './geom';
 import { type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
 import { type ReachProblem, reachProblems } from './reach';
-import { drawFigure, IDLE, ONEWAY_COLOR } from './render';
+import { drawFigure, drawSpring, IDLE, ONEWAY_COLOR, SPRING_COLOR } from './render';
 import { WALK_NY, World } from './world';
 
 type Tool = SegKind | 'spawn' | 'erase';
@@ -63,6 +63,8 @@ export class Editor {
     const exact = (a: number, b: number) => Math.abs(a - b) < 0.5;
     if (exact(dy, 0) && dx) return { p, snappedEnd: !!end, axis: 'h' };
     if (exact(dx, 0) && dy) return { p, snappedEnd: !!end, axis: 'v' };
+    // Ugródeszka mindig vízszintes
+    if (this.tool === 'spring') { p.y = this.pending.y; return { p, snappedEnd: false, axis: 'h' }; }
     if (end && !this.shift) return { p, snappedEnd: true, axis: null };
     // Shift: mindig tengelyre; különben csak ha közel van hozzá (Alt kikapcsolja)
     const h = this.shift ? Math.abs(dx) >= Math.abs(dy) : !this.alt && deg < AXIS_DEG;
@@ -144,7 +146,7 @@ export class Editor {
   private onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'Shift') this.shift = true;
-    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase' };
+    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring' };
     if (tools[e.code]) this.setTool(tools[e.code]);
     else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
     else if (e.code === 'Escape') this.pending = null;
@@ -258,6 +260,10 @@ export class Editor {
     this.level.segs.forEach((s, i) => {
       const dx = (s.b.x - s.a.x) * cw, dy = (s.b.y - s.a.y) * ch;
       const walkable = Math.abs(dx) / (Math.hypot(dx, dy) || 1) >= WALK_NY;
+      if (s.kind === 'spring' && !(eraseHi?.kind === 'seg' && eraseHi.index === i)) {
+        drawSpring(ctx, ...X(s.a), ...X(s.b), this.level.charSize * ch);
+        return;
+      }
       const color = eraseHi?.kind === 'seg' && eraseHi.index === i ? '#ff3030'
         : s.kind === 'oneway' ? ONEWAY_COLOR : walkable ? '#ffffff' : '#ff9b2f';
       ctx.strokeStyle = ctx.fillStyle = color;
@@ -277,7 +283,7 @@ export class Editor {
 
     const sp = this.snapped();
     if (!sp) return;
-    const toolColor = this.tool === 'oneway' ? ONEWAY_COLOR : this.tool === 'erase' ? '#ff3030' : '#ffffff';
+    const toolColor = this.tool === 'oneway' ? ONEWAY_COLOR : this.tool === 'spring' ? SPRING_COLOR : this.tool === 'erase' ? '#ff3030' : '#ffffff';
     if (this.pending) {
       const [ax, ay] = X(this.pending), [bx, by] = X(sp.p);
       if (sp.axis) {
@@ -297,6 +303,7 @@ export class Editor {
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
+      if (this.tool === 'spring') drawSpring(ctx, ax, ay, bx, by, s);
       const deg = Math.round((Math.atan2(Math.abs(by - ay), Math.abs(bx - ax)) * 180) / Math.PI);
       const label = sp.axis === 'h' ? 'vízszintes ✓' : sp.axis === 'v' ? 'függőleges ✓' : `${deg}°${deg > 35 ? ' – fal, nem lehet rajta állni' : ''}`;
       ctx.font = `bold ${Math.round(15 * dpr)}px system-ui, sans-serif`;

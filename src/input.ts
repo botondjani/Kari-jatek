@@ -23,9 +23,10 @@ export interface InputSource {
 
 const down = new Set<string>();
 addEventListener('keydown', (e) => {
+  // Szövegmezőbe (pl. játékosnév) gépelés nem irányít
+  if ((e.target as HTMLElement).tagName === 'INPUT') return;
   down.add(e.code);
-  const t = e.target as HTMLElement;
-  if (t.tagName !== 'INPUT' && /^(Space|Arrow)/.test(e.code)) e.preventDefault();
+  if (/^(Space|Arrow)/.test(e.code)) e.preventDefault();
 });
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => down.clear());

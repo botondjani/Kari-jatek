@@ -1,6 +1,7 @@
 import type { Vec } from './geom';
 
-export type SegKind = 'solid' | 'oneway';
+/** solid: tömör, oneway: átjárható platform, spring: ugródeszka (felülről érve felpattan, alulról átjárható). */
+export type SegKind = 'solid' | 'oneway' | 'spring';
 
 /** Szakasz a vetített kép arányában (0..1) megadott koordinátákkal. */
 export interface Seg { a: Vec; b: Vec; kind: SegKind }
@@ -22,7 +23,7 @@ export function parseLevel(json: string): Level {
   const num = (v: unknown) => typeof v === 'number' && isFinite(v);
   const vec = (v: any) => v && num(v.x) && num(v.y);
   if (!d || !Array.isArray(d.segs) || !Array.isArray(d.spawns) || !num(d.charSize)) throw new Error('Hibás pályafájl');
-  for (const s of d.segs) if (!vec(s.a) || !vec(s.b) || (s.kind !== 'solid' && s.kind !== 'oneway')) throw new Error('Hibás vonal');
+  for (const s of d.segs) if (!vec(s.a) || !vec(s.b) || !['solid', 'oneway', 'spring'].includes(s.kind)) throw new Error('Hibás vonal');
   for (const p of d.spawns) if (!vec(p)) throw new Error('Hibás kezdőpont');
   return { segs: d.segs, spawns: d.spawns, charSize: d.charSize };
 }

@@ -30,7 +30,22 @@ const FINALE = 60, FINALE_SHRINK = 45, FINALE_HALF = 3.5;
 const STREAK_TIME = 4;
 const STREAK_TEXT = ['', '+1', 'Dupla!', 'Tripla!', 'Megállíthatatlan!'];
 
-export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string }
+/** lesson, moved, hadWeapon: a gyakorló kör állása. */
+export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
+
+/** Gyakorló kör feladatai sorban; need: csak ha a pályán van hozzá való (fal, átjárható platform, ugródeszka). */
+interface Lesson { text: string; done: (s: Slot) => boolean; need?: (w: World) => boolean }
+const LESSONS: Lesson[] = [
+  { text: 'Fuss jobbra-balra: bal kar', done: (s) => (s.moved ?? 0) > 5 },
+  { text: 'Ugorj: X (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
+  { text: 'Ess át az átjárható platformon: le + X', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
+  { text: 'Falugrás: ugorj a falnak, és nyomd újra az X-et', done: (s) => s.p.jumped === 2, need: (w) => w.segs.some((g) => g.kind === 'solid' && !g.walkable) },
+  { text: 'Ugorj rá az ugródeszkára!', done: (s) => !!s.p.bounced, need: (w) => w.segs.some((g) => g.kind === 'spring') },
+  { text: 'Lökj: □', done: (s) => s.p.pushing },
+  { text: 'Vegyél fel egy ládát: állj oda, ahová leesik', done: (s) => !!s.p.weapon },
+  { text: 'Lőj: R2 (a jobb karral célzol)', done: (s) => s.p.firing },
+  { text: 'Dobd el a fegyvert: △', done: (s) => !!s.hadWeapon && !s.p.weapon && s.p.alive },
+];
 
 /** score: életes játékban a megmaradt élet, pontosban a (csapat)pont. */
 export interface Standing { name: string; color: string; kills: number; deaths: number; score: number; place: number }
@@ -72,8 +87,9 @@ export class Game {
   lava: Lava | null = null;
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
-    this.timeLeft = settings.time ? settings.time * 60 : Infinity;
     this.kind = settings.game;
+    this.timeLeft = settings.time && this.kind !== 'practice' ? settings.time * 60 : Infinity;
+    this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     this.goal = goalOf(settings);
     if (this.kind === 'lava') this.lava = new Lava(world);
     if (this.kind === 'koth') this.hill = new Hill(world);
@@ -83,7 +99,7 @@ export class Game {
       if (e.easy) p.guard = EASY_GUARD;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
-      this.players.push({ src: e.src, p, wasAlive: true, name: e.name });
+      this.players.push({ src: e.src, p, wasAlive: true, name: e.name, lesson: 0, moved: 0 });
       this.scores.set(p.team, 0);
     }
     if (this.kind === 'ctf') {
@@ -102,7 +118,10 @@ export class Game {
   }
 
   /** Életes játék (utolsó túlélő, hógolyó, láva); a többiben végtelen élet és pontverseny. */
-  get usesLives() { return !GAMES[this.kind].goal; }
+  get usesLives() { return !GAMES[this.kind].goal && this.kind !== 'practice'; }
+  /** A gyakorló kör feladatai ezen a pályán. */
+  private lessons = LESSONS;
+  private practiceDoneAt = Infinity;
 
   /** A csapat (egyéniben a játékos) színe. */
   teamColor(t: number) { return this.settings.mode === 'team' ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
@@ -180,7 +199,8 @@ export class Game {
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
         if (this.lava?.kills(p)) p.die();
         if (this.kind === 'snow' && p.alive) p.weapon = 'snowball';   // eldobni sem lehet
-        if (p.jumped) {
+        if (p.bounced) { p.bounced.hitAt = this.time; sfx.spring(this.pan(p.x)); }
+        else if (p.jumped) {
           (p.jumped === 2 ? sfx.wallJump : sfx.jump)(this.pan(p.x));
           this.effects.push(p.jumped === 2 ? new Dust(p.x - p.facing * P.R, p.y - 0.4, 6, 2.5, 0, 1) : new Dust(p.x, p.y, 4, 2));
         }
@@ -194,6 +214,7 @@ export class Game {
           this.effects.push(new Ring(p.x, p.y - 0.5, p.color));
         }
         s.wasAlive = p.alive;
+        if (this.kind === 'practice') this.updateLesson(s, dt);
       }
       this.updateModes(dt);
       for (const s of this.players) {
@@ -288,7 +309,28 @@ export class Game {
     }
   }
 
+  /** Gyakorlás: ha a játékos megcsinálta az aktuális feladatot, jön a következő. */
+  private updateLesson(s: Slot, dt: number) {
+    const { p } = s;
+    if (!p.alive || s.lesson! >= this.lessons.length) return;
+    s.moved! += Math.abs(p.vx) * dt;
+    if (p.weapon) s.hadWeapon = true;
+    if (!this.lessons[s.lesson!].done(s)) return;
+    s.lesson!++;
+    s.hadWeapon = !!p.weapon;
+    const last = s.lesson! >= this.lessons.length;
+    this.effects.push(new FloatText(last ? 'Kész! ✓' : '✓', p.x, p.y - 1.5, p.color));
+    if (last) sfx.beep(true); else sfx.pickup(this.pan(p.x));
+    s.src.rumble?.(0.2, 0.4, 90);
+  }
+
   private checkEnd() {
+    if (this.kind === 'practice') {
+      // Ha mindenki kész, kis szünet után vége
+      if (this.players.every((s) => s.lesson! >= this.lessons.length)) this.practiceDoneAt = Math.min(this.practiceDoneAt, this.time);
+      if (this.time - this.practiceDoneAt > 2.5) this.finished = true;
+      return;
+    }
     if (!this.usesLives) {
       if ([...this.scores.values()].some((v) => v >= this.goal) || this.timeLeft <= 0) {
         this.finished = true;
@@ -326,10 +368,15 @@ export class Game {
     let title: string, color = '#ffffff';
     const decided = groups.length >= 2 && cmp(groups[0].key, groups[1].key) !== 0;
     const winners = decided ? this.players.filter((s) => s.p.team === groups[0].team).map((s) => s.name) : [];
-    if (groups.length < 2) title = 'Gyakorlás vége';
+    if (this.kind === 'practice') { title = 'Ügyesek vagytok! Jöhet a játék'; winners.length = 0; }
+    else if (groups.length < 2) title = 'Gyakorlás vége';
     else if (!decided) title = 'Döntetlen!';
     else if (this.settings.mode === 'team') { title = `A ${TEAM_NAMES[groups[0].team]} csapat nyert!`; color = COLORS[groups[0].team]; }
     else { const w = this.players.find((s) => s.p === groups[0].ps[0])!; title = `${w.name} nyert!`; color = w.p.color; }
+    if (this.kind === 'practice') {
+      for (const r of rows) r.score = this.players.find((s) => s.name === r.name)?.lesson ?? 0;
+      return { title, color, rows, scoreLabel: 'Feladat', winners };
+    }
     return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : 'Pont', winners };
   }
 
@@ -512,7 +559,7 @@ export class Game {
 
   draw(ctx: CanvasRenderingContext2D, showSolid: boolean) {
     const ppu = this.world.ppu;
-    drawWorld(ctx, this.world, showSolid);
+    drawWorld(ctx, this.world, showSolid, this.time);
     this.drawZone(ctx, ppu);
     this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.teamColor(this.hill.holder));
     ctx.save();
@@ -560,6 +607,38 @@ export class Game {
     return this.time - h.at;
   }
 
+  /** Gyakorlás: a következő feladat a játékos feje fölött, mellette a haladás. */
+  private drawLessons(ctx: CanvasRenderingContext2D, ppu: number) {
+    if (this.countdown > 0) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round(ppu * 0.27)}px system-ui, sans-serif`;
+    const n = this.lessons.length, lineH = ppu * 0.36, placed: { x0: number; x1: number; y: number }[] = [];
+    for (const s of this.players) {
+      const { p } = s;
+      if (!p.alive) continue;
+      const done = s.lesson! >= n;
+      const text = done ? 'Kész! ✓' : `${s.lesson! + 1}/${n}  ${this.lessons[s.lesson!].text}`;
+      const half = ctx.measureText(text).width / 2 + ppu * 0.1;
+      const x = Math.max(half, Math.min(ctx.canvas.width - half, p.x * ppu));
+      // Ha egy másik felirattal ütközne, fölé kerül
+      let y = Math.max(ppu * 0.5, (p.y - 1.35) * ppu);
+      while (placed.some((b) => x - half < b.x1 && x + half > b.x0 && Math.abs(b.y - y) < lineH)) y -= lineH;
+      placed.push({ x0: x - half, x1: x + half, y });
+      ctx.globalAlpha = 0.85 + 0.15 * Math.sin(this.time * 4);
+      ctx.fillStyle = done ? '#7dff5a' : p.color;
+      ctx.shadowColor = '#000'; ctx.shadowBlur = ppu * 0.1;
+      ctx.fillText(text, x, y);
+    }
+    if (this.practiceDoneAt < Infinity) {
+      ctx.globalAlpha = 1;
+      ctx.font = `bold ${Math.round(ppu * 0.7)}px system-ui, sans-serif`;
+      ctx.fillStyle = '#7dff5a'; ctx.shadowColor = '#7dff5a'; ctx.shadowBlur = ppu * 0.3;
+      ctx.fillText('Mindenki kész!', ctx.canvas.width / 2, ctx.canvas.height * 0.3);
+    }
+    ctx.restore();
+  }
+
   /** Pontok a kép tetején, csapatonként (egyéniben játékosonként) a saját színükkel. */
   private drawScores(ctx: CanvasRenderingContext2D, ppu: number, r: number) {
     const teams = [...this.scores.keys()].sort((a, b) => a - b), step = r * 9;
@@ -590,7 +669,8 @@ export class Game {
     const order = [...this.players].sort((a, b) => a.p.team - b.p.team);
     const teamGaps = order.filter((s, i) => i > 0 && s.p.team !== order[i - 1].p.team).length;
     let x = W / 2 - (order.length * group + teamGaps * r * 3) / 2 + r * 2;
-    if (!this.usesLives) this.drawScores(ctx, ppu, r);
+    if (this.kind === 'practice') this.drawLessons(ctx, ppu);
+    else if (!this.usesLives) this.drawScores(ctx, ppu, r);
     else order.forEach(({ p }, i) => {
       if (i > 0 && p.team !== order[i - 1].p.team) x += r * 3;
       const since = this.sinceChange(p, p.lives);
@@ -621,7 +701,7 @@ export class Game {
       ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, r * 7.5);
       ctx.fillStyle = '#bbb';
     }
-    if (!this.usesLives) {
+    if (GAMES[this.kind].goal) {
       ctx.font = `${Math.round(r * 2.2)}px system-ui, sans-serif`;
       ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, W / 2, r * (this.timeLeft !== Infinity ? 10.5 : 7.5));
     }

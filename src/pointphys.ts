@@ -8,7 +8,7 @@ export interface Pt { x: number; y: number; px: number; py: number }
 export function collidePoint(p: Pt, r: number, w: World, restitution = 0.3, friction = 0.8): boolean {
   let hit = false;
   for (const s of w.segs) {
-    if (s.kind === 'oneway' && (p.py > World.yAt(s, p.px) + 0.02 || p.y < p.py)) continue;
+    if (s.kind !== 'solid' && (p.py > World.yAt(s, p.px) + 0.02 || p.y < p.py)) continue;
     // Gyors darab ne repüljön át a vonalon: a mozgás metszi-e a szakaszt?
     const t = crossT(p.px, p.py, p.x, p.y, s.ax, s.ay, s.bx, s.by);
     if (t !== null) {
@@ -26,7 +26,7 @@ export function collidePoint(p: Pt, r: number, w: World, restitution = 0.3, fric
     const d = Math.sqrt(c.d2);
     let nx = s.nx, ny = s.ny;
     if (d > 1e-6) { nx = (p.x - c.x2) / d; ny = (p.y - c.y2) / d; }
-    if (s.kind === 'oneway' && ny > -0.5) continue;
+    if (s.kind !== 'solid' && ny > -0.5) continue;
     p.x += nx * (r - d); p.y += ny * (r - d);
     bounce(p, nx, ny, p.x - p.px, p.y - p.py, restitution, friction);
     hit = true;

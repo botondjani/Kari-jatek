@@ -278,12 +278,36 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   ctx.restore();
 }
 
+export const SPRING_COLOR = '#ffb020';
+
+/** Ugródeszka: a vonal a teteje, alatta rugó. Felpattanáskor a teteje megugrik és visszarezeg. */
+export function drawSpring(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number, s: number, since = Infinity) {
+  const k = since < 0.4 ? since / 0.4 : 1, ext = Math.sin(k * Math.PI * 2.5) * (1 - k) * 0.16;
+  const h = 0.22, lift = ext * s, w = Math.hypot(bx - ax, by - ay), n = Math.max(3, Math.round(w / (0.22 * s)));
+  ctx.save();
+  strokeStyle(ctx, SPRING_COLOR, s, 0.95);
+  ctx.lineWidth = Math.max(1.5, 0.035 * s);
+  ctx.beginPath();
+  for (let i = 0; i <= n * 2; i++) {
+    const t = 0.08 + 0.84 * (i / (n * 2)), x = ax + (bx - ax) * t, y = ay + (by - ay) * t - lift;
+    const yy = y + (i % 2 ? h * s + lift : 0.04 * s);
+    if (i) ctx.lineTo(x, yy); else ctx.moveTo(x, yy);
+  }
+  ctx.stroke();
+  ctx.lineWidth = Math.max(2.5, 0.07 * s);
+  ctx.beginPath(); ctx.moveTo(ax, ay - lift); ctx.lineTo(bx, by - lift); ctx.stroke();
+  ctx.globalAlpha = 0.5;
+  ctx.beginPath(); ctx.moveTo(ax, ay + h * s); ctx.lineTo(bx, by + h * s); ctx.stroke();
+  ctx.restore();
+}
+
 /** Pálya a játékban: a tömör vonal halványan (a valódi bútor látszik), az átjárható szaggatottan. */
-export function drawWorld(ctx: CanvasRenderingContext2D, w: World, showSolid: boolean) {
+export function drawWorld(ctx: CanvasRenderingContext2D, w: World, showSolid: boolean, time = 0) {
   const s = w.ppu;
   ctx.save();
   ctx.lineCap = 'round';
   for (const g of w.segs) {
+    if (g.kind === 'spring') { drawSpring(ctx, g.ax * s, g.ay * s, g.bx * s, g.by * s, s, time - (g.hitAt ?? -Infinity)); continue; }
     if (g.kind === 'solid' && !showSolid) continue;
     ctx.beginPath();
     ctx.moveTo(g.ax * s, g.ay * s);
