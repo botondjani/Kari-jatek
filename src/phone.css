@@ -1,0 +1,23 @@
+html, body { margin: 0; height: 100%; background: #000; color: #eee; font-family: system-ui, sans-serif; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:root { --c: #888; }
+#top { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 2vw; align-items: center; padding: 1.5vh 3vw; z-index: 2; }
+#who { font-weight: bold; font-size: 5vh; color: var(--c); text-shadow: 0 0 2vh var(--c); flex: 1; }
+#status { color: #999; font-size: 3.5vh; }
+#top button { font: inherit; font-size: 3.5vh; background: #222; color: #ccc; border: 1px solid #555; border-radius: 1.5vh; padding: 1.2vh 2.5vw; }
+#pad { position: fixed; inset: 12vh 0 0 0; display: flex; }
+#stick { position: relative; flex: 1; }
+#stickBase, #stickKnob { position: absolute; border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); left: 25vw; top: 50%; }
+#stickBase { width: 34vh; height: 34vh; border: 0.5vh solid color-mix(in srgb, var(--c) 60%, #333); }
+#stickKnob { width: 15vh; height: 15vh; background: var(--c); box-shadow: 0 0 3vh var(--c); opacity: 0.85; }
+#stick .tip { position: absolute; left: 3vw; bottom: 4vh; color: #666; font-size: 3vh; }
+#buttons { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1.4fr; gap: 3vh; padding: 3vh 4vw 6vh 2vw; }
+#buttons button { font: inherit; font-size: 4.5vh; font-weight: bold; color: var(--c); background: #111; border: 0.6vh solid var(--c);
+  border-radius: 4vh; box-shadow: 0 0 2vh color-mix(in srgb, var(--c) 40%, transparent); }
+#buttons button small { font-weight: normal; font-size: 2.6vh; color: #888; }
+#buttons button.on, #top button.on { background: var(--c); color: #000; }
+#buttons button.on small { color: #222; }
+#buttons .big { font-size: 6vh; }
+#rotate { display: none; position: fixed; inset: 0; background: #000; color: #fff; font-size: 6vw; align-items: center; justify-content: center; text-align: center; z-index: 5; }
+@media (orientation: portrait) { #rotate { display: flex; } }
+body.off #pad { opacity: 0.35; }

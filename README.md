@@ -37,6 +37,12 @@ A valódi bútorok teteje lesz a pálya.
 
 Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyilak, pont, perjel · M némítás · Esc vissza.
 
+### Telefon mint kontroller
+Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lövés gombot elhúzva lehet célozni. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
+
+- A laptopnak és a telefonnak is internet kell: a kapcsolatot egy ingyenes nyilvános közvetítő (PeerJS) építi fel, utána közvetlen a forgalom. Ugyanazon a wifin a legbiztosabb.
+- Ha a telefon kilép vagy elalszik, magától visszacsatlakozik ugyanahhoz a játékoshoz. A QR-kód újratöltés után is ugyanaz marad.
+
 ## Szabályok (utolsó túlélő)
 - Mindenkinek ugyanannyi élete van; aki kiesik a kép oldalán vagy alján, vagy elfogy az életereje, életet veszít. Az nyer, aki (vagy akinek a csapata) utoljára marad.
 - Ládát repülő dob ejtőernyővel: annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad.

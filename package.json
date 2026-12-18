@@ -11,5 +11,9 @@
   "devDependencies": {
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "uqr": "^0.1.3"
   }
 }

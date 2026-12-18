@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Kari-játék – telefon</title>
+  <link rel="stylesheet" href="./src/phone.css">
+</head>
+<body>
+  <div id="top">
+    <span id="who">Kari-játék</span>
+    <span id="status">Kapcsolódás…</span>
+    <button id="start" data-key="start">▶ Indítás / szünet</button>
+    <button id="back" data-key="back">○ Vissza</button>
+  </div>
+  <div id="pad">
+    <div id="stick"><div id="stickBase"></div><div id="stickKnob"></div><span class="tip">Mozgás<br>(le: átesés)</span></div>
+    <div id="buttons">
+      <button data-key="drop" class="small">△<br>Eldob</button>
+      <button data-key="fire" id="fire">Lövés<br><small>húzd: célzás</small></button>
+      <button data-key="push">□<br>Lökés</button>
+      <button data-key="jump" class="big">X<br>Ugrás</button>
+    </div>
+  </div>
+  <div id="rotate">Fordítsd el a telefont fekvőre ↻</div>
+  <script type="module" src="./src/phone.ts"></script>
+</body>
+</html>

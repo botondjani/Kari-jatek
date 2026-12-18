@@ -2,10 +2,12 @@ import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
 import { type InputSource, keyboardSources } from './input';
+import { renderSVG } from 'uqr';
 import { addWins, esc, Lobby, wins } from './lobby';
 import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
+import { PhoneHost } from './phonehost';
 import { initAudio, isMuted, toggleMute } from './sfx';
 import { World } from './world';
 
@@ -22,6 +24,21 @@ let game: Game | null = null;
 let paused = false;
 let showSolid = true;
 const lobby = new Lobby(sources, () => startMatch());
+// Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
+const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); });
+let qrFor = '';
+function showPhoneBox() {
+  if (phones.url !== qrFor && phones.peerId) {
+    qrFor = phones.url;
+    document.getElementById('qr')!.innerHTML = renderSVG(qrFor, { border: 2 });
+  }
+  const n = phones.phones.filter((p) => p.connected).length;
+  document.getElementById('phoneBox')!.dataset.status = phones.status;
+  document.getElementById('phoneTxt')!.textContent = phones.status === 'ready'
+    ? `Telefonnal is lehet: olvasd be!${n ? ` (${n} telefon)` : ''}`
+    : phones.status === 'connecting' ? 'Telefonos kapcsolat előkészítése…' : 'Telefonhoz internet kell';
+}
+showPhoneBox();
 
 function setScreen(s: Screen) {
   screen = s;

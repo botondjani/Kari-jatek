@@ -73,6 +73,8 @@ function tint(hex: string, t: number) {
 }
 
 const $ = (id: string) => document.getElementById(id)!;
+/** Telefonos játékos jele a kártyán; ha épp nincs kapcsolat, áthúzva. */
+const phoneMark = (s: InputSource) => s.id.startsWith('phone-') ? `<span class="${s.connected === false ? 'ph lost' : 'ph'}">📱</span> ` : '';
 
 /**
  * Lobbi: X-szel csatlakozás, ◀ ▶ csapatváltás, ○ kilépés, Options indítás.
@@ -127,7 +129,7 @@ export class Lobby {
         names[i] = inp.value;
         localStorage.setItem(NAMES_KEY, JSON.stringify(names));
         for (const e of this.roster) if (e.slot === i) e.name = nameOf(i);
-        this.dirty = true;
+        this.recolor();
       });
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur(); });
     });
@@ -192,7 +194,7 @@ export class Lobby {
     const seen = [0, 0, 0, 0];
     for (const e of this.roster) {
       e.color = this.settings.mode === 'ffa' ? COLORS[e.slot] : tint(COLORS[e.team], [0, 0.4, 0.65, 0.8][seen[e.team]++]);
-      e.src.setColor?.(e.color);
+      e.src.setColor?.(e.color, e.name);
     }
     this.dirty = true;
   }
@@ -217,6 +219,9 @@ export class Lobby {
     this.dirty = true;
   }
 
+  /** Külső változás (pl. telefon csatlakozott/lecsatlakozott): újrarajzolás. */
+  refresh() { this.dirty = true; }
+
   /** A lobbi felülete (HTML, a kivetített képen). */
   render() {
     if (!this.dirty) return;
@@ -232,7 +237,7 @@ export class Lobby {
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;
-    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${esc(e.name)}`
+    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${phoneMark(e.src)}${esc(e.name)}`
       + `${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}${e.easy ? '<div class="easy">★ könnyítés</div>' : ''}</div>`;
     const roster = $('roster');
     if (s.mode === 'ffa') {

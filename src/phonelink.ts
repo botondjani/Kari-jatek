@@ -1,0 +1,25 @@
+import type { Controls } from './input';
+
+/** A telefon és a játék közti üzenetek (PeerJS adatcsatornán, JSON). */
+export type ToHost =
+  | { t: 'hi'; id: string }                        // csatlakozás: a telefon állandó azonosítója
+  | { t: 'c'; c: [number, number, number, number, number] };   // irányítás: moveX, moveY, aimX, aimY, gombok
+export type ToPhone =
+  | { t: 'col'; color: string; name: string }       // a játékos színe és neve
+  | { t: 'vib'; ms: number }                        // rezgés
+  | { t: 'full' };                                  // nincs több hely
+
+const BITS = ['jump', 'push', 'fire', 'drop', 'start', 'back'] as const;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+export function packControls(c: Controls): [number, number, number, number, number] {
+  return [r2(c.moveX), r2(c.moveY), r2(c.aimX), r2(c.aimY), BITS.reduce((a, k, i) => a | (c[k] ? 1 << i : 0), 0)];
+}
+
+export function unpackControls([moveX, moveY, aimX, aimY, b]: number[]): Controls {
+  const bit = (i: number) => (b & (1 << i)) !== 0;
+  return { moveX, moveY, aimX, aimY, jump: bit(0), push: bit(1), fire: bit(2), drop: bit(3), start: bit(4), back: bit(5) };
+}
+
+/** A játék peer-azonosítója a PeerJS közvetítőn (a QR-kódban ez van). */
+export const PEER_PREFIX = 'kari-jatek-';

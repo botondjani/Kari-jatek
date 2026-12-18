@@ -1,5 +1,5 @@
 // Offline működés: hálózat először (mindig a friss változat), ha nincs net, a tárolt másolat.
-const CACHE = 'kari-v1';
+const CACHE = 'kari-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -24,14 +24,17 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // A főoldal navigációi egy kulcson ('./'), minden más (pl. phone.html) a saját címén tárolódik
+  const scope = new URL('./', location.href).href, url = new URL(req.url);
+  const key = req.mode === 'navigate' && (url.href.split(/[?#]/)[0] === scope || url.pathname.endsWith('/index.html')) ? './' : req;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
       const res = await fetch(req);
-      if (res.ok) cache.put(req.mode === 'navigate' ? './' : req, res.clone());
+      if (res.ok) cache.put(key, res.clone());
       return res;
     } catch {
-      return (await cache.match(req.mode === 'navigate' ? './' : req, { ignoreSearch: true })) ?? Response.error();
+      return (await cache.match(key, { ignoreSearch: true })) ?? Response.error();
     }
   })());
 });

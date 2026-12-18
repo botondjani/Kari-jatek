@@ -17,8 +17,10 @@ export interface InputSource {
   active(): boolean;
   /** Rezgés, 0..1 erősséggel. */
   rumble?(strong: number, weak: number, ms: number): void;
-  /** A játékos színe (pl. a kontroller fénycsíkjához). */
-  setColor?(color: string): void;
+  /** A játékos színe (pl. a kontroller fénycsíkjához) és neve (a telefon kiírja). */
+  setColor?(color: string, name?: string): void;
+  /** Távoli (telefonos) forrásnál: él-e a kapcsolat. */
+  readonly connected?: boolean;
 }
 
 const down = new Set<string>();
