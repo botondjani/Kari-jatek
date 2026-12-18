@@ -18,6 +18,8 @@ export interface Pose {
   aimA: number | null;
   /** Az egész figura dőlése a talppont körül (becsúszás, elesés), radián, óramutató szerint. */
   tilt?: number;
+  /** A fej sugara (alapból 0,11; óriásfejnél nagyobb). */
+  headR?: number;
 }
 export const IDLE: Pose = { phase: 0, speed: 0, facing: 1, air: 0, slide: 0, push: 0, crouch: 0, hurt: 0, fall: 0, t: 0, aimA: null };
 
@@ -56,7 +58,8 @@ export function figureParts(p: Pose): Parts {
   const sh = mixV(hip, neck, 0.86);
   // A fej a törzs meghosszabbításában ül
   const tl = Math.hypot(neck.x - hip.x, neck.y - hip.y);
-  const head = { x: neck.x + ((neck.x - hip.x) / tl) * 0.12, y: neck.y + ((neck.y - hip.y) / tl) * 0.12, r: 0.11 };
+  const hr = p.headR ?? 0.11;
+  const head = { x: neck.x + ((neck.x - hip.x) / tl) * (hr + 0.01), y: neck.y + ((neck.y - hip.y) / tl) * (hr + 0.01), r: hr };
 
   const lines: Line[] = [[hip.x, hip.y, neck.x, neck.y]], back: boolean[] = [false];
   const seg = (a: V, b: V, bk: boolean) => { lines.push([a.x, a.y, b.x, b.y]); back.push(bk); };
@@ -219,6 +222,7 @@ export function poseOf(p: Player): Pose {
     t: Math.max(0, a.t),
     aimA: armAngle(p),
     tilt: a.tilt,
+    headR: 0.11 + p.mods.head / 2,
   };
 }
 
@@ -269,6 +273,8 @@ const PIPS_MAX = 12;
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
   const a = animate(p, time);
+  // A figura mérete (törpéknél kisebb); a talppont marad
+  const sc = ppu * p.mods.scale;
   if (!p.alive) return;
   const blink = p.invuln > 0 && a.spawn <= 0 && Math.floor(time * 12) % 2 === 0;
   const alpha = blink ? 0.3 : 1;
@@ -277,7 +283,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   const X = p.x * ppu, Y = p.y * ppu;
 
   // Utóképek: elrepüléskor halványuló másolatok
-  a.ghosts.forEach((g, i) => drawFigure(ctx, g.x * ppu, g.y * ppu, ppu, p.color, g.pose, 0.08 + 0.3 * (i / a.ghosts.length), false));
+  a.ghosts.forEach((g, i) => drawFigure(ctx, g.x * ppu, g.y * ppu, sc, p.color, g.pose, 0.08 + 0.3 * (i / a.ghosts.length), false));
 
   ctx.save();
   if (a.spawn > 0) {
@@ -293,9 +299,9 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     ctx.beginPath(); ctx.moveTo(X - 0.3 * ppu, edge); ctx.lineTo(X + 0.3 * ppu, edge); ctx.stroke();
     ctx.beginPath(); ctx.rect(X - 2 * ppu, top - ppu, 4 * ppu, edge - top + ppu); ctx.clip();
   }
-  drawFigure(ctx, X, Y, ppu, color, pose, alpha);
+  drawFigure(ctx, X, Y, sc, color, pose, alpha);
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
-  if (p.frost > 0.1) drawFigure(ctx, X, Y, ppu, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
+  if (p.frost > 0.1) drawFigure(ctx, X, Y, sc, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
   ctx.restore();
 
   // Maradék lövések pöttyökkel a fej fölött
@@ -304,29 +310,29 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     ctx.fillStyle = p.color;
     ctx.globalAlpha = 0.75 * alpha;
     const gap = 0.1 * ppu, x0 = X - ((p.ammo - 1) * gap) / 2;
-    for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - 1.3 * ppu, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - (1.3 + p.mods.head) * sc, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
   if (!p.weapon || pose.aimA === null) return;
 
   // Fegyver a kézben
   const hand = figureParts(pose).hand;
-  const hx = X + hand.x * ppu, hy = Y + hand.y * ppu;
+  const hx = X + hand.x * sc, hy = Y + hand.y * sc;
   const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
   ctx.save();
   // Az utolsó 3 másodpercben villog: mindjárt eltűnik
   const expiring = p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;
   ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1) * (expiring ? 0.25 : 1);
-  drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, ppu);
+  drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc);
   const base = ctx.globalAlpha;
   // Kardsuhintás: halványuló ív a penge útján
   if (p.weapon === 'sword' && p.swing > 0) {
     const k = 1 - p.swing / P.SWING, from = Math.atan2(p.aimX, p.aimY) + p.facing * 1.3;
-    arc(ctx, X + (hand.x - dx * 0.36) * ppu, Y + (hand.y - dy * 0.36) * ppu, (0.36 + 0.65) * ppu, from, pose.aimA, '#cfe8ff', base * 0.45 * (1 - k), 0.14 * ppu);
+    arc(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, (0.36 + 0.65) * sc, from, pose.aimA, '#cfe8ff', base * 0.45 * (1 - k), 0.14 * ppu);
   }
   // Kalapács: lecsapáskor ív a fej útján
   if (p.weapon === 'hammer' && p.windup > 0 && p.windup < P.WINDUP * 0.3) {
-    arc(ctx, X + (hand.x - dx * 0.36) * ppu, Y + (hand.y - dy * 0.36) * ppu, (0.36 + 0.6) * ppu, p.facing * (Math.PI + 0.45), pose.aimA, '#b8bccc', base * 0.5, 0.18 * ppu);
+    arc(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, (0.36 + 0.6) * sc, p.facing * (Math.PI + 0.45), pose.aimA, '#b8bccc', base * 0.5, 0.18 * ppu);
   }
   // Célzópontok, ha a jobb karral céloz (lőfegyvernél és dobásnál)
   if (p.aiming && p.weapon !== 'sword' && p.weapon !== 'hammer') {

@@ -81,6 +81,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
 - **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
+- **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 20 mp után félpercenként véletlen esemény: szél, földrengés, fegyvereső, pár mp holdugrás vagy jégpálya.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 
 ## Fejlesztés

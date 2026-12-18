@@ -20,8 +20,9 @@ export class Debris {
   constructor(p: Player, readonly color: string, dt: number, burst = 1) {
     const parts = figureParts(poseOf(p));
     const cx = p.x, cy = p.y - 0.5;
+    const k = p.mods.scale;   // törpéknél kisebb
     const pt = (lx: number, ly: number, vx: number, vy: number): Pt => {
-      const x = p.x + lx, y = p.y + ly;
+      const x = p.x + lx * k, y = p.y + ly * k;
       return { x, y, px: x - vx * dt, py: y - vy * dt };
     };
     // Kifelé szóródó lendület a test közepétől, plusz a játékos saját mozgása
@@ -35,11 +36,11 @@ export class Debris {
       const spin = (Math.random() - 0.5) * 6;
       const a = pt(x1, y1, vx - spin * (y2 - y1), vy + spin * (x2 - x1));
       const b = pt(x2, y2, vx + spin * (y2 - y1), vy - spin * (x2 - x1));
-      this.sticks.push({ a, b, len: Math.hypot(x2 - x1, y2 - y1) });
+      this.sticks.push({ a, b, len: Math.hypot(x2 - x1, y2 - y1) * k });
     }
     const [hvx, hvy] = kick(p.x + parts.head.x, p.y + parts.head.y);
     this.head = pt(parts.head.x, parts.head.y, hvx, hvy - 2);
-    this.headR = parts.head.r;
+    this.headR = parts.head.r * k;
   }
 
   get dead() { return this.age > LIFE; }

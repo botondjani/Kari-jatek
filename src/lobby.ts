@@ -10,6 +10,8 @@ export interface Settings {
   /** perc, 0 = nincs időkorlát */ time: number;
   /** Láva: ennyi perc után kezd emelkedni (0: rögtön), -1: nincs. Bármelyik játékhoz (a gyakorláson kívül). */
   lava: number;
+  /** Bekapcsolt káosz-kapcsolók. */
+  chaos: ChaosKind[];
   /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
   goals: Partial<Record<GameKind, number>>;
 }
@@ -25,6 +27,17 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
 };
 export const GAME_KINDS = Object.keys(GAMES) as GameKind[];
+
+export type ChaosKind = 'moon' | 'ice' | 'bighead' | 'tiny' | 'events';
+/** Káosz-kapcsolók: bármelyik játékhoz, akár több is egyszerre. */
+export const CHAOS: Record<ChaosKind, { name: string; desc: string }> = {
+  moon: { name: '🌙 Hold', desc: 'Kis gravitáció: óriási ugrások, lassú esés' },
+  ice: { name: '🧊 Jég', desc: 'Minden csúszik, nehéz megállni' },
+  bighead: { name: '🎈 Óriásfej', desc: 'Hatalmas fej: könnyebb eltalálni' },
+  tiny: { name: '🐭 Törpék', desc: 'Mindenki kicsi: nehezebb eltalálni' },
+  events: { name: '🎲 Események', desc: 'Félpercenként valami történik: szél, földrengés, fegyvereső…' },
+};
+export const CHAOS_KINDS = Object.keys(CHAOS) as ChaosKind[];
 /** A Vegyesben sorra kerülő játékok (a gyakorlás nem). */
 const MIX_KINDS = GAME_KINDS.filter((k) => k !== 'practice');
 /** A beállított cél (pontos játékoknál), különben Infinity. */
@@ -66,10 +79,11 @@ function loadSettings(): Settings {
     if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time)) {
       // A régi külön „Láva” játék: utolsó túlélő rögtön induló lávával
       const lava = s.game === 'lava' ? 0 : LAVA_STEPS.includes(s.lava) ? s.lava : -1;
-      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava };
+      const chaos = Array.isArray(s.chaos) ? CHAOS_KINDS.filter((k) => s.chaos.includes(k)) : [];
+      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava, chaos };
     }
   } catch { /* alapértékek */ }
-  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {}, lava: -1 };
+  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {}, lava: -1, chaos: [] };
 }
 
 /** Színkeverés fehérrel (a csapattársak árnyalatai). */
@@ -157,6 +171,12 @@ export class Lobby {
       this.settings.lava = LAVA_STEPS[Math.max(0, Math.min(LAVA_STEPS.length - 1, i + d))];
       this.changed();
     };
+    $('chaos').innerHTML = CHAOS_KINDS.map((k) => `<button data-chaos="${k}" title="${CHAOS[k].desc}">${CHAOS[k].name}</button>`).join(' ');
+    document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.chaos as ChaosKind, c = this.settings.chaos;
+      this.settings.chaos = c.includes(k) ? c.filter((x) => x !== k) : [...c, k];
+      this.changed();
+    }));
     $('lavaDown').onclick = () => stepLava(-1);
     $('lavaUp').onclick = () => stepLava(1);
     $('lobbyStart').onclick = () => this.tryStart();
@@ -258,6 +278,7 @@ export class Lobby {
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice) parts.push(`${s.lives} élet`);
     if (!practice) parts.push(s.time ? `${s.time} perc` : 'nincs időkorlát');
     if (!practice && s.lava >= 0) parts.push(`🌋 láva ${lavaText(s.lava)}`);
+    if (s.chaos.length) parts.push(s.chaos.map((k) => CHAOS[k].name).join(' '));
     parts.push(`${this.roster.length} játékos`);
     return parts.join(' · ');
   }
@@ -279,6 +300,7 @@ export class Lobby {
     $('lavaRow').hidden = !s.mix && s.game === 'practice';
     $('lava').textContent = lavaText(s.lava);
     $('lava').classList.toggle('on', s.lava >= 0);
+    document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.classList.toggle('active', s.chaos.includes(b.dataset.chaos as ChaosKind)));
     $('lobbyMsg').textContent = this.message;
     const roster = $('roster');
     // Névírás közben nem rajzoljuk újra (elveszne a beírt szöveg); utána igen

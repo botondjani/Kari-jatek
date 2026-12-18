@@ -50,6 +50,20 @@ export const P = {
   POUND_V: 20,
 };
 
+/** Káosz-módosítók (a meccs egészére, egy közös objektum): gravitáció, ugrás, tapadás, méret, fej, szél. */
+export interface Mods {
+  grav: number; jump: number;
+  /** Talajon a gyorsulás és fékezés szorzója (jégen kicsi). */
+  grip: number;
+  /** A figura mérete (törpék). */
+  scale: number;
+  /** Óriásfej: ennyivel magasabb a test (a fej fölötte nagyobb), világegységben. */
+  head: number;
+  /** Szél: vízszintes gyorsulás. */
+  wind: number;
+}
+export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0, wind: 0 };
+
 export class Player {
   x = 0; y = 0; vx = 0; vy = 0;   // x,y = talppont
   grounded = false;
@@ -110,6 +124,7 @@ export class Player {
   tossed: WeaponKind | null = null;
   /** Ebben a lépésben elfogyott vagy lejárt fegyver (az eldobás animációjához). */
   lost: WeaponKind | null = null;
+  mods: Mods = NO_MODS;
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -180,7 +195,7 @@ export class Player {
   }
 
   /** Testmagasság a találatokhoz: becsúszva és fekve alacsony. */
-  get height() { return this.tackle > 0 || this.down > 0 ? P.LOW_H : P.H; }
+  get height() { return ((this.tackle > 0 || this.down > 0 ? P.LOW_H : P.H) + this.mods.head) * this.mods.scale; }
 
   /** Elgáncsolták: elesik, rövid ideig fekszik. false, ha nem hatott. */
   trip(dir: number): boolean {
@@ -284,20 +299,22 @@ export class Player {
     this.drop = Math.max(0, this.drop - dt);
 
     // Vízszintes mozgás; becsúszás és kalapácsemelés közben csak lassul
+    const m = this.mods;
     if (this.tackle > 0 || this.windup > 0) {
       this.tackle = Math.max(0, this.tackle - dt);
-      this.vx = approach(this.vx, 0, (this.windup > 0 ? P.DEC_GROUND : P.SLIDE_FRICTION) * dt);
+      this.vx = approach(this.vx, 0, (this.windup > 0 ? P.DEC_GROUND : P.SLIDE_FRICTION) * m.grip * dt);
     } else {
-      let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) : P.ACC_AIR;
+      let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) * m.grip : P.ACC_AIR;
       if (this.lock > 0 || this.pound) acc *= 0.25;
-      if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 : 0;
+      if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 * m.grip : 0;
       this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
       if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
     }
     if (!this.aiming) { this.aimX = this.facing; this.aimY = 0; }
 
     // Gravitáció, falon csúszás (lecsapáskor gyorsabban zuhan)
-    this.vy = Math.min(this.vy + P.GRAVITY * dt, this.pound ? P.POUND_V : P.MAX_FALL);
+    this.vy = Math.min(this.vy + P.GRAVITY * m.grav * dt, this.pound ? P.POUND_V : P.MAX_FALL * Math.sqrt(m.grav));
+    if (m.wind) this.vx += m.wind * (this.grounded ? 0.5 : 1) * dt;
     if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
 
     // Ugrás
@@ -306,9 +323,9 @@ export class Player {
       if (this.grounded && this.groundOneway && c.moveY > 0.5) {
         this.drop = P.DROP; this.buffer = 0; this.grounded = false;
       } else if (this.coyote > 0) {
-        this.vy = -P.JUMP_V; jumped = true; this.jumped = 1;
+        this.vy = -P.JUMP_V * m.jump; jumped = true; this.jumped = 1;
       } else if (this.wallCoyote > 0) {
-        this.vy = -P.WALLJUMP_VY;
+        this.vy = -P.WALLJUMP_VY * m.jump;
         this.vx = this.lastWallDir * P.WALLJUMP_VX;
         this.facing = this.lastWallDir;
         this.lock = P.WALLJUMP_LOCK;
@@ -344,7 +361,7 @@ export class Player {
     if (!this.grounded && !jumped) this.tackle = 0;
     // Ugródeszka: aki ráér, felpattan (a teljes magasságra, akár nyomja az ugrást, akár nem)
     if (this.grounded && this.onSpring) {
-      this.vy = -P.SPRING_V;
+      this.vy = -P.SPRING_V * this.mods.jump;
       this.grounded = false; this.canCut = false;
       this.jumped = 3; this.bounced = this.onSpring;
     }

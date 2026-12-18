@@ -2,9 +2,9 @@ import { Crate, Plane } from './crate';
 import { Debris } from './debris';
 import { distPointSeg } from './geom';
 import { type InputSource, NO_CONTROLS } from './input';
-import { COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
+import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
-import { type HitHow, P, Player } from './player';
+import { type HitHow, type Mods, NO_MODS, P, Player } from './player';
 import { Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, sfx } from './sfx';
@@ -37,6 +37,18 @@ const FINALE = 60, FINALE_SHRINK = 45, FINALE_HALF = 3.5;
 /** Ennyi időn belüli kiütések számítanak sorozatnak. */
 const STREAK_TIME = 4;
 const STREAK_TEXT = ['', '+1', 'Dupla!', 'Tripla!', 'Megállíthatatlan!'];
+
+/** Káosz-események (🎲): az első EVENT_FIRST másodperc után EVENT_EVERY másodpercenként egy; dur: meddig tart. */
+const EVENT_FIRST = 20, EVENT_EVERY = 30;
+type EventKind = 'wind' | 'quake' | 'rain' | 'moon' | 'ice';
+const EVENTS: Record<EventKind, { name: string; dur: number }> = {
+  wind: { name: '🌬️ Szél!', dur: 8 },
+  quake: { name: '💥 Földrengés!', dur: 3 },
+  rain: { name: '🎁 Fegyvereső!', dur: 2 },
+  moon: { name: '🌙 Holdugrás!', dur: 10 },
+  ice: { name: '🧊 Jégpálya!', dur: 10 },
+};
+const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26, WIND = 7;
 
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
 export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
@@ -96,11 +108,26 @@ export class Game {
   hill: Hill | null = null;
   flags: Flag[] = [];
   lava: Lava | null = null;
+  /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
+  readonly mods: Mods;
+  private baseMods: Mods;
+  /** A futó káosz-esemény (és mikor kezdődött), a következő ideje. */
+  event: { kind: EventKind; at: number } | null = null;
+  private nextEvent = COUNTDOWN + EVENT_FIRST;
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
     this.kind = settings.game;
     this.timeLeft = settings.time && this.kind !== 'practice' ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
+    const ch = new Set(settings.chaos);
+    this.baseMods = {
+      ...NO_MODS,
+      ...(ch.has('moon') ? MOON : {}),
+      grip: ch.has('ice') ? ICE_GRIP : 1,
+      scale: ch.has('tiny') ? TINY : 1,
+      head: ch.has('bighead') ? BIG_HEAD : 0,
+    };
+    this.mods = { ...this.baseMods };
     this.goal = goalOf(settings);
     if (settings.lava >= 0 && this.kind !== 'practice') this.lava = new Lava(world, settings.lava, this.usesLives);
     const dry = this.lava ? this.lava.end - 0.5 : Infinity;
@@ -108,6 +135,7 @@ export class Game {
     for (const e of roster) {
       // Egyéniben mindenki külön csapat, így a friendly fire szabálya mindkét módra ugyanaz
       const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, settings.mode === 'team' ? e.team : 10 + e.slot);
+      p.mods = this.mods;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
       this.players.push({ src: e.src, p, wasAlive: true, name: e.name, lesson: 0, moved: 0 });
@@ -267,6 +295,7 @@ export class Game {
         if (this.kind === 'practice') this.updateLesson(s, dt);
       }
       this.updateModes(dt);
+      this.updateEvent();
       for (const s of this.players) {
         if (s.p.pushing) this.push(s);
         if (s.p.tackle > 0) this.tackle(s);
@@ -453,7 +482,7 @@ export class Game {
   }
 
   private fire(a: Slot, dt: number) {
-    const p = a.p, sx = p.x, sy = p.y - 0.7, ax = p.aimX, ay = p.aimY;
+    const p = a.p, sx = p.x, sy = p.y - 0.7 * p.mods.scale, ax = p.aimX, ay = p.aimY;
     switch (p.weapon) {
       case 'pistol':
         this.shots.push(new Shot('bullet', p, sx, sy, ax * 32, ay * 32));
@@ -565,7 +594,7 @@ export class Game {
 
   /** Torkolattűz a fegyver végén. */
   private muzzle(p: Player) {
-    this.effects.push(new Sparks(p.x + p.aimX * 0.9, p.y - 0.7 + p.aimY * 0.9, '#fff2b0', 5, 5, 0.12, 0, p.aimX * 0.6, p.aimY * 0.6));
+    this.effects.push(new Sparks(p.x + p.aimX * 0.9 * p.mods.scale, p.y - 0.7 * p.mods.scale + p.aimY * 0.9 * p.mods.scale, '#fff2b0', 5, 5, 0.12, 0, p.aimX * 0.6, p.aimY * 0.6));
   }
 
   /** Suhintó kard: a penge elé érő lövedéket visszaüti (a kardosé lesz), a gránátot és a bumerángot elüti. */
@@ -739,6 +768,64 @@ export class Game {
     this.crates = this.crates.filter((c) => !c.gone);
   }
 
+  /** Káosz-események: indítás, közben (földrengés lökései), vége (a módosítók visszaállnak). */
+  private updateEvent() {
+    if (!this.settings.chaos.includes('events') || this.kind === 'practice') return;
+    const ev = this.event;
+    if (ev) {
+      const t = this.time - ev.at;
+      if (ev.kind === 'quake' && Math.floor(t) !== Math.floor(t - 1 / 60)) this.quake();
+      if (t < EVENTS[ev.kind].dur) return;
+      Object.assign(this.mods, this.baseMods);
+      this.event = null;
+    }
+    if (this.time < this.nextEvent) return;
+    this.nextEvent = this.time + EVENT_EVERY;
+    // Ami már be van kapcsolva, vagy ebben a játékban nincs értelme (fegyver nélkül fegyvereső), az nem jöhet
+    const kinds = (Object.keys(EVENTS) as EventKind[]).filter((k) =>
+      !(k === 'moon' && this.baseMods.grav < 1) && !(k === 'ice' && this.baseMods.grip < 1)
+      && !(k === 'rain' && (this.kind === 'snow' || this.kind === 'brawl')));
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    this.event = { kind, at: this.time };
+    sfx.siren();
+    if (kind === 'wind') this.mods.wind = (Math.random() < 0.5 ? -1 : 1) * WIND;
+    else if (kind === 'moon') Object.assign(this.mods, MOON);
+    else if (kind === 'ice') this.mods.grip = ICE_GRIP;
+    else if (kind === 'quake') this.quake();
+    else if (kind === 'rain') {
+      // Ládák hullanak az égből, szétszórva
+      for (let i = 0; i < 5; i++) this.crates.push(new Crate(this.world.W * (0.1 + 0.8 * (i + Math.random()) / 5), -0.5 - Math.random() * 2));
+    }
+  }
+
+  /** Földrengés: a földön állók felugranak és megbillennek, a kép rázkódik. */
+  private quake() {
+    this.addShake(0.9);
+    for (const s of this.players) {
+      const p = s.p;
+      if (!p.alive || !p.grounded) continue;
+      p.knockback(p.vx + (Math.random() - 0.5) * 6, -6 - Math.random() * 3, 0.3);
+      this.effects.push(new Dust(p.x, p.y, 6, 3));
+      s.src.rumble?.(0.8, 0.8, 300);
+    }
+    sfx.slam(0, true);
+  }
+
+  /** Szél: vízszintes csíkok vonulnak át a képen. */
+  private drawWind(ctx: CanvasRenderingContext2D, ppu: number) {
+    const W = ctx.canvas.width, H = ctx.canvas.height, dir = Math.sign(this.mods.wind);
+    const k = Math.min(1, (this.time - this.event!.at) * 2, (EVENTS.wind.dur - (this.time - this.event!.at)) * 2);
+    ctx.save();
+    ctx.strokeStyle = '#cfe8ff'; ctx.lineWidth = Math.max(1, ppu * 0.025); ctx.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const y = ((i * 0.618) % 1) * H, len = ppu * (0.6 + (i % 5) * 0.3), speed = ppu * (14 + (i % 7) * 3);
+      const x = (((this.time * speed + i * 397) % (W + len * 2)) - len) * dir + (dir < 0 ? W : 0);
+      ctx.globalAlpha = 0.25 * k * (0.5 + (i % 3) / 4);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dir * len, y + Math.sin(this.time * 3 + i) * ppu * 0.05); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /** Elfogyott vagy lejárt fegyver: kis füst a kézben. */
   private weaponGone(p: Player) {
     this.effects.push(new Sparks(p.x + p.facing * 0.3, p.y - 0.6, '#999999', 8, 3, 0.4));
@@ -807,6 +894,7 @@ export class Game {
     this.lava?.draw(ctx, ppu, this.time);
     for (const e of this.effects) e.draw(ctx, ppu);
     ctx.restore();
+    if (this.event?.kind === 'wind') this.drawWind(ctx, ppu);
     this.drawHud(ctx, ppu);
   }
 
@@ -997,7 +1085,7 @@ export class Game {
       ctx.fillStyle = '#fff';
       ctx.globalAlpha = n > 0 ? 0.4 + k * 0.6 : 1 + this.countdown / 0.6;
       ctx.shadowColor = '#fff'; ctx.shadowBlur = ppu * 0.3;
-      ctx.fillText(n > 0 ? String(n) : 'Harc!', W / 2, ctx.canvas.height * 0.4);
+      ctx.fillText(n > 0 ? String(n) : 'Harc!', W / 2, ctx.canvas.height * 0.46);
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
       if (n > 0) {
@@ -1007,7 +1095,18 @@ export class Game {
         ctx.font = `${Math.round(ppu * 0.32)}px system-ui, sans-serif`;
         ctx.fillText(GAMES[this.kind].desc, W / 2, ctx.canvas.height * 0.2 + ppu * 0.6);
         if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, ctx.canvas.height * 0.2 + ppu * 1.1); }
+        if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + ppu * (this.lava ? 1.6 : 1.1)); }
       }
+    }
+    // Káosz-esemény bejelentése
+    if (this.event && this.time - this.event.at < 2.2 && !this.finished) {
+      const t = this.time - this.event.at, pop = 1 + 0.5 * Math.exp(-t * 8);
+      ctx.save();
+      ctx.font = `bold ${Math.round(ppu * 1.0 * pop)}px system-ui, sans-serif`;
+      ctx.fillStyle = '#ffe680'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = ppu * 0.3;
+      ctx.globalAlpha = Math.min(1, (2.2 - t) * 2);
+      ctx.fillText(EVENTS[this.event.kind].name, W / 2, ctx.canvas.height * 0.38);
+      ctx.restore();
     }
     // Láva: figyelmeztetés az indulás előtt és után
     const lavaIn = this.lava ? this.lava.startsIn(this.time - COUNTDOWN) : Infinity;
