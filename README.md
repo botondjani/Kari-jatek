@@ -47,7 +47,7 @@ Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúsz
 
 ### Hang
 - **M**: minden hang ki/be · **N**: zene ki/be (a lobbiban gombbal is).
-- Valódi felvett hangok, szabadon felhasználhatók (lásd lent). A zene a lobbiban nyugodt, meccs közben két szám váltakozik, az utolsó percben gyorsabb; szünetben elhalkul.
+- Valódi felvett hangok, szabadon felhasználhatók (lásd lent). A zene a lobbiban nyugodt, meccs közben két szám váltakozik, és a meccs feszültségével fokozódik (gyorsul, hangosodik, erősödik a basszus). A végjátékban (utolsó perc, utolsó élet, szoros állás) magasztos, basszusos végjáték-zene szól. Szünetben elhalkul.
 
 ### Telefon mint kontroller
 Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
@@ -101,4 +101,4 @@ A `claude/laughing-fermi-n7wtly` branchre pusholva a GitHub Actions automatikusa
 Mind CC0 (közkincs), kivéve ahol más szerepel. Forrás: OpenGameArt.org.
 - Hanghatások: rubberduck (100 CC0 SFX 1–2, 75 CC0 breaking/falling/hit, 100 CC0 metal and wood, 25 CC0 bang/firework), artisticdude (swishes), starninjas (sword, sword clash), Kenney (Interface Sounds, Jingles), mish7913 (propeller loop), qubodup (jump landing, snow steps), jumbosizedfish (toy shotgun, fegyverfelvétel), aeva (boing), joth (Chunky Explosion).
 - Pisztoly- és puskalövés: „Gunshot sounds” – © 2009 Vincent Sevedge (tabasco), **CC-BY 3.0**.
-- Zene: scribe – Adventuring Song (lobbi); cynicmusic – Awake! (Megawall) és Battle Theme A (meccs).
+- Zene: scribe – Adventuring Song (lobbi); cynicmusic – Awake! (Megawall) és Battle Theme A (meccs); Juhani Junkala – Epic Boss Battle (végjáték). Mind CC0.

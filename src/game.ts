@@ -169,6 +169,34 @@ export class Game {
 
   get readyForResults() { return this.finished && this.endDelay <= 0; }
 
+  /** A meccs feszültsége 0..1 (a zenéhez): fogyó idő, emelkedő láva, kevés élet, közeli cél, szoros állás. */
+  get intensity() {
+    if (this.kind === 'practice' || this.countdown > 0 || this.finished) return 0;
+    let k = 0;
+    const total = this.settings.time * 60;
+    if (this.timeLeft !== Infinity && total > 0) {
+      k = Math.max(k, 0.55 * (1 - this.timeLeft / total));
+      if (this.timeLeft <= FINALE) k = Math.max(k, 0.8 + 0.2 * (1 - this.timeLeft / FINALE));
+    }
+    if (this.lava) {
+      const rising = -this.lava.startsIn(this.time - COUNTDOWN);
+      if (rising > 0) k = Math.max(k, Math.min(0.85, 0.45 + rising / 150));
+    }
+    if (this.usesLives) {
+      const groups = [...this.contenders().values()];
+      const left = groups.map((ps) => ps.reduce((a, p) => a + Math.max(0, p.lives), 0)).filter((v) => v > 0);
+      // Már csak ketten (két csapat) maradtak, és ha valamelyiknek egy élete van, az a végjáték
+      if (left.length <= 2 && groups.length > 2) k = Math.max(k, 0.6);
+      if (left.length <= 2 && Math.min(...left) <= 1) k = Math.max(k, 0.85);
+    } else {
+      const v = [...this.scores.values()].sort((a, b) => b - a), lead = v[0] / this.goal;
+      k = Math.max(k, Math.min(1, lead) * 0.75);
+      // Szoros a vége: a két legjobb is közel van a célhoz
+      if (v.length > 1 && v[1] / this.goal > 0.7 && lead > 0.8) k = Math.max(k, 0.9);
+    }
+    return Math.min(1, k);
+  }
+
   /** A hang helye a képen (-1 bal, 1 jobb). */
   private pan(x: number) { return ((x / this.world.W) * 2 - 1) * 0.8; }
 

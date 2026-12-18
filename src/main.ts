@@ -236,7 +236,7 @@ function currentMood() {
   if (!game) return 'off';
   if (paused) return 'pause';
   if (game.countdown > 0 || game.finished) return 'off';
-  return game.timeLeft <= 60 ? 'finale' : 'match';
+  return 'match';
 }
 
 let last = performance.now(), acc = 0;
@@ -244,7 +244,7 @@ function frame(t: number) {
   acc += Math.min(0.1, (t - last) / 1000);
   last = t;
   while (acc >= DT) { step(DT); acc -= DT; }
-  setMood(currentMood());
+  setMood(currentMood(), game?.intensity ?? 0);
   draw();
   requestAnimationFrame(frame);
 }
