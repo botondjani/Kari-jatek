@@ -16,6 +16,8 @@ export interface Pose {
   t: number;
   /** Fegyvert tartó kar szöge (0 = le, π/2 = jobbra), ha van fegyver. */
   aimA: number | null;
+  /** Az egész figura dőlése a talppont körül (becsúszás, elesés), radián, óramutató szerint. */
+  tilt?: number;
 }
 export const IDLE: Pose = { phase: 0, speed: 0, facing: 1, air: 0, slide: 0, push: 0, crouch: 0, hurt: 0, fall: 0, t: 0, aimA: null };
 
@@ -109,6 +111,11 @@ export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: num
 export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true) {
   const { lines, back, head } = figureParts(pose);
   ctx.save();
+  if (pose.tilt) {
+    // A csípő körül dől, és közben a csípő lesüllyed, hogy a test a talajon feküdjön
+    const hip = 0.455, low = hip - 0.28 * Math.min(1, Math.abs(pose.tilt) / 1.15);
+    ctx.translate(x, y - low * s); ctx.rotate(pose.tilt); ctx.translate(-x, -(y - hip * s));
+  }
   for (const isBack of [true, false]) {
     strokeStyle(ctx, color, s, alpha * (isBack ? 0.55 : 1));
     if (!glow) ctx.shadowBlur = 0;
@@ -128,7 +135,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 /** A fegyvert tartó kar szöge; kardsuhintáskor fentről lefelé lendül. */
 function armAngle(p: Player): number | null {
-  if (!p.weapon) return null;
+  if (!p.weapon || p.tackle > 0 || p.down > 0) return null;
   const a = Math.atan2(p.aimX, p.aimY);
   if (p.weapon !== 'sword') return a;
   const k = 1 - p.swing / P.SWING;
@@ -137,7 +144,7 @@ function armAngle(p: Player): number | null {
 
 /** Rajzoláshoz simított mozgásállapot játékosonként (a játék logikáját nem befolyásolja). */
 interface Anim {
-  t: number; face: number; air: number; fall: number; slide: number; push: number; crouch: number; hurt: number;
+  t: number; face: number; air: number; fall: number; slide: number; push: number; crouch: number; hurt: number; tilt: number;
   /** Újraéledés: 1-ről fogy 0-ra. */
   spawn: number;
   alive: boolean; grounded: boolean; vy: number; jolts: number;
@@ -150,7 +157,7 @@ const SPAWN_ANIM = 0.5;
 function animOf(p: Player): Anim {
   let a = anims.get(p);
   if (!a) {
-    a = { t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, spawn: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [] };
+    a = { t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, tilt: 0, spawn: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [] };
     anims.set(p, a);
   }
   return a;
@@ -161,7 +168,7 @@ function animate(p: Player, time: number): Anim {
   const a = animOf(p);
   const dt = a.t < 0 ? 0 : Math.min(0.05, Math.max(0, time - a.t));
   a.t = time;
-  if (p.alive && !a.alive) { a.spawn = 1; a.face = p.facing; a.ghosts = []; a.crouch = a.hurt = 0; }
+  if (p.alive && !a.alive) { a.spawn = 1; a.face = p.facing; a.ghosts = []; a.crouch = a.hurt = a.tilt = 0; }
   a.alive = p.alive;
   if (!p.alive || dt === 0) return a;
   const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
@@ -172,6 +179,8 @@ function animate(p: Player, time: number): Anim {
   a.air = ease(a.air, p.grounded ? 0 : 1, 16);
   a.fall = ease(a.fall, Math.max(-1, Math.min(1, p.vy / 9)), 9);
   a.slide = ease(a.slide, p.sliding ? 1 : 0, 16);
+  // Becsúszáskor hátradől (lábbal előre), elgáncsolva a lába kifut alóla és a hátára esik
+  a.tilt = ease(a.tilt, p.tackle > 0 ? -p.tackleDir * 1.15 : p.down > 0 ? -p.downDir * 1.45 : 0, p.down > 0 ? 14 : 20);
   a.push = Math.max(p.pushAnim / P.PUSH_ANIM, a.push - dt * 4.5);
   a.crouch = Math.max(0, a.crouch - dt * 4.5);
   a.hurt = Math.max(0, a.hurt - dt * 3.2);
@@ -186,10 +195,11 @@ export function poseOf(p: Player): Pose {
   const a = animOf(p);
   return {
     phase: p.phase,
-    speed: Math.min(1, Math.abs(p.vx) / 6.5),
+    speed: p.tackle > 0 || p.down > 0 ? 0 : Math.min(1, Math.abs(p.vx) / 6.5),   // csúszva/fekve nem fut a lába
     facing: a.face, air: a.air, fall: a.fall, slide: a.slide, push: a.push, crouch: a.crouch, hurt: a.hurt,
     t: Math.max(0, a.t),
     aimA: armAngle(p),
+    tilt: a.tilt,
   };
 }
 
@@ -239,7 +249,9 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
   const look = WEAPON_LOOK[p.weapon];
   ctx.save();
-  ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1);
+  // Az utolsó 3 másodpercben villog: mindjárt eltűnik
+  const expiring = p.weapon !== 'snowball' && p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;
+  ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1) * (expiring ? 0.25 : 1);
   ctx.strokeStyle = ctx.fillStyle = look.color;
   ctx.shadowColor = look.color; ctx.shadowBlur = 0.12 * ppu;
   ctx.lineCap = 'round';

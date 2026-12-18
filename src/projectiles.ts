@@ -42,7 +42,7 @@ export class Shot {
     // A kapszulán túl a kilógó kar és láb is számít (futás közben ~0,3-ig ér ki)
     const r = P.R + (this.kind === 'snowball' ? 0.12 : 0.1);
     for (const q of targets) {
-      const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - P.H + P.R, q.x, q.y - P.R);
+      const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
       if (c.d2 < r * r) { this.dead = true; this.x = c.x1; this.y = c.y1; return q; }
     }
     this.x = x1; this.y = y1;

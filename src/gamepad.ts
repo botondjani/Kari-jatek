@@ -31,7 +31,7 @@ export class GamepadSource implements InputSource {
     if (m < AIM_DEAD) aimX = aimY = 0; else { aimX /= m; aimY /= m; }
     return {
       moveX, moveY, aimX, aimY,
-      jump: btn(B.cross), push: btn(B.square),
+      jump: btn(B.cross), slide: btn(B.square),
       fire: btn(B.r2) || btn(B.circle), drop: btn(B.triangle),
       start: btn(B.options), back: btn(B.circle),
     };

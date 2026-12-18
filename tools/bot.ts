@@ -35,7 +35,7 @@ export class Bot implements InputSource {
 
   private think() {
     const g = this.game!, p = this.p, w = g.world, c = this.c;
-    c.push = false; c.fire = false; c.aimX = 0; c.aimY = 0;
+    c.slide = false; c.fire = false; c.aimX = 0; c.aimY = 0;
 
     const enemies = g.players.map((s) => s.p).filter((q) => q.alive && g.canHit(p, q));
     const dist = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) * 1.4);
@@ -73,8 +73,10 @@ export class Bot implements InputSource {
     if (Math.abs(ex) < 1.0 && Math.abs(enemy.y - p.y) < 0.8 && Math.random() < 0.5 * this.skill + 0.2) {
       // Lökéshez az ellenfél felé kell nézni
       if (Math.sign(ex) !== p.facing) this.plan = { ...this.plan, dir: Math.sign(ex) };
-      else c.push = true;
+      else if (!p.weapon) c.fire = true;
     }
+    // Becsúszás: közeli, egy szinten lévő ellenfél felé
+    if (Math.abs(ex) > 1 && Math.abs(ex) < 3 && Math.abs(enemy.y - p.y) < 0.3 && Math.sign(ex) === p.facing && Math.random() < 0.15 * this.skill) c.slide = true;
     if (!p.weapon) return;
     const los = clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6);
     // Előretartás: hova ér az ellenfél, mire odaér a lövedék

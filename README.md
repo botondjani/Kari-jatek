@@ -25,7 +25,7 @@ A valódi bútorok teteje lesz a pálya.
 2. **Pályaválasztó:** a mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). Ugyanaz a pálya minden játékhoz jó.
 3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
 4. **Eredmény után:** OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
-   - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, láda, lövés, eldobás). Ha mindenki kész, vége.
+   - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; hat kör alatt mind sorra kerül.
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
 
@@ -35,27 +35,27 @@ A valódi bútorok teteje lesz a pálya.
 | Bal kar / D-pad | mozgás (lefelé + X: leesés az átjárható platformról) |
 | Jobb kar | célzás |
 | X | ugrás, falnál falugrás; lobbiban csatlakozás |
-| □ | lökés |
-| R2 / ○ | lövés |
+| ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |
+| □ | becsúszás (futás közben): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja) |
 | △ | fegyver eldobása |
 | OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
 | ○ (menüben) | kilépés / vissza a lobbiba |
 
-Billentyűzet (teszthez): A/D/S + W vagy Szóköz, E lökés, F lövés · nyilak, pont, perjel · M némítás · Esc menü / vissza.
+Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás · nyilak, pont, perjel · M némítás · Esc menü / vissza.
 
 ### Hang
 - **M**: minden hang ki/be · **N**: zene ki/be (a lobbiban gombbal is).
 - Valódi felvett hangok, szabadon felhasználhatók (lásd lent). A zene a lobbiban nyugodt, meccs közben két szám váltakozik, az utolsó percben gyorsabb; szünetben elhalkul.
 
 ### Telefon mint kontroller
-Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lövés gombot elhúzva lehet célozni. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
+Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
 
 - A laptopnak és a telefonnak is internet kell: a kapcsolatot egy ingyenes nyilvános közvetítő (PeerJS) építi fel, utána közvetlen a forgalom. Ugyanazon a wifin a legbiztosabb.
 - Ha a telefon kilép vagy elalszik, magától visszacsatlakozik ugyanahhoz a játékoshoz. A QR-kód újratöltés után is ugyanaz marad.
 
 ## Szabályok (utolsó túlélő)
 - Mindenkinek ugyanannyi élete van; aki kiesik a kép oldalán vagy alján, vagy elfogy az életereje, életet veszít. Az nyer, aki (vagy akinek a csapata) utoljára marad.
-- Ládát repülő dob ejtőernyővel (14–22 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad.
+- Ládát repülő dob ejtőernyővel (14–22 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad, de nem örökre: 15 mp után eltűnik (az utolsó 3 mp-ben villog), és a lőszer is fogy (pisztoly 10, sörétes 4, gránát 3 lövés; a kard csak lejár).
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
 - A csapattársak nem sebzik és nem lökik egymást.
@@ -65,6 +65,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Király a dombon:** a világító zónában egyedül (vagy csak a csapatoddal) állva minden másodperc egy pont. Ha többen vannak benne, senki sem kap pontot. A zóna 25 mp-enként odébb ugrik. Cél alapból 30 mp.
 - **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik, a zászló leesik; a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
+- **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
 - **Láva:** életekkel; 5 mp után alulról lassan emelkedik a láva (kb. 100 mp alatt ér fel a legfelső platform alá). Aki beleér, életet veszít. Újraéledés a láva fölött.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 

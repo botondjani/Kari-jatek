@@ -112,19 +112,19 @@ const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = 
 click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 
 // Menügombok a kontrollereken (Options, ○): csak a lenyomás pillanata számít
-type MenuKeys = { start: boolean; back: boolean; push: boolean };
+type MenuKeys = { start: boolean; back: boolean; slide: boolean };
 const menuPrev = new Map<InputSource, MenuKeys>();
-function resetMenuEdges() { for (const s of sources) { const c = s.read(); menuPrev.set(s, { start: c.start, back: c.back, push: c.push }); } }
+function resetMenuEdges() { for (const s of sources) { const c = s.read(); menuPrev.set(s, { start: c.start, back: c.back, slide: c.slide }); } }
 function menuPresses() {
-  let start = false, back = false, push = false;
+  let start = false, back = false, slide = false;
   for (const s of sources) {
-    const c = s.read(), p = menuPrev.get(s) ?? { start: false, back: false, push: false };
+    const c = s.read(), p = menuPrev.get(s) ?? { start: false, back: false, slide: false };
     if (c.start && !p.start) start = true;
     if (c.back && !p.back) back = true;
-    if (c.push && !p.push) push = true;
-    menuPrev.set(s, { start: c.start, back: c.back, push: c.push });
+    if (c.slide && !p.slide) slide = true;
+    menuPrev.set(s, { start: c.start, back: c.back, slide: c.slide });
   }
-  return { start, back, push };
+  return { start, back, slide };
 }
 
 function step(dt: number) {
@@ -141,7 +141,7 @@ function step(dt: number) {
   if (screen === 'results') {
     const m = menuPresses();
     if (m.start) startMatch();
-    else if (m.push) setScreen('levels');
+    else if (m.slide) setScreen('levels');
     else if (m.back) setScreen('lobby');
   }
 }
