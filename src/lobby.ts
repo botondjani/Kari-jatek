@@ -73,6 +73,8 @@ export class Lobby {
   private prev = new Map<InputSource, Controls>();
   private message = '';
   private dirty = true;
+  /** Már kirajzolt kártyák: csak az újonnan csatlakozó kártyája ugrik be. */
+  private shown = new Set<number>();
 
   constructor(private sources: InputSource[], private onStart: () => void) {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
@@ -119,6 +121,7 @@ export class Lobby {
     this.prev.clear();
     for (const s of this.sources) this.prev.set(s, s.read());
     this.message = '';
+    this.shown.clear();
     this.recolor();
   }
 
@@ -206,7 +209,7 @@ export class Lobby {
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;
-    const card = (e: Entry) => `<div class="card" data-slot="${e.slot}" style="--c:${e.color}">${e.name}`
+    const card = (e: Entry) => `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}">${e.name}`
       + `${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}${e.easy ? '<div class="easy">★ könnyítés</div>' : ''}</div>`;
     const roster = $('roster');
     if (s.mode === 'ffa') {
@@ -216,6 +219,7 @@ export class Lobby {
       roster.innerHTML = Array.from({ length: used + 1 }, (_, t) =>
         `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map(card).join('')}</div>`).join('');
     }
+    this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = s.mode === 'team'
       ? 'X: csatlakozás · ◀ ▶: csapatváltás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő'
       : 'X: csatlakozás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő';

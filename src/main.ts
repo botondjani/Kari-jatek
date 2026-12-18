@@ -5,6 +5,7 @@ import { type InputSource, keyboardSources } from './input';
 import { addWins, Lobby, wins } from './lobby';
 import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
 import { Player } from './player';
+import { drawFigure, IDLE } from './render';
 import { initAudio, isMuted, toggleMute } from './sfx';
 import { World } from './world';
 
@@ -140,11 +141,27 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyL' && game) showSolid = !showSolid;
 });
 
+/** Lobbi: a csatlakozott játékosok kis figurái futnak és ugrálnak a kép alján. */
+function drawRunners() {
+  const W = canvas.width, H = canvas.height, s = H * 0.055, t = performance.now() / 1000;
+  const colors = lobby.roster.length ? lobby.roster.map((e) => e.color) : ['#555'];
+  colors.forEach((c, i) => {
+    const speed = 0.075 + i * 0.012;
+    const x = (((t * speed + i * 0.29) % 1.2) - 0.1) * W;
+    const jt = (t + i * 0.9) % 2.6, air = jt < 0.55, k = jt / 0.55;
+    const h = air ? 4 * k * (1 - k) * 1.5 : 0;
+    drawFigure(ctx, x, H * 0.985 - h * s, s, c, {
+      ...IDLE, t, speed: 1, phase: t * 13 + i, air: air ? 1 : 0, fall: air ? k * 2 - 1 : 0,
+      crouch: !air && jt < 0.7 ? 1 - (jt - 0.55) / 0.15 : 0,
+    }, lobby.roster.length ? 0.85 : 0.4);
+  });
+}
+
 function draw() {
   if (screen === 'edit') { editor.draw(ctx); return; }
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (screen === 'lobby') lobby.render();
+  if (screen === 'lobby') { lobby.render(); drawRunners(); }
   if (game) game.draw(ctx, showSolid);
 }
 

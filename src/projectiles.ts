@@ -172,6 +172,34 @@ export class Sparks implements Effect {
   }
 }
 
+/** Porfelhő: kis, táguló, lassuló gömbök a talpnál (ugrás, landolás) vagy a falnál (falugrás). */
+export class Dust implements Effect {
+  private age = 0;
+  private ps: { x: number; y: number; vx: number; vy: number; r: number }[] = [];
+  /** nx, ny: a felület iránya, amely mentén szétterül (talajon 1, 0; falon 0, 1). */
+  constructor(x: number, y: number, n: number, strength: number, nx = 1, ny = 0, private life = 0.45) {
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1, v = strength * (0.5 + Math.random() * 0.8);
+      this.ps.push({ x, y, vx: nx * side * v + (Math.random() - 0.5), vy: ny * side * v - Math.random() * 1.2, r: 0.05 + Math.random() * 0.06 });
+    }
+  }
+  update(dt: number) {
+    const drag = Math.exp(-6 * dt);
+    for (const p of this.ps) { p.vx *= drag; p.vy *= drag; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 0.25; }
+    return (this.age += dt) < this.life;
+  }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = this.age / this.life;
+    ctx.save();
+    ctx.globalAlpha = 0.35 * (1 - k) * (1 - k);
+    ctx.fillStyle = '#cfcfcf';
+    ctx.beginPath();
+    for (const p of this.ps) { ctx.moveTo((p.x + p.r) * s, p.y * s); ctx.arc(p.x * s, p.y * s, p.r * s, 0, Math.PI * 2); }
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 /** Táguló gyűrű (újraéledés). */
 export class Ring implements Effect {
   private age = 0;

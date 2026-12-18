@@ -5,43 +5,95 @@ import type { World } from './world';
 export const ONEWAY_COLOR = '#3ee6ff';
 
 export interface Pose {
-  phase: number; speed: number; air: boolean; slide: boolean; push: boolean; facing: number;
+  phase: number; speed: number;
+  /** Nézési irány -1..1 (fordulás közben átmegy 0-n: egy pillanatra szemből látszik). */
+  facing: number;
+  /** 0..1 simított állapotok: levegőben, falon csúszik, lök, landolás utáni guggolás, találat utáni hátrarándulás. */
+  air: number; slide: number; push: number; crouch: number; hurt: number;
+  /** -1 emelkedik … 1 zuhan */
+  fall: number;
+  /** Idő a légzéshez. */
+  t: number;
   /** Fegyvert tartó kar szöge (0 = le, π/2 = jobbra), ha van fegyver. */
   aimA: number | null;
 }
-export const IDLE: Pose = { phase: 0, speed: 0, air: false, slide: false, push: false, facing: 1, aimA: null };
+export const IDLE: Pose = { phase: 0, speed: 0, facing: 1, air: 0, slide: 0, push: 0, crouch: 0, hurt: 0, fall: 0, t: 0, aimA: null };
 
 export type Line = [number, number, number, number];
-export interface Parts { lines: Line[]; head: { x: number; y: number; r: number } }
+/** back: a hátsó végtagok (halványabban rajzolva); hand: a fegyvert tartó kéz. */
+export interface Parts { lines: Line[]; back: boolean[]; head: { x: number; y: number; r: number }; hand: { x: number; y: number } }
+
+type V = { x: number; y: number };
+const THIGH = 0.235, SHIN = 0.235, UPPER = 0.19, FORE = 0.18;
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const mixV = (a: V, b: V, k: number): V => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) });
+const add = (a: V, x: number, y: number): V => ({ x: a.x + x, y: a.y + y });
+
+/** Kétcsuklós végtag: a középső ízület (térd, könyök) a bend oldalára hajlik. Visszaadja az ízületet és a végpontot. */
+function limb(root: V, target: V, a: number, b: number, bend: number): [V, V] {
+  const dx = target.x - root.x, dy = target.y - root.y, base = Math.atan2(dy, dx);
+  const d = Math.min(Math.hypot(dx, dy), a + b - 1e-4);
+  const ang = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * Math.max(d, 1e-4)))));
+  const j1 = { x: root.x + Math.cos(base + ang) * a, y: root.y + Math.sin(base + ang) * a };
+  const j2 = { x: root.x + Math.cos(base - ang) * a, y: root.y + Math.sin(base - ang) * a };
+  const j = (j1.x - j2.x) * bend >= 0 ? j1 : j2;
+  const e = Math.atan2(target.y - j.y, target.x - j.x);
+  return [j, { x: j.x + Math.cos(e) * b, y: j.y + Math.sin(e) * b }];
+}
 
 /** A pálcikaember vonalai a talpponthoz képest, karaktermagasság egységben. */
-export function figureParts(pose: Pose): Parts {
-  const f = pose.facing;
-  const lean = f * 0.07 * pose.speed;
-  const hip = { x: 0, y: -0.42 };
-  const neck = { x: lean, y: -0.76 };
-  const sh = { x: lean * 0.9, y: -0.7 };
+export function figureParts(p: Pose): Parts {
+  const f = p.facing, side = f >= 0 ? 1 : -1;
+  const ground = 1 - p.air, run = p.speed * ground, rise = Math.max(0, -p.fall) * p.air;
+  const breath = Math.sin(p.t * 2.6) * 0.01 * (1 - p.speed) * ground;
+  const bob = run * 0.04 * Math.abs(Math.sin(p.phase));   // a lépés közepén a legalacsonyabb
 
-  let legA: number;
-  if (pose.slide) legA = 0.25;
-  else if (pose.air) legA = 0.35;
-  else legA = Math.sin(pose.phase) * 0.75 * pose.speed + (1 - pose.speed) * 0.2;
+  const hip = { x: 0, y: -0.455 + bob + p.crouch * 0.17 + p.push * 0.05 + breath * 0.5 };
+  const lean = f * (0.08 * run + 0.15 * p.push + 0.07 * p.crouch) - f * 0.12 * p.hurt;
+  const neck = add(hip, lean, -0.33 + breath);
+  const sh = mixV(hip, neck, 0.86);
+  // A fej a törzs meghosszabbításában ül
+  const tl = Math.hypot(neck.x - hip.x, neck.y - hip.y);
+  const head = { x: neck.x + ((neck.x - hip.x) / tl) * 0.12, y: neck.y + ((neck.y - hip.y) / tl) * 0.12, r: 0.11 };
 
-  const lines: Line[] = [[hip.x, hip.y, neck.x, neck.y]];
-  for (const sgn of [1, -1]) {
-    const a = legA * sgn;
-    lines.push([hip.x, hip.y, hip.x + Math.sin(a) * 0.42, hip.y + Math.cos(a) * 0.42]);
-  }
-  for (const sgn of [1, -1]) {
-    let a: number;
-    if (pose.aimA !== null && sgn === 1) a = pose.aimA;              // fegyvert tartó kar
-    else if (pose.push) a = f * (Math.PI / 2 + sgn * 0.12);        // lökés: két kar előre
-    else if (pose.slide) a = -f * (2.6 - sgn * 0.25);              // falon: a fal felé nyúl
-    else if (pose.air) a = 2.2 * sgn;
-    else a = (0.3 + Math.abs(legA) * 0.5) * sgn - Math.sin(pose.phase) * 0.5 * pose.speed * sgn;
-    lines.push([sh.x, sh.y, sh.x + Math.sin(a) * 0.36, sh.y + Math.cos(a) * 0.36]);
-  }
-  return { lines, head: { x: lean * 1.2, y: -0.88, r: 0.11 } };
+  const lines: Line[] = [[hip.x, hip.y, neck.x, neck.y]], back: boolean[] = [false];
+  const seg = (a: V, b: V, bk: boolean) => { lines.push([a.x, a.y, b.x, b.y]); back.push(bk); };
+
+  // Lábak: talppont-célok, a térd magától hajlik
+  [1, -1].forEach((sgn, i) => {
+    const ph = p.phase + i * Math.PI;
+    const stand = { x: sgn * 0.07 * (1 - Math.abs(f)) + f * sgn * 0.05, y: 0 };
+    const stride = { x: -f * 0.28 * Math.cos(ph), y: -0.2 * Math.max(0, Math.sin(ph)) };
+    let foot = mixV(stand, stride, p.speed);
+    foot = mixV(foot, { x: f * (i ? -0.27 : 0.16), y: 0 }, p.push);
+    const air = mixV(add(hip, f * (i ? -0.06 : 0.15), i ? 0.33 : 0.24), add(hip, f * (i ? -0.15 : 0.1), i ? 0.4 : 0.43), (p.fall + 1) / 2);
+    foot = mixV(foot, air, p.air);
+    foot = mixV(foot, add(hip, -f * (i ? 0.05 : 0.2), i ? 0.4 : 0.3), p.slide);
+    const [knee, end] = limb(hip, foot, THIGH, SHIN, side);
+    seg(hip, knee, i === 1); seg(knee, end, i === 1);
+  });
+
+  // Karok: kézpont-célok, a könyök hátra hajlik
+  let hand: V = sh;
+  [1, -1].forEach((sgn, i) => {
+    const ph = p.phase + i * Math.PI;
+    let h = { x: sh.x + sgn * 0.07 + f * 0.02 + Math.sin(p.t * 1.3 + i) * 0.01, y: sh.y + 0.35 };
+    h = mixV(h, { x: sh.x + f * 0.24 * Math.cos(ph), y: sh.y + 0.27 - 0.1 * Math.abs(Math.cos(ph)) }, run);
+    const air = mixV({ x: sh.x + f * 0.05 + sgn * 0.23, y: sh.y - 0.24 }, { x: sh.x + sgn * 0.3, y: sh.y - 0.05 }, (p.fall + 1) / 2);
+    h = mixV(h, air, p.air);
+    h = mixV(h, { x: sh.x - f * (i ? 0.3 : 0.22), y: sh.y + (i ? -0.04 : -0.24) }, p.slide);
+    h = mixV(h, { x: sh.x + f * 0.37, y: sh.y + (i ? 0.06 : 0.01) }, p.push);
+    h = mixV(h, { x: sh.x + f * 0.1 + sgn * 0.2, y: sh.y - 0.2 }, p.hurt * 0.8);
+    if (i === 0 && p.aimA !== null) h = { x: sh.x + Math.sin(p.aimA) * 0.36, y: sh.y + Math.cos(p.aimA) * 0.36 };
+    const [elbow, end] = limb(sh, h, UPPER, FORE, -side);
+    seg(sh, elbow, i === 1); seg(elbow, end, i === 1);
+    if (i === 0) hand = end;
+  });
+
+  // Emelkedéskor kicsit megnyúlik
+  const st = 1 + 0.07 * rise;
+  for (const l of lines) { l[1] *= st; l[3] *= st; }
+  return { lines, back, head: { ...head, y: head.y * st }, hand: { x: hand.x, y: hand.y * st } };
 }
 
 export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: number, alpha = 1) {
@@ -54,16 +106,23 @@ export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: num
 }
 
 /** Pálcikaember rajzolása. (x, y) a talppont eszközpixelben, s = pixel/karaktermagasság. */
-export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1) {
-  const { lines, head } = figureParts(pose);
+export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true) {
+  const { lines, back, head } = figureParts(pose);
   ctx.save();
-  strokeStyle(ctx, color, s, alpha);
-  ctx.beginPath();
-  for (const [x1, y1, x2, y2] of lines) { ctx.moveTo(x + x1 * s, y + y1 * s); ctx.lineTo(x + x2 * s, y + y2 * s); }
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(x + head.x * s, y + head.y * s, head.r * s, 0, Math.PI * 2);
-  ctx.stroke();
+  for (const isBack of [true, false]) {
+    strokeStyle(ctx, color, s, alpha * (isBack ? 0.55 : 1));
+    if (!glow) ctx.shadowBlur = 0;
+    ctx.beginPath();
+    lines.forEach(([x1, y1, x2, y2], i) => {
+      if (back[i] !== isBack) return;
+      ctx.moveTo(x + x1 * s, y + y1 * s); ctx.lineTo(x + x2 * s, y + y2 * s);
+    });
+    if (!isBack) {
+      const hx = x + head.x * s, hy = y + head.y * s;
+      ctx.moveTo(hx + head.r * s, hy); ctx.arc(hx, hy, head.r * s, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -76,15 +135,63 @@ function armAngle(p: Player): number | null {
   return p.swing > 0 ? a + p.facing * (1.3 - 2.5 * k) : a + p.facing * 0.5;
 }
 
-export const poseOf = (p: Player): Pose => ({
-  phase: p.phase,
-  speed: Math.min(1, Math.abs(p.vx) / 6.5),
-  air: !p.grounded,
-  slide: p.sliding,
-  push: p.pushAnim > 0,
-  facing: p.facing,
-  aimA: armAngle(p),
-});
+/** Rajzoláshoz simított mozgásállapot játékosonként (a játék logikáját nem befolyásolja). */
+interface Anim {
+  t: number; face: number; air: number; fall: number; slide: number; push: number; crouch: number; hurt: number;
+  /** Újraéledés: 1-ről fogy 0-ra. */
+  spawn: number;
+  alive: boolean; grounded: boolean; vy: number; jolts: number;
+  /** Utóképek gyors repüléskor. */
+  ghosts: { x: number; y: number; pose: Pose }[];
+}
+const anims = new WeakMap<Player, Anim>();
+const SPAWN_ANIM = 0.5;
+
+function animOf(p: Player): Anim {
+  let a = anims.get(p);
+  if (!a) {
+    a = { t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, spawn: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [] };
+    anims.set(p, a);
+  }
+  return a;
+}
+
+/** Egy rajzolási lépés: az állapotok a játékos felé közelítenek, az események (landolás, találat, újraéledés) elindítanak egy-egy mozdulatot. */
+function animate(p: Player, time: number): Anim {
+  const a = animOf(p);
+  const dt = a.t < 0 ? 0 : Math.min(0.05, Math.max(0, time - a.t));
+  a.t = time;
+  if (p.alive && !a.alive) { a.spawn = 1; a.face = p.facing; a.ghosts = []; a.crouch = a.hurt = 0; }
+  a.alive = p.alive;
+  if (!p.alive || dt === 0) return a;
+  const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
+  if (p.grounded && !a.grounded) a.crouch = Math.max(a.crouch, Math.min(1, (a.vy - 3) / 14));
+  if (p.jolts !== a.jolts) { a.jolts = p.jolts; a.hurt = 1; }
+  a.grounded = p.grounded; a.vy = p.vy;
+  a.face = ease(a.face, p.facing, 24);
+  a.air = ease(a.air, p.grounded ? 0 : 1, 16);
+  a.fall = ease(a.fall, Math.max(-1, Math.min(1, p.vy / 9)), 9);
+  a.slide = ease(a.slide, p.sliding ? 1 : 0, 16);
+  a.push = Math.max(p.pushAnim / P.PUSH_ANIM, a.push - dt * 4.5);
+  a.crouch = Math.max(0, a.crouch - dt * 4.5);
+  a.hurt = Math.max(0, a.hurt - dt * 3.2);
+  a.spawn = Math.max(0, a.spawn - dt / SPAWN_ANIM);
+  if (Math.abs(p.vx) > 7.6) a.ghosts.push({ x: p.x, y: p.y, pose: poseOf(p) });
+  else a.ghosts.shift();
+  if (a.ghosts.length > 6) a.ghosts.shift();
+  return a;
+}
+
+export function poseOf(p: Player): Pose {
+  const a = animOf(p);
+  return {
+    phase: p.phase,
+    speed: Math.min(1, Math.abs(p.vx) / 6.5),
+    facing: a.face, air: a.air, fall: a.fall, slide: a.slide, push: a.push, crouch: a.crouch, hurt: a.hurt,
+    t: Math.max(0, a.t),
+    aimA: armAngle(p),
+  };
+}
 
 const WEAPON_LOOK: Record<WeaponKind, { len: number; color: string; width: number }> = {
   pistol: { len: 0.24, color: '#d0d0d0', width: 0.07 },
@@ -95,29 +202,66 @@ const WEAPON_LOOK: Record<WeaponKind, { len: number; color: string; width: numbe
 };
 
 export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
+  const a = animate(p, time);
   if (!p.alive) return;
-  const blink = p.invuln > 0 && Math.floor(time * 12) % 2 === 0;
+  const blink = p.invuln > 0 && a.spawn <= 0 && Math.floor(time * 12) % 2 === 0;
+  const alpha = blink ? 0.3 : 1;
   const color = p.hitFlash > 0 ? '#ffffff' : p.color;
   const pose = poseOf(p);
-  drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, color, pose, blink ? 0.25 : 1);
+  const X = p.x * ppu, Y = p.y * ppu;
+
+  // Utóképek: elrepüléskor halványuló másolatok
+  a.ghosts.forEach((g, i) => drawFigure(ctx, g.x * ppu, g.y * ppu, ppu, p.color, g.pose, 0.08 + 0.3 * (i / a.ghosts.length), false));
+
+  ctx.save();
+  if (a.spawn > 0) {
+    // Újraéledés: fénysugár, és a figura fentről lefelé „kirajzolódik”
+    const k = 1 - a.spawn, top = Y - 1.25 * ppu, edge = top + 1.3 * ppu * Math.min(1, k * 1.25);
+    const g = ctx.createLinearGradient(0, Y - 4 * ppu, 0, Y);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, p.color);
+    ctx.globalAlpha = 0.35 * a.spawn;
+    ctx.fillStyle = g;
+    ctx.fillRect(X - 0.28 * ppu * a.spawn, Y - 4 * ppu, 0.56 * ppu * a.spawn, 4 * ppu);
+    ctx.globalAlpha = 1;
+    strokeStyle(ctx, '#ffffff', ppu, a.spawn);
+    ctx.beginPath(); ctx.moveTo(X - 0.3 * ppu, edge); ctx.lineTo(X + 0.3 * ppu, edge); ctx.stroke();
+    ctx.beginPath(); ctx.rect(X - 2 * ppu, top - ppu, 4 * ppu, edge - top + ppu); ctx.clip();
+  }
+  drawFigure(ctx, X, Y, ppu, color, pose, alpha);
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
-  if (p.frost > 0.1) drawFigure(ctx, p.x * ppu, p.y * ppu, ppu, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * (blink ? 0.25 : 1));
+  if (p.frost > 0.1) drawFigure(ctx, X, Y, ppu, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
+  ctx.restore();
   if (!p.weapon || pose.aimA === null) return;
 
   // Fegyver a kézben
-  const parts = figureParts(pose);
-  const arm = parts.lines[3];
-  const hx = (p.x + arm[2]) * ppu, hy = (p.y + arm[3]) * ppu;
+  const hand = figureParts(pose).hand;
+  const hx = X + hand.x * ppu, hy = Y + hand.y * ppu;
   const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
   const look = WEAPON_LOOK[p.weapon];
   ctx.save();
-  ctx.globalAlpha = blink ? 0.25 : 1;
+  ctx.globalAlpha = alpha * (a.spawn > 0 ? 1 - a.spawn : 1);
   ctx.strokeStyle = ctx.fillStyle = look.color;
   ctx.shadowColor = look.color; ctx.shadowBlur = 0.12 * ppu;
   ctx.lineCap = 'round';
   if (look.len) {
     ctx.lineWidth = Math.max(2, look.width * ppu);
     ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + dx * look.len * ppu, hy + dy * look.len * ppu); ctx.stroke();
+    // Kardsuhintás: halványuló ív a penge útján
+    if (p.weapon === 'sword' && p.swing > 0) {
+      const k = 1 - p.swing / P.SWING, base = Math.atan2(p.aimX, p.aimY);
+      ctx.globalAlpha = 0.45 * (1 - k);
+      ctx.lineWidth = Math.max(2, 0.14 * ppu);
+      ctx.beginPath();
+      const from = base + p.facing * 1.3, to = pose.aimA, r = (0.36 + look.len * 0.8) * ppu;
+      // a váll körül: a kéz mínusz a kar
+      const cx = X + (hand.x - dx * 0.36) * ppu, cy = Y + (hand.y - dy * 0.36) * ppu;
+      for (let i = 0; i <= 8; i++) {
+        const t = from + (to - from) * (i / 8);
+        const px = cx + Math.sin(t) * r, py = cy + Math.cos(t) * r;
+        if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+    }
   } else {
     ctx.beginPath(); ctx.arc(hx, hy, 0.08 * ppu, 0, Math.PI * 2); ctx.fill();
   }

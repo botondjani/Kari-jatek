@@ -3,8 +3,8 @@ import { Debris } from './debris';
 import { type InputSource, NO_CONTROLS } from './input';
 import { COLORS, type Entry, GAMES, type GameKind, goalOf, type Settings, TEAM_NAMES } from './lobby';
 import { Flag, Hill, Lava, pickBases } from './modes';
-import { type HitHow, Player } from './player';
-import { Blast, type Effect, FloatText, Grenade, Ring, Shot, Sparks } from './projectiles';
+import { type HitHow, P, Player } from './player';
+import { Blast, Dust, type Effect, FloatText, Grenade, Ring, Shot, Sparks } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, sfx } from './sfx';
 import { randomWeapon, WEAPONS } from './weapons';
@@ -53,6 +53,7 @@ export class Game {
   timeLeft: number;
   /** A meccs véget ért; endDelay után jön az eredmény. */
   finished = false;
+  private cheer: Set<Player> | null = null;
   private endDelay = END_DELAY;
   countdown = COUNTDOWN;
   /** Képrázás erőssége (0..1); a pálya vonalai nem rázkódnak, hogy a valódi bútorokon maradjanak. */
@@ -158,6 +159,14 @@ export class Game {
       for (const { p } of this.players) p.update(NO_CONTROLS, this.world, dt);
     } else if (this.finished) {
       this.endDelay -= dt;
+      // A győztesek helyben ugrálnak örömükben (csak a földön állók: így nem eshetnek le)
+      this.cheer ??= new Set(this.players.filter((s) => this.result().winners.includes(s.name)).map((s) => s.p));
+      for (const p of this.cheer) {
+        if (!p.alive || (!p.grounded && p.vy >= 0 && !p.cheering)) continue;
+        p.cheering = true;
+        p.vx = 0;
+        p.update({ ...NO_CONTROLS, jump: this.time % 0.8 < 0.3 }, this.world, dt);
+      }
     } else {
       const sec = Math.ceil(this.timeLeft);
       this.timeLeft -= dt;
@@ -171,8 +180,12 @@ export class Game {
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
         if (this.lava?.kills(p)) p.die();
         if (this.kind === 'snow' && p.alive) p.weapon = 'snowball';   // eldobni sem lehet
-        if (p.jumped) (p.jumped === 2 ? sfx.wallJump : sfx.jump)(this.pan(p.x));
-        if (p.landed > 9) { sfx.land(this.pan(p.x)); this.effects.push(new Sparks(p.x, p.y, '#888', 6, 3, 0.25, 5, 0, -0.5)); }
+        if (p.jumped) {
+          (p.jumped === 2 ? sfx.wallJump : sfx.jump)(this.pan(p.x));
+          this.effects.push(p.jumped === 2 ? new Dust(p.x - p.facing * P.R, p.y - 0.4, 6, 2.5, 0, 1) : new Dust(p.x, p.y, 4, 2));
+        }
+        if (p.landed > 6) this.effects.push(new Dust(p.x, p.y, Math.round(4 + p.landed / 3), Math.min(5, p.landed / 3.5)));
+        if (p.landed > 9) sfx.land(this.pan(p.x));
         // A halál bárhonnan jöhet (kiesés, lövés), ezért itt vesszük észre
         if (s.wasAlive && !p.alive) this.onDeath(s, dt);
         if (p.wantsRespawn) {
@@ -537,6 +550,16 @@ export class Game {
     ctx.restore();
   }
 
+  /** HUD-animációhoz: mikor változott utoljára egy pont vagy élet (kulcs: csapat / játékos). */
+  private hudSeen = new Map<unknown, { v: number; at: number }>();
+  /** Mennyi ideje változott az érték (Infinity, ha még nem változott). */
+  private sinceChange(key: unknown, v: number) {
+    const h = this.hudSeen.get(key);
+    if (!h) { this.hudSeen.set(key, { v, at: -Infinity }); return Infinity; }
+    if (h.v !== v) { h.v = v; h.at = this.time; }
+    return this.time - h.at;
+  }
+
   /** Pontok a kép tetején, csapatonként (egyéniben játékosonként) a saját színükkel. */
   private drawScores(ctx: CanvasRenderingContext2D, ppu: number, r: number) {
     const teams = [...this.scores.keys()].sort((a, b) => a - b), step = r * 9;
@@ -548,7 +571,14 @@ export class Game {
       ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = ppu * 0.15;
       // A király-zónát tartó csapat pontja lüktet
       ctx.globalAlpha = this.hill?.holder === t ? 0.6 + 0.4 * Math.sin(this.time * 10) : 1;
-      ctx.fillText(String(Math.floor(this.scores.get(t)!)), ctx.canvas.width / 2 + (i - (teams.length - 1) / 2) * step, r * 4);
+      const v = Math.floor(this.scores.get(t)!), since = this.sinceChange(`score${t}`, v);
+      // Pontszerzéskor a szám felugrik
+      const pop = 1 + 0.6 * Math.exp(-since * 7) * (since < 1 ? 1 : 0);
+      ctx.save();
+      ctx.translate(ctx.canvas.width / 2 + (i - (teams.length - 1) / 2) * step, r * 2.9);
+      ctx.scale(pop, pop);
+      ctx.fillText(String(v), 0, r * 1.1);
+      ctx.restore();
     });
     ctx.restore();
   }
@@ -563,12 +593,20 @@ export class Game {
     if (!this.usesLives) this.drawScores(ctx, ppu, r);
     else order.forEach(({ p }, i) => {
       if (i > 0 && p.team !== order[i - 1].p.team) x += r * 3;
+      const since = this.sinceChange(p, p.lives);
       for (let k = 0; k < lives; k++) {
         ctx.save();
         strokeStyle(ctx, p.color, ppu * 0.5, k < p.lives ? 0.9 : 0.15);
         ctx.beginPath();
         ctx.arc(x + k * gap, r * 2.5, r, 0, Math.PI * 2);
         ctx.stroke();
+        // Az épp elvesztett élet szétpattan
+        if (k === p.lives && since < 0.6) {
+          const q = since / 0.6;
+          ctx.globalAlpha = 1 - q;
+          ctx.lineWidth *= 1 - q * 0.6;
+          ctx.beginPath(); ctx.arc(x + k * gap, r * 2.5, r * (1 + q * 2.5), 0, Math.PI * 2); ctx.stroke();
+        }
         ctx.restore();
       }
       x += group;

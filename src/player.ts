@@ -63,6 +63,10 @@ export class Player {
   /** Fagyás: minden hógolyótalálat növeli, és minél nagyobb, annál messzebbre repül a következő találattól vagy lökéstől. */
   frost = 0;
   pushAnim = 0;
+  /** Hányszor lökték meg vagy találták el (a rajzolás ebből tudja, mikor ránduljon). */
+  jolts = 0;
+  /** A meccs vége után ünnepel (csak a rajzolás és az ugrálás használja). */
+  cheering = false;
   /** Rejtett életerő: nincs kiírva, csak felvillanás jelzi a találatot. */
   hp: number = P.HP;
   hitFlash = 0;
@@ -123,6 +127,7 @@ export class Player {
   /** Lökés vagy találat: a lendület felülírja a mozgást, rövid ideig gyengébb az irányítás. */
   knockback(vx: number, vy: number, stun: number) {
     this.vx = vx; this.vy = vy;
+    this.jolts++;
     this.lock = Math.max(this.lock, stun);
     this.grounded = false;
     this.canCut = false;
