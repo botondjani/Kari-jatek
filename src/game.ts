@@ -3,7 +3,7 @@ import { Debris } from './debris';
 import { distPointSeg } from './geom';
 import { type InputSource, NO_CONTROLS } from './input';
 import { COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
-import { Flag, Hill, Lava, pickBases } from './modes';
+import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { type HitHow, P, Player } from './player';
 import { Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
@@ -841,71 +841,126 @@ export class Game {
     ctx.restore();
   }
 
-  /** Pontok a kép tetején, csapatonként (egyéniben játékosonként) a saját színükkel. */
-  private drawScores(ctx: CanvasRenderingContext2D, ppu: number, r: number) {
-    const teams = [...this.scores.keys()].sort((a, b) => a - b), step = r * 9;
+  /** Élő állás a kép tetején csapatonként (egyéniben játékosonként): pont, csík a célig, a vezetőnél korona;
+   *  dombnál jel, ki áll a zónában; zászlórablásnál a zászló állapota. */
+  private drawBoard(ctx: CanvasRenderingContext2D, ppu: number) {
+    const W = ctx.canvas.width, teams = [...this.scores.keys()].sort((a, b) => a - b), colW = ppu * 2.2, y = ppu * 0.42;
+    const vals = teams.map((t) => Math.floor(this.scores.get(t)!)), top = Math.max(...vals);
+    const leader = top > 0 && vals.filter((v) => v === top).length === 1 ? teams[vals.indexOf(top)] : null;
+    const inZone = new Set(this.hill ? this.players.filter((s) => this.hill!.contains(s.p)).map((s) => s.p.team) : []);
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = `bold ${Math.round(r * 3.4)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     teams.forEach((t, i) => {
-      const c = this.teamColor(t);
-      ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = ppu * 0.15;
-      // A király-zónát tartó csapat pontja lüktet
-      ctx.globalAlpha = this.hill?.holder === t ? 0.6 + 0.4 * Math.sin(this.time * 10) : 1;
-      const v = Math.floor(this.scores.get(t)!), since = this.sinceChange(`score${t}`, v);
+      const c = this.teamColor(t), cx = W / 2 + (i - (teams.length - 1) / 2) * colW, v = vals[i];
       // Pontszerzéskor a szám felugrik
-      const pop = 1 + 0.6 * Math.exp(-since * 7) * (since < 1 ? 1 : 0);
-      ctx.save();
-      ctx.translate(ctx.canvas.width / 2 + (i - (teams.length - 1) / 2) * step, r * 2.9);
-      ctx.scale(pop, pop);
-      ctx.fillText(String(v), 0, r * 1.1);
-      ctx.restore();
+      const since = this.sinceChange(`score${t}`, v), pop = since < 1 ? 1 + 0.6 * Math.exp(-since * 7) : 1;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = ppu * 0.15;
+      ctx.font = `bold ${Math.round(ppu * 0.5)}px system-ui, sans-serif`;
+      ctx.save(); ctx.translate(cx, y); ctx.scale(pop, pop); ctx.fillText(String(v), 0, 0); ctx.restore();
+      // Csík a célig
+      const bw = colW * 0.7, by = y + ppu * 0.34, bh = ppu * 0.09, k = Math.min(1, v / this.goal);
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.22; ctx.fillRect(cx - bw / 2, by, bw, bh);
+      ctx.globalAlpha = 1; ctx.fillRect(cx - bw / 2, by, bw * k, bh);
+      if (t === leader) crown(ctx, cx - ppu * 0.6, y, ppu * 0.17, '#ffd23b');
+      if (inZone.has(t)) {
+        // A zónában áll: lüktető zóna-jel (ha többen vannak benne, piros-fehér)
+        ctx.globalAlpha = 0.55 + 0.45 * Math.sin(this.time * 10);
+        const zc = this.hill!.contested ? (Math.floor(this.time * 8) % 2 ? '#ff4040' : '#ffffff') : c;
+        ctx.strokeStyle = zc; ctx.lineWidth = Math.max(2, ppu * 0.05); ctx.lineCap = 'round';
+        const zx = cx + ppu * 0.62, zw = ppu * 0.17;
+        ctx.beginPath(); ctx.moveTo(zx - zw, y - zw); ctx.lineTo(zx - zw, y + zw); ctx.lineTo(zx + zw, y + zw); ctx.lineTo(zx + zw, y - zw); ctx.stroke();
+      }
+      const f = this.flags.find((o) => o.team === t);
+      if (f) this.flagIcon(ctx, f, cx + ppu * 0.62, y, ppu);
     });
     ctx.restore();
   }
 
-  /** Életek a kép tetején (csapatonként csoportosítva), alatta az idő; a végén „Vége!”. */
-  private drawHud(ctx: CanvasRenderingContext2D, ppu: number) {
+  /** Zászló állapota a kijelzőn: otthon (áll), elvitték (villog, a vivő színével), leejtve (halvány, visszaszámlál). */
+  private flagIcon(ctx: CanvasRenderingContext2D, f: Flag, x: number, y: number, ppu: number) {
+    const h = ppu * 0.42, carried = !!f.carrier;
+    ctx.save();
+    ctx.globalAlpha = f.dropped ? 0.5 : carried ? 0.5 + 0.5 * Math.sin(this.time * 12) : 1;
+    ctx.strokeStyle = ctx.fillStyle = f.color; ctx.lineWidth = Math.max(2, ppu * 0.045); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - h * 0.3, y + h / 2); ctx.lineTo(x - h * 0.3, y - h / 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - h * 0.3, y - h / 2); ctx.lineTo(x + h * 0.45, y - h * 0.28); ctx.lineTo(x - h * 0.3, y - h * 0.05); ctx.closePath(); ctx.fill();
+    if (carried) {
+      // Ki viszi: kis kör a vivő színével
+      ctx.globalAlpha = 1; ctx.strokeStyle = f.carrier!.color;
+      ctx.beginPath(); ctx.arc(x + h * 0.25, y + h * 0.3, h * 0.17, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.dropped) {
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fff';
+      ctx.font = `bold ${Math.round(ppu * 0.22)}px system-ui, sans-serif`;
+      ctx.fillText(String(Math.ceil(FLAG_RETURN - f.dropped)), x + h * 0.3, y + h * 0.35);
+    }
+    ctx.restore();
+  }
+
+  /** Életek a kép tetején (csapatonként csoportosítva), alattuk a kiütések száma. */
+  private drawLives(ctx: CanvasRenderingContext2D, ppu: number) {
     const W = ctx.canvas.width, lives = this.settings.lives;
-    const r = Math.max(4, ppu * 0.08), gap = r * 2.8, group = gap * lives + r * 2.5;
+    const r = ppu * 0.1, gap = r * 2.8, group = gap * lives + r * 2.5, y = ppu * 0.34;
     const order = [...this.players].sort((a, b) => a.p.team - b.p.team);
     const teamGaps = order.filter((s, i) => i > 0 && s.p.team !== order[i - 1].p.team).length;
     let x = W / 2 - (order.length * group + teamGaps * r * 3) / 2 + r * 2;
-    if (this.kind === 'practice') this.drawLessons(ctx, ppu);
-    else if (!this.usesLives) this.drawScores(ctx, ppu, r);
-    else order.forEach(({ p }, i) => {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(ppu * 0.2)}px system-ui, sans-serif`;
+    order.forEach(({ p }, i) => {
       if (i > 0 && p.team !== order[i - 1].p.team) x += r * 3;
       const since = this.sinceChange(p, p.lives);
       for (let k = 0; k < lives; k++) {
         ctx.save();
-        strokeStyle(ctx, p.color, ppu * 0.5, k < p.lives ? 0.9 : 0.15);
+        strokeStyle(ctx, p.color, ppu * 0.6, k < p.lives ? 0.9 : 0.15);
         ctx.beginPath();
-        ctx.arc(x + k * gap, r * 2.5, r, 0, Math.PI * 2);
+        ctx.arc(x + k * gap, y, r, 0, Math.PI * 2);
         ctx.stroke();
         // Az épp elvesztett élet szétpattan
         if (k === p.lives && since < 0.6) {
           const q = since / 0.6;
           ctx.globalAlpha = 1 - q;
           ctx.lineWidth *= 1 - q * 0.6;
-          ctx.beginPath(); ctx.arc(x + k * gap, r * 2.5, r * (1 + q * 2.5), 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x + k * gap, y, r * (1 + q * 2.5), 0, Math.PI * 2); ctx.stroke();
         }
         ctx.restore();
       }
+      if (p.kills) {
+        const ks = this.sinceChange(`k${p.team}${p.color}`, p.kills);
+        ctx.fillStyle = p.color; ctx.globalAlpha = ks < 0.8 ? 1 : 0.75;
+        ctx.fillText(`${p.kills} KO`, x + ((lives - 1) * gap) / 2, y + r + ppu * 0.2);
+      }
       x += group;
     });
+    ctx.restore();
+  }
+
+  /** Állás, alatta az idő (az utolsó percben sárga, az utolsó 10 mp-ben piros és lüktet), a végén „Vége!”. */
+  private drawHud(ctx: CanvasRenderingContext2D, ppu: number) {
+    const W = ctx.canvas.width;
+    if (this.kind === 'practice') this.drawLessons(ctx, ppu);
+    else if (!this.usesLives) this.drawBoard(ctx, ppu);
+    else this.drawLives(ctx, ppu);
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#bbb';
+    const ty = ppu * 1.3;
     if (this.timeLeft !== Infinity) {
-      const t = Math.ceil(this.timeLeft), warn = t <= 10 && !this.finished;
-      ctx.font = `bold ${Math.round(r * 2.6)}px system-ui, sans-serif`;
-      if (warn) ctx.fillStyle = Math.floor(this.time * 4) % 2 ? '#ff5050' : '#fff';
-      ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, r * 7.5);
+      const t = Math.ceil(this.timeLeft), frac = this.timeLeft - Math.floor(this.timeLeft);
+      const warn = t <= 10 && !this.finished && this.countdown <= 0, last = t <= FINALE && !this.finished;
+      const size = ppu * (warn ? 0.75 + 0.4 * frac * frac : 0.62);
+      ctx.font = `bold ${Math.round(size)}px system-ui, sans-serif`;
+      ctx.fillStyle = warn ? '#ff4a4a' : last ? '#ffd23b' : '#e8e8e8';
+      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = warn ? ppu * 0.3 : ppu * 0.1;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, ty);
+      ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0;
       ctx.fillStyle = '#bbb';
     }
     if (GAMES[this.kind].goal) {
-      ctx.font = `${Math.round(r * 2.2)}px system-ui, sans-serif`;
-      ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, W / 2, r * (this.timeLeft !== Infinity ? 10.5 : 7.5));
+      ctx.font = `${Math.round(ppu * 0.22)}px system-ui, sans-serif`;
+      ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, W / 2, this.timeLeft !== Infinity ? ty + ppu * 0.55 : ty);
     }
     // Visszaszámlálás, utána fél másodpercig „Harc!”
     if (this.countdown > -0.6) {
@@ -950,4 +1005,16 @@ export class Game {
     }
     ctx.restore();
   }
+}
+
+/** Kis korona (a vezető mellett). */
+function crown(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = ctx.shadowColor = color; ctx.shadowBlur = s * 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x - s, y + s * 0.6); ctx.lineTo(x + s, y + s * 0.6); ctx.lineTo(x + s, y - s * 0.5);
+  ctx.lineTo(x + s * 0.5, y); ctx.lineTo(x, y - s * 0.8); ctx.lineTo(x - s * 0.5, y); ctx.lineTo(x - s, y - s * 0.5);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
