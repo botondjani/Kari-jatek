@@ -13,6 +13,8 @@ export type ShotKind = 'bullet' | 'pellet' | 'snowball';
 /** Lövedék: egyenes vagy enyhén ívelő pálya, a tömör vonalakon megáll, az átjárhatón átrepül. */
 export class Shot {
   life: number;
+  /** A kilövés (vagy visszaütés) óta eltelt idő. */
+  age = 0;
   dead = false;
   /** Falba (tömör vonalba) csapódott. */
   hitWall = false;
@@ -33,6 +35,7 @@ export class Shot {
 
   /** Mozgatás; az eltalált játékost adja vissza (ha van). */
   update(w: World, dt: number, targets: Player[]): Player | null {
+    this.age += dt;
     if ((this.life -= dt) <= 0) { this.dead = true; return null; }
     this.vy += this.gravity * dt;
     const x0 = this.x, y0 = this.y;
@@ -344,6 +347,26 @@ export class Hook {
 
 /** Rövid ideig látható effekt: robbanás, kardsuhintás nyoma, felirat. */
 export interface Effect { update(dt: number): boolean; draw(ctx: CanvasRenderingContext2D, s: number): void }
+
+/** Lézersugár: cikázó, fényes vonal, gyorsan elhalványul. */
+export class Beam implements Effect {
+  private age = 0;
+  constructor(private pts: { x: number; y: number }[], private color: string) {}
+  update(dt: number) { return (this.age += dt) < 0.3; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = 1 - this.age / 0.3;
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [w, c, a] of [[0.14, this.color, 0.5], [0.05, '#ffffff', 1]] as const) {
+      ctx.globalAlpha = a * k; ctx.strokeStyle = ctx.shadowColor = c; ctx.shadowBlur = 0.3 * s;
+      ctx.lineWidth = Math.max(1.5, w * s * (0.5 + k / 2));
+      ctx.beginPath();
+      this.pts.forEach((p, i) => (i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s)));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
 
 export class Blast implements Effect {
   private age = 0;

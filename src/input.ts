@@ -7,9 +7,11 @@ export interface Controls {
   jump: boolean; slide: boolean; fire: boolean; drop: boolean;
   /** Menügombok: Options (indítás, szünet) és ○ (vissza, kilépés). */
   start: boolean; back: boolean;
+  /** Csúfolódó tánc (L1). */
+  taunt: boolean;
 }
 
-export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, slide: false, fire: false, drop: false, start: false, back: false };
+export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, slide: false, fire: false, drop: false, start: false, back: false, taunt: false };
 
 export interface InputSource {
   readonly id: string;
@@ -34,7 +36,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 
-interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[]; slide: string[]; fire: string[]; drop: string[] }
+interface KeyMap { left: string[]; right: string[]; down: string[]; jump: string[]; slide: string[]; fire: string[]; drop: string[]; taunt: string[] }
 
 export class KeyboardSource implements InputSource {
   constructor(readonly id: string, private map: KeyMap) {}
@@ -47,6 +49,7 @@ export class KeyboardSource implements InputSource {
       slide: this.any(this.map.slide),
       fire: this.any(this.map.fire),
       drop: this.any(this.map.drop),
+      taunt: this.any(this.map.taunt),
       aimX: 0, aimY: 0,
       start: false, back: false,   // billentyűzeten az Enter/Esc a menügomb (main.ts)
     };
@@ -55,6 +58,6 @@ export class KeyboardSource implements InputSource {
 }
 
 export const keyboardSources = (): InputSource[] => [
-  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'], slide: ['KeyE'], fire: ['KeyF'], drop: ['KeyQ'] }),
-  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], slide: ['Period'], fire: ['Slash'], drop: ['Comma'] }),
+  new KeyboardSource('kb1', { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW', 'Space'], slide: ['KeyE'], fire: ['KeyF'], drop: ['KeyQ'], taunt: ['KeyR'] }),
+  new KeyboardSource('kb2', { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], slide: ['Period'], fire: ['Slash'], drop: ['Comma'], taunt: ['Semicolon'] }),
 ];

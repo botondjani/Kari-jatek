@@ -37,7 +37,7 @@ export class Bot implements InputSource {
     const g = this.game!, p = this.p, w = g.world, c = this.c;
     c.slide = false; c.fire = false; c.aimX = 0; c.aimY = 0;
 
-    const enemies = g.players.map((s) => s.p).filter((q) => q.alive && g.canHit(p, q));
+    const enemies = g.players.map((s) => s.p).filter((q) => q.alive && g.isEnemy(p, q));
     const dist = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) * 1.4);
     enemies.sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y));
     const enemy = enemies[0] ?? null;
@@ -45,7 +45,7 @@ export class Bot implements InputSource {
     // Cél: ellenfél (fegyvertől függő távolságban) vagy láda; gránát elől menekül
     let gx = p.x, gy = p.y;
     if (enemy) {
-      const keep = p.weapon === 'pistol' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'hook' ? 5 : p.weapon === 'shotgun' ? 2 : 0;
+      const keep = p.weapon === 'pistol' || p.weapon === 'laser' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'hook' ? 5 : p.weapon === 'shotgun' ? 2 : 0;
       gx = enemy.x + Math.sign(p.x - enemy.x || 1) * keep; gy = enemy.y;
     }
     // Játékmód célja: király-zóna, zászló
@@ -94,6 +94,7 @@ export class Bot implements InputSource {
       case 'grenade': c.fire = d > 2.5 && d < 10; break;
       case 'boomerang': c.fire = los && d < 7; break;
       case 'glove': c.fire = d < 1.2; break;
+      case 'laser': c.fire = los && d < 18; break;
       case 'hook': c.fire = los && d > 2 && d < 8; break;
       // Banánhéj: célzás nélkül (a futás iránya szerint maga mögé ejti), ha üldözik
       case 'banana': c.fire = d < 5 && Math.random() < 0.3; c.aimX = c.aimY = 0; break;

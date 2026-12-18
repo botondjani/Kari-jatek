@@ -1,4 +1,4 @@
-import { isMuted } from './sfx';
+import { isMuted, muffledUntil } from './sfx';
 
 /**
  * Háttérzene (felvett, szabadon használható számok, lásd README).
@@ -104,7 +104,8 @@ setInterval(() => {
     const f = fx.get(t);
     if (f) {
       f.shelf.gain.value = match ? 1 + 6 * k : fin ? 6 + 3 * k : 0;           // basszus (dB)
-      f.lp.frequency.value = match ? 7000 + 13000 * k : 20000;               // nyugodtabb részeken kicsit tompább
+      f.lp.frequency.value = performance.now() < muffledUntil ? 600                 // lassított felvétel
+        : match ? 7000 + 13000 * k : 20000;                                    // nyugodtabb részeken kicsit tompább
     }
     if (target > 0 && a.paused) a.play().catch(() => { /* még nem volt kattintás/billentyű */ });
     if (target === 0 && a.volume === 0 && !a.paused) a.pause();

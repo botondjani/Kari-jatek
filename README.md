@@ -24,7 +24,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt, az időt és a lávát. OPTIONS vagy Enter: tovább.
    - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
    - **×** a kártya sarkában: kirúgja a játékost.
-2. **Pályaválasztó:** felül a választott játék, a bal felső **◀ Vissza** a lobbiba visz. A mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). Ugyanaz a pálya minden játékhoz jó.
+2. **Pályaválasztó:** felül a választott játék, a bal felső **◀ Vissza** a lobbiba visz. A mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). A generált pályáknak véletlen stílusa (szigetek, teraszok, lépcső, aréna) és magassága van; a bútorokat megtartja, és csak elérhető platformot tesz. Ugyanaz a pálya minden játékhoz jó.
 3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
 4. **Eredmény után:** gombok, vagy OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
    - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
@@ -40,24 +40,25 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |
 | □ | becsúszás (futás közben): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja) |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
+| L1 | csúfolódó tánc (3 közül véletlenül jön egy, kb. 1,5 mp; közben bárki eltalálhat). A meccs végén a győztesek maguktól táncolnak |
 | OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
 | ○ (menüben) | kilépés / vissza a lobbiba |
 
-Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás · nyilak, pont, perjel · M némítás · Esc menü / vissza.
+Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás, Q eldobás, R tánc · nyilak, pont, perjel, vessző, pontosvessző · M némítás · Esc menü / vissza.
 
 ### Hang
 - **M**: minden hang ki/be · **N**: zene ki/be (a lobbiban gombbal is).
 - Valódi felvett hangok, szabadon felhasználhatók (lásd lent). A zene a lobbiban nyugodt, meccs közben két szám váltakozik, és a meccs feszültségével fokozódik (gyorsul, hangosodik, erősödik a basszus). A végjátékban (utolsó perc, utolsó élet, szoros állás) magasztos, basszusos végjáték-zene szól. Szünetben elhalkul.
 
 ### Telefon mint kontroller
-Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
+Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás, fent a 💃 Tánc. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
 
 - A laptopnak és a telefonnak is internet kell: a kapcsolatot egy ingyenes nyilvános közvetítő (PeerJS) építi fel, utána közvetlen a forgalom. Ugyanazon a wifin a legbiztosabb.
 - Ha a telefon kilép vagy elalszik, magától visszacsatlakozik ugyanahhoz a játékoshoz. A QR-kód újratöltés után is ugyanaz marad.
 
 ## Szabályok (utolsó túlélő)
 - Mindenkinek ugyanannyi élete van; aki kiesik a kép oldalán vagy alján, vagy elfogy az életereje, életet veszít. Az nyer, aki (vagy akinek a csapata) utoljára marad.
-- Ládát repülő dob ejtőernyővel (14–22 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad, de nem örökre: 15 mp után eltűnik (az utolsó 3 mp-ben villog), és a lőszer is fogy (a maradék pöttyökkel látszik a fej fölött); az üres fegyver kiesik a kézből.
+- Ládát repülő dob ejtőernyővel, minél több a játékos, annál sűrűbben (2 játékosnál 16–24, 4-nél kb. 10–14, 6-nál kb. 7–11 mp-enként): annyit egyszerre, ahány élő játékosnál nincs fegyver. A láda véletlen fegyvert ad (vagy buborékpajzsot), de nem örökre: 15 mp után eltűnik (az utolsó 3 mp-ben villog), és a lőszer is fogy (a maradék pöttyökkel látszik a fej fölött); az üres fegyver kiesik a kézből.
 
 ### Fegyverek
 | Fegyver | Lövés | Tudnivaló |
@@ -69,10 +70,17 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 | Kard | ∞ | 2 találat öl, messzire lök; **suhintás közben visszaüti a lövedékeket** (a lövőt találja el), elüti a gránátot és a bumerángot; két egymás felé suhintó kard összecsendül, és mindkettő hátrarepül |
 | Bumeráng | ∞ | előre repül, visszafordul (falnak ütközve is), és oda-vissza is sebez; vissza kell kapni, addig nincs a kézben |
 | Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. Ugrás közben lefelé csap, földet érve nagyobb a hullám |
+| Banánhéj | 3 | maga mögé ejti; aki rálép, hanyatt esik (20 mp-ig marad, a vége előtt villog) |
+| Csáklya | 4 | a célzás irányába (anélkül előre-felfelé) lő: vonalba akadva odahúzza a játékost (az átjárható platformra alulról is fel lehet így jutni), ellenfelet magához ránt |
+| Bokszkesztyű | ∞ | rugós ütés: kb. kétszer akkorát lök, mint a sima lökés |
+| Lézer | 5 | **ritka.** Azonnali sugár, a tömör vonalakról (falról, bútorról) háromszor is visszapattan; 2 találat öl. Visszapattanva a lövőt is eltalálhatja |
+
+- **Buborékpajzs** (ládából, a fegyver mellé): 6 mp-ig nem lehet megsebezni, a lövedékek visszarepülnek a lövőre, a lökés és az ütés a támadót löki vissza. A leeséstől nem véd.
 
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
-- A csapattársak nem sebzik és nem lökik egymást.
+- **Baráti tűz** (lobbi: „Lövés talál”, alapból bekapcsolva): a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is. Kikapcsolva csak az ellenfelet. Csapattárs vagy saját magad kiütéséért nem jár pont.
+- **Lassított felvétel:** a meccset eldöntő kiütésnél másfél másodpercre lelassul a játék, a kép elsötétül, csak a kiütés helye világos, és tompán szól a hang.
 
 ## További játékok
 - **Kiütésgyűjtés:** végtelen élet, minden kiütés egy pont. Aki (vagy amelyik csapat) előbb eléri a célt (alapból 10), nyer.

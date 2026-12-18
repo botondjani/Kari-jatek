@@ -9,7 +9,7 @@ export type ToPhone =
   | { t: 'vib'; ms: number }                        // rezgés
   | { t: 'full' };                                  // nincs több hely
 
-const BITS = ['jump', 'slide', 'fire', 'drop', 'start', 'back'] as const;
+const BITS = ['jump', 'slide', 'fire', 'drop', 'start', 'back', 'taunt'] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function packControls(c: Controls): [number, number, number, number, number] {
@@ -18,7 +18,7 @@ export function packControls(c: Controls): [number, number, number, number, numb
 
 export function unpackControls([moveX, moveY, aimX, aimY, b]: number[]): Controls {
   const bit = (i: number) => (b & (1 << i)) !== 0;
-  return { moveX, moveY, aimX, aimY, jump: bit(0), slide: bit(1), fire: bit(2), drop: bit(3), start: bit(4), back: bit(5) };
+  return { moveX, moveY, aimX, aimY, jump: bit(0), slide: bit(1), fire: bit(2), drop: bit(3), start: bit(4), back: bit(5), taunt: bit(6) };
 }
 
 /** A játék peer-azonosítója a PeerJS közvetítőn (a QR-kódban ez van). */

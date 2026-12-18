@@ -57,7 +57,7 @@ function connect() {
 connect();
 
 // ---- Érintés ----
-type Key = 'jump' | 'slide' | 'fire' | 'drop' | 'start' | 'back';
+type Key = 'jump' | 'slide' | 'fire' | 'drop' | 'start' | 'back' | 'taunt';
 const stick = $('stick'), base = $('stickBase'), knob = $('stickKnob');
 const R = () => base.clientWidth / 2;
 let stickId: number | null = null, ox = 0, oy = 0;

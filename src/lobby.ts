@@ -12,6 +12,8 @@ export interface Settings {
   lava: number;
   /** Bekapcsolt káosz-kapcsolók. */
   chaos: ChaosKind[];
+  /** Baráti tűz: a csapattársat és saját magát is eltalálhatja (lövés, robbanás). */
+  ff: boolean;
   /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
   goals: Partial<Record<GameKind, number>>;
 }
@@ -80,10 +82,10 @@ function loadSettings(): Settings {
       // A régi külön „Láva” játék: utolsó túlélő rögtön induló lávával
       const lava = s.game === 'lava' ? 0 : LAVA_STEPS.includes(s.lava) ? s.lava : -1;
       const chaos = Array.isArray(s.chaos) ? CHAOS_KINDS.filter((k) => s.chaos.includes(k)) : [];
-      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava, chaos };
+      return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava, chaos, ff: s.ff !== false };
     }
   } catch { /* alapértékek */ }
-  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {}, lava: -1, chaos: [] };
+  return { mode: 'ffa', game: 'survive', lives: 3, time: 5, goals: {}, lava: -1, chaos: [], ff: true };
 }
 
 /** Színkeverés fehérrel (a csapattársak árnyalatai). */
@@ -177,6 +179,7 @@ export class Lobby {
       this.settings.chaos = c.includes(k) ? c.filter((x) => x !== k) : [...c, k];
       this.changed();
     }));
+    $('ff').onclick = () => { this.settings.ff = !this.settings.ff; this.changed(); };
     $('lavaDown').onclick = () => stepLava(-1);
     $('lavaUp').onclick = () => stepLava(1);
     $('lobbyStart').onclick = () => this.tryStart();
@@ -300,6 +303,7 @@ export class Lobby {
     $('lavaRow').hidden = !s.mix && s.game === 'practice';
     $('lava').textContent = lavaText(s.lava);
     $('lava').classList.toggle('on', s.lava >= 0);
+    $('ff').textContent = s.ff ? 'Bárkit, magadat is' : 'Csak az ellenfelet';
     document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.classList.toggle('active', s.chaos.includes(b.dataset.chaos as ChaosKind)));
     $('lobbyMsg').textContent = this.message;
     const roster = $('roster');

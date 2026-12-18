@@ -48,6 +48,8 @@ export const P = {
   /** Kalapács: felemelés ideje a lecsapás előtt; levegőben lefelé csap (ekkora sebességgel zuhan). */
   WINDUP: 0.22,
   POUND_V: 20,
+  /** Csúfolódó tánc hossza (közben nem irányít, és bárki eltalálhatja). */
+  DANCE: 1.5,
   /** Buborékpajzs ideje; közben nem sebezhető, a lövedékek és lökések visszapattannak róla. */
   SHIELD: 6,
   /** Csáklya: ekkora sebességgel húzza oda, legfeljebb ennyi ideig. */
@@ -133,6 +135,13 @@ export class Player {
   /** Ebben a lépésben elfogyott vagy lejárt fegyver (az eldobás animációjához). */
   lost: WeaponKind | null = null;
   mods: Mods = NO_MODS;
+  /** Csúfolódó tánc: hátralévő idő, eltelt idő, melyik a 3 közül (véletlen). */
+  dance = 0;
+  danceT = 0;
+  danceKind = 0;
+  /** Ebben a lépésben kezdett táncolni. */
+  danced = false;
+  private prevTaunt = false;
   /** Buborékpajzs hátralévő ideje. */
   shield = 0;
   /** Csáklya húzza ide (a test közepét); t: meddig még. */
@@ -182,7 +191,7 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0;
-    this.shield = 0; this.pull = null;
+    this.shield = 0; this.pull = null; this.dance = 0;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
@@ -213,6 +222,7 @@ export class Player {
   /** Elgáncsolták: elesik, rövid ideig fekszik. false, ha nem hatott. */
   trip(dir: number): boolean {
     if (!this.alive || this.invuln > 0 || this.down > 0 || this.shield > 0) return false;
+    this.dance = 0;
     this.knockback(dir * 3.5, -5, 0);
     this.down = P.DOWN_T; this.downDir = dir; this.tackle = 0; this.windup = 0; this.pound = false;
     return true;
@@ -224,6 +234,7 @@ export class Player {
     this.jolts++;
     this.lock = Math.max(this.lock, stun);
     this.pull = null;
+    this.dance = 0;
     this.grounded = false;
     this.canCut = false;
   }
@@ -240,12 +251,23 @@ export class Player {
     this.lostWeapon = false;
     this.slammed = 0;
     this.tossed = this.lost = null;
+    this.danced = false;
     this.jumped = 0;
     this.landed = 0;
     this.bounced = null;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
+    }
+    // Tánc (L1): a földön, ha épp nem csinál mást; a 3 tánc közül véletlenül jön egy
+    const busyNow = this.tackle > 0 || this.down > 0 || this.windup > 0 || this.pound || !!this.pull;
+    if (c.taunt && !this.prevTaunt && this.grounded && !busyNow && this.dance <= 0) {
+      this.dance = P.DANCE; this.danceT = 0; this.danceKind = Math.floor(Math.random() * 3); this.danced = true;
+    }
+    this.prevTaunt = c.taunt;
+    if (this.dance > 0) {
+      this.dance = Math.max(0, this.dance - dt); this.danceT += dt;
+      c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
     }
     // Elgáncsolva: amíg fekszik, nem irányít
     if (this.down > 0) {

@@ -12,6 +12,9 @@ type Name = keyof typeof COUNTS;
 
 let ac: AudioContext | null = null;
 let master: GainNode;
+let muffler: BiquadFilterNode;
+/** Eddig (performance.now) tompított a hang (lassított felvétel); a zene is ezt nézi. */
+export let muffledUntil = 0;
 let muted = localStorage.getItem('kari.muted') === '1';
 const buffers: Partial<Record<Name, AudioBuffer[]>> = {};
 const last: Partial<Record<Name, number>> = {};
@@ -35,7 +38,9 @@ export function initAudio() {
       comp.connect(ac.destination);
       master = ac.createGain();
       master.gain.value = muted ? 0 : 0.8;
-      master.connect(comp);
+      muffler = ac.createBiquadFilter();
+      muffler.type = 'lowpass'; muffler.frequency.value = 20000;
+      master.connect(muffler).connect(comp);
       loadAll(ac);
     }
     if (ac.state === 'suspended') ac.resume();
@@ -45,6 +50,16 @@ export function initAudio() {
 }
 
 export const isMuted = () => muted;
+
+/** Tompítás (mintha víz alatt szólna) ennyi másodpercig, utána magától visszaáll. */
+export function muffle(sec: number) {
+  muffledUntil = performance.now() + sec * 1000;
+  if (!ac) return;
+  const f = muffler.frequency, now = ac.currentTime;
+  f.cancelScheduledValues(now);
+  f.setTargetAtTime(700, now, 0.04);
+  f.setTargetAtTime(20000, now + sec, 0.25);
+}
 export function toggleMute() {
   muted = !muted;
   localStorage.setItem('kari.muted', muted ? '1' : '0');
@@ -83,8 +98,11 @@ export const sfx = {
   /** Kard hárít (lövedék, másik kard). */
   clang: (pan: number) => { play('swordHit', { pan, vol: 0.5, rate: 1.5 }); play('wallHit', { pan, vol: 0.35, rate: 1.8 }); },
   whoosh: (pan: number, vol = 0.3) => play('sword', { pan, vol, rate: 0.7, jitter: 0.1 }),
+  /** Tánc kezdete: kis dallam. */
+  taunt: (pan: number) => { play('streak', { pan, vol: 0.35, rate: 1.5, jitter: 0 }); play('blip', { pan, vol: 0.3, rate: 1.3, delay: 0.18 }); },
   catch: (pan: number) => play('pickup', { pan, vol: 0.3, rate: 1.5 }),
   pistol: (pan: number) => play('pistol', { pan, vol: 0.55 }),
+  laser: (pan: number) => { play('pistol', { pan, vol: 0.4, rate: 2.2 }); play('spring', { pan, vol: 0.35, rate: 2.5 }); },
   shotgun: (pan: number) => play('shotgun', { pan, vol: 0.8, jitter: 0.08 }),
   throw: (pan: number) => play('throw', { pan, vol: 0.45 }),
   bounce: (pan: number) => play('bounce', { pan, vol: 0.3, jitter: 0.1 }),

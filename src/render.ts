@@ -20,6 +20,8 @@ export interface Pose {
   tilt?: number;
   /** A fej sugara (alapból 0,11; óriásfejnél nagyobb). */
   headR?: number;
+  /** Csúfolódó tánc (szemből): melyik (0 diszkó, 1 terpeszugrás, 2 csúfolódás) és mióta. */
+  dance?: { kind: number; t: number };
 }
 export const IDLE: Pose = { phase: 0, speed: 0, facing: 1, air: 0, slide: 0, push: 0, crouch: 0, hurt: 0, fall: 0, t: 0, aimA: null };
 
@@ -52,8 +54,12 @@ export function figureParts(p: Pose): Parts {
   const breath = Math.sin(p.t * 2.6) * 0.01 * (1 - p.speed) * ground;
   const bob = run * 0.04 * Math.abs(Math.sin(p.phase));   // a lépés közepén a legalacsonyabb
 
-  const hip = { x: 0, y: -0.455 + bob + p.crouch * 0.17 + p.push * 0.05 + breath * 0.5 };
-  const lean = f * (0.08 * run + 0.15 * p.push + 0.07 * p.crouch) - f * 0.12 * p.hurt;
+  // Tánc: ütem (2 Hz); jack: a terpeszugrás fázisa (0 zárt, 1 nyitott)
+  const dn = p.dance, beat = dn ? dn.t * Math.PI * 4 : 0, jack = Math.abs(Math.sin(beat / 2));
+  const dSway = dn ? (dn.kind === 1 ? 0 : 0.06 * Math.sin(beat / 2)) : 0;
+  const dBob = dn ? (dn.kind === 1 ? -0.12 * jack : 0.04 * Math.abs(Math.sin(beat))) : 0;
+  const hip = { x: dSway, y: -0.455 + bob + dBob + p.crouch * 0.17 + p.push * 0.05 + breath * 0.5 };
+  const lean = f * (0.08 * run + 0.15 * p.push + 0.07 * p.crouch) - f * 0.12 * p.hurt + (dn ? -dSway * 0.8 : 0);
   const neck = add(hip, lean, -0.33 + breath);
   const sh = mixV(hip, neck, 0.86);
   // A fej a törzs meghosszabbításában ül
@@ -74,7 +80,12 @@ export function figureParts(p: Pose): Parts {
     const air = mixV(add(hip, f * (i ? -0.06 : 0.15), i ? 0.33 : 0.24), add(hip, f * (i ? -0.15 : 0.1), i ? 0.4 : 0.43), (p.fall + 1) / 2);
     foot = mixV(foot, air, p.air);
     foot = mixV(foot, add(hip, -f * (i ? 0.05 : 0.2), i ? 0.4 : 0.3), p.slide);
-    const [knee, end] = limb(hip, foot, THIGH, SHIN, side);
+    if (dn) {
+      // 0: az egyik láb ütemre dobbant; 1: terpesz-zár (ugrás közben a levegőben); 2: felváltva rogyasztott térd
+      if (dn.kind === 1) foot = { x: sgn * (0.07 + 0.17 * jack), y: -0.1 * jack };
+      else foot = { x: sgn * 0.12, y: dn.kind === 0 ? (i ? -0.08 * Math.max(0, Math.sin(beat)) : 0) : -0.05 * Math.max(0, Math.sin(beat + i * Math.PI)) };
+    }
+    const [knee, end] = limb(hip, foot, THIGH, SHIN, dn ? sgn : side);
     seg(hip, knee, i === 1); seg(knee, end, i === 1);
   });
 
@@ -89,8 +100,21 @@ export function figureParts(p: Pose): Parts {
     h = mixV(h, { x: sh.x - f * (i ? 0.3 : 0.22), y: sh.y + (i ? -0.04 : -0.24) }, p.slide);
     h = mixV(h, { x: sh.x + f * 0.37, y: sh.y + (i ? 0.06 : 0.01) }, p.push);
     h = mixV(h, { x: sh.x + f * 0.1 + sgn * 0.2, y: sh.y - 0.2 }, p.hurt * 0.8);
+    if (dn) {
+      if (dn.kind === 0) {
+        // Diszkó: az egyik kéz ütemre fel-ki, majd le-keresztbe mutat, a másik a csípőn
+        const k = Math.min(1, Math.max(0, Math.sin(beat / 2) * 2 + 0.5));
+        h = i ? { x: sh.x - 0.17, y: sh.y + 0.24 } : mixV({ x: sh.x + 0.3, y: sh.y - 0.4 }, { x: sh.x - 0.14, y: sh.y + 0.32 }, k);
+      } else if (dn.kind === 1) {
+        // Terpeszugrás: zárt lábnál lent a kéz, nyitottnál a feje fölött
+        h = mixV({ x: sh.x + sgn * 0.12, y: sh.y + 0.33 }, { x: sh.x + sgn * 0.2, y: sh.y - 0.4 }, jack);
+      } else {
+        // Csúfolódás: hüvelykujj a fülnél, ütemre integet („nyenyenye”)
+        h = { x: head.x + sgn * (hr + 0.06) + 0.04 * Math.sin(beat * 2 + i * Math.PI), y: head.y - 0.02 + 0.03 * Math.cos(beat * 2) };
+      }
+    }
     if (i === 0 && p.aimA !== null) h = { x: sh.x + Math.sin(p.aimA) * 0.36, y: sh.y + Math.cos(p.aimA) * 0.36 };
-    const [elbow, end] = limb(sh, h, UPPER, FORE, -side);
+    const [elbow, end] = limb(sh, h, UPPER, FORE, dn ? sgn : -side);   // táncolva (szemből) a könyök kifelé
     seg(sh, elbow, i === 1); seg(elbow, end, i === 1);
     if (i === 0) hand = end;
   });
@@ -141,7 +165,7 @@ const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
 /** A fegyvert tartó kar szöge (0 = le, π/2 = jobbra). Kard: suhintás fentről lefelé; kalapács: felemelés a feje fölé, majd
  *  lecsapás előre a földre; lőfegyver: lövés után felrándul. */
 function armAngle(p: Player): number | null {
-  if (!p.weapon || p.away || p.tackle > 0 || p.down > 0) return null;
+  if (!p.weapon || p.away || p.tackle > 0 || p.down > 0 || p.dance > 0) return null;
   const a = Math.atan2(p.aimX, p.aimY), f = p.facing;
   switch (p.weapon) {
     case 'sword': {
@@ -197,7 +221,7 @@ function animate(p: Player, time: number): Anim {
   if (p.grounded && !a.grounded) a.crouch = Math.max(a.crouch, Math.min(1, (a.vy - 3) / 14));
   if (p.jolts !== a.jolts) { a.jolts = p.jolts; a.hurt = 1; }
   a.grounded = p.grounded; a.vy = p.vy;
-  a.face = ease(a.face, p.facing, 24);
+  a.face = ease(a.face, p.dance > 0 ? 0 : p.facing, 24);   // táncolva szemből látszik
   a.air = ease(a.air, p.grounded ? 0 : 1, 16);
   a.fall = ease(a.fall, Math.max(-1, Math.min(1, p.vy / 9)), 9);
   a.slide = ease(a.slide, p.sliding ? 1 : 0, 16);
@@ -223,6 +247,7 @@ export function poseOf(p: Player): Pose {
     aimA: armAngle(p),
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
+    dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT } : undefined,
   };
 }
 
@@ -267,6 +292,11 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       ctx.moveTo(hx + nx * 0.04 * s, hy + ny * 0.04 * s);
       ctx.quadraticCurveTo(hx + (dx * 0.14 + nx * 0.1) * s, hy + (dy * 0.14 + ny * 0.1) * s, hx + (dx * 0.26 - nx * 0.02) * s, hy + (dy * 0.26 - ny * 0.02) * s);
       ctx.stroke();
+      break;
+    case 'laser':
+      line(0, 0.1, 0, 0, 0.06, '#a8a8a8');
+      line(-0.05, 0, 0.32, 0, 0.09, '#5a3a8a');
+      line(0.32, 0, 0.4, 0, 0.05, '#ff60ff');
       break;
     case 'hook':
       line(-0.05, 0, 0.3, 0, 0.045, '#d8dce8');
