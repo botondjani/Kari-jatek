@@ -1,7 +1,8 @@
 import { distPointSeg, type Vec } from './geom';
 import { type Level, type SegKind, emptyLevel, listSaved, loadCurrent, loadNamed, parseLevel, saveCurrent, saveNamed } from './level';
+import { type ReachProblem, reachProblems } from './reach';
 import { drawFigure, IDLE, ONEWAY_COLOR } from './render';
-import { WALK_NY } from './world';
+import { WALK_NY, World } from './world';
 
 type Tool = SegKind | 'spawn' | 'erase';
 type Hit = { kind: 'seg' | 'spawn'; index: number } | null;
@@ -10,6 +11,11 @@ const SNAP_PX = 14;
 /** Ennyi foknál közelebb a vízszinteshez/függőlegeshez a vonal magától beugrik (Alt: kikapcsolva). */
 const AXIS_DEG = 7;
 const ERASE_PX = 22;
+const REACH_TEXT: Record<ReachProblem, string> = {
+  unreachable: 'ide nem lehet feljutni',
+  trapped: 'innen nem lehet visszajutni',
+  isolated: 'ez a hely el van zárva',
+};
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Pályaszerkesztő: egérrel, közvetlenül a kivetített képen. Minden változás azonnal mentődik. */
@@ -22,6 +28,10 @@ export class Editor {
   private shift = false;
   private alt = false;
   private undoStack: string[] = [];
+  /** Pálya-ellenőrzés: a pálya minden változása után kis késéssel újraszámolva. */
+  private reach: Map<number, ReachProblem> | null = null;
+  private reachKey = '';
+  private reachAt = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     canvas.addEventListener('mousemove', (e) => { this.mouse = this.norm(e); this.shift = e.shiftKey; this.alt = e.altKey; });
@@ -202,6 +212,38 @@ export class Editor {
     this.refreshList();
   }
 
+  private checkReach(cw: number, ch: number) {
+    const key = `${cw}x${ch}:${JSON.stringify(this.level)}`;
+    if (key !== this.reachKey) { this.reachKey = key; this.reach = null; this.reachAt = performance.now() + 300; return; }
+    if (!this.reach && performance.now() >= this.reachAt) this.reach = reachProblems(new World(this.level, cw, ch));
+  }
+
+  /** Piros jelzés azokon a platformokon, amelyek nem kapcsolódnak a pálya fő részéhez. */
+  private drawReach(ctx: CanvasRenderingContext2D, cw: number, ch: number, dpr: number) {
+    if (!this.reach) return;
+    ctx.font = `bold ${Math.round(14 * dpr)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    for (const [i, why] of this.reach) {
+      const g = this.level.segs[i];
+      ctx.strokeStyle = ctx.fillStyle = '#ff3030';
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 14 * dpr;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(g.a.x * cw, g.a.y * ch); ctx.lineTo(g.b.x * cw, g.b.y * ch); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillText(`⚠ ${REACH_TEXT[why]}`, ((g.a.x + g.b.x) / 2) * cw, Math.min(g.a.y, g.b.y) * ch + 26 * dpr);
+    }
+    const walk = this.level.segs.filter((g) => Math.abs(g.b.x - g.a.x) * cw / (Math.hypot((g.b.x - g.a.x) * cw, (g.b.y - g.a.y) * ch) || 1) >= WALK_NY).length;
+    if (walk >= 2) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = this.reach.size ? '#ff6060' : '#7dff5a';
+      ctx.fillText(this.reach.size
+        ? '⚠ Nem minden platform érhető el. Segíthet egy köztes polc, vagy a nagyobb karakter (+), mert az nagyobbat ugrik.'
+        : '✓ Minden platform elérhető', 12 * dpr, ch - 14 * dpr);
+    }
+    ctx.textAlign = 'start';
+  }
+
   // ---- rajzolás ----
   draw(ctx: CanvasRenderingContext2D) {
     const cw = this.canvas.width, ch = this.canvas.height, dpr = cw / innerWidth;
@@ -209,6 +251,8 @@ export class Editor {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
     const eraseHi = this.tool === 'erase' ? this.hitTest() : null;
+    this.checkReach(cw, ch);
+    this.drawReach(ctx, cw, ch, dpr);
 
     ctx.lineCap = 'round';
     this.level.segs.forEach((s, i) => {

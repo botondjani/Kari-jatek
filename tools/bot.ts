@@ -8,7 +8,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from '../src/input';
 import type { Player } from '../src/player';
 import { crossT } from '../src/pointphys';
 import { World } from '../src/world';
-import { ctrl, DT, type Edge, navFor, type Plan, segAt, segBelow, simulate } from './nav';
+import { ctrl, DT, type Edge, navFor, type Plan, segAt, segBelow, simulate } from '../src/nav';
 
 export class Bot implements InputSource {
   game: Game | null = null;

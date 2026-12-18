@@ -10,6 +10,7 @@ declare const process: { argv: string[] };
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const N = +(args.n ?? 40), DT = 1 / 60;
 const teams: number[] = (args.teams ?? '0,1,2,3').split(',').map(Number);   // pl. 0,0,1,1 = 2v2
+const easy = new Set((args.easy ?? '').split(',').filter(Boolean).map(Number));   // pl. easy=0: az 1. játékos könnyítéssel
 const levels = (args.levels ?? Object.keys(LEVELS).join(',')).split(',');
 
 type Stat = Record<string, number>;
@@ -19,12 +20,13 @@ for (const name of levels) {
   const world = new World(LEVELS[name], 1920, 1080);
   const short: Stat = {}, scoreLines: string[] = [];
   const dur: number[] = [], causes: Stat = {}, hold: Stat = {}, kills: Stat = {}, misc: Stat = {};
+  const won: Stat = {};
   let timeouts = 0, lifeTimes: number[] = [];
   for (let m = 0; m < N; m++) {
     const game = (args.game ?? 'survive') as GameKind;
     const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), goals: args.goal ? { [game]: +args.goal } : {} };
     const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6));
-    const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
+    const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i], easy: easy.has(i) }));
     const g = new Game(world, settings, roster);
     bots.forEach((b) => b.attach(g));
     const born = new Map(g.players.map((s) => [s.p, 0]));
@@ -56,6 +58,7 @@ for (const name of levels) {
       if (k.killer && k.how) add(kills, k.how);
     }
     add(misc, 'halál', g.kills.length);
+    for (const w of g.result().winners) add(won, w);
     if (!g.usesLives) scoreLines.push([...g.scores.values()].map((v) => Math.floor(v)).join('-'));   // csapatsorrendben
   }
   dur.sort((a, b) => a - b);
@@ -65,6 +68,7 @@ for (const name of levels) {
   lifeTimes.sort((a, b) => a - b);
   console.log(`élet hossza: medián ${lifeTimes[lifeTimes.length >> 1]?.toFixed(1)}s; 4s alatti halál ${(100 * lifeTimes.filter((t) => t < 4).length / lifeTimes.length).toFixed(0)}%`);
   console.log(`fegyveres idő aránya: ${(100 * Object.values(hold).reduce((a, b) => a + b, 0) / misc['élő']).toFixed(0)}%`);
+  console.log('győzelmek:', teams.map((_, i) => `${i + 1}.${easy.has(i) ? '★' : ''} ${won[`${i + 1}. játékos`] ?? 0}`).join(', '));
   if (scoreLines.length) console.log('végeredmények:', scoreLines.join('  '));
   console.log(`ládák: ${misc['láda']}, felvett ${misc['felvett'] ?? 0}, lejárt ${misc['lejárt'] ?? 0}`);
   console.log('rövid életek oka:', Object.entries(short).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));

@@ -1,9 +1,10 @@
-/** Platformgráf a botoknak: honnan hova lehet eljutni ugrással vagy lelépéssel (előre szimulálva). */
-import { NO_CONTROLS } from '../src/input';
-import { Player } from '../src/player';
-import { World, type WSeg } from '../src/world';
+/** Platformgráf (botok és pálya-ellenőrzés): honnan hova lehet eljutni ugrással vagy lelépéssel, előre szimulálva. */
+import { NO_CONTROLS } from './input';
+import { Player } from './player';
+import { World, type WSeg } from './world';
 
-export interface Plan { dir: number; jump: boolean; commit: boolean; drop: boolean; dur?: number }
+/** dur: meddig nyomja az irányt (ha nem commit); delay: mikor ugrik (nekifutás). */
+export interface Plan { dir: number; jump: boolean; commit: boolean; drop: boolean; dur?: number; delay?: number }
 export interface Edge { from: number; to: number; x: number; plan: Plan; t: number; lx: number }
 export interface Outcome { dead: boolean; t: number; x: number; y: number; grounded: boolean; seg: number }
 
@@ -13,7 +14,8 @@ export const DT = 1 / 60, HOLD = 0.35;
 export function ctrl(pl: Plan, t: number, p: Player) {
   const holding = (p as any).prevJump && p.vy < 0;
   let jump = holding && t < HOLD;
-  if (pl.jump && !holding) jump = t >= DT && t < DT + (pl.drop ? 3 * DT : HOLD);
+  const d = pl.delay ?? DT;
+  if (pl.jump && !holding) jump = t >= d && t < d + (pl.drop ? 3 * DT : HOLD);
   return { moveX: pl.commit || t < (pl.dur ?? 0.4) ? pl.dir : 0, moveY: pl.drop ? 1 : 0, jump };
 }
 
@@ -53,13 +55,16 @@ export function simulate(p: Player, pl: Plan, w: World, horizon = 1.8): Outcome 
 export const PLANS: Plan[] = [];
 for (const dir of [-1, 1]) for (const jump of [false, true]) for (const commit of [false, true]) PLANS.push({ dir, jump, commit, drop: false });
 PLANS.push({ dir: 0, jump: true, commit: false, drop: false });
+/** A pálya-ellenőrzéshez nekifutásos ugrások is: így az ember legjobb ugrását is számolja. */
+export const REACH_PLANS: Plan[] = [...PLANS];
+for (const dir of [-1, 1]) for (const delay of [0.15, 0.3]) REACH_PLANS.push({ dir, jump: true, commit: false, drop: false, delay, dur: delay + 0.5 });
 
 const cache = new WeakMap<World, Nav>();
 export const navFor = (w: World) => cache.get(w) ?? (cache.set(w, new Nav(w)), cache.get(w)!);
 
 export class Nav {
   edges: Edge[][] = [];
-  constructor(readonly w: World) {
+  constructor(readonly w: World, plans = PLANS) {
     w.segs.forEach((s, i) => {
       this.edges[i] = [];
       if (!s.walkable) return;
@@ -67,8 +72,7 @@ export class Nav {
       for (let x = lo; x <= hi + 1e-6; x += 0.4) {
         const p = standing(w, x, World.yAt(s, x), s);
         if (!p) continue;
-        const plans = s.kind === 'oneway' ? [...PLANS, { dir: 0, jump: true, commit: false, drop: true }] : PLANS;
-        for (const pl of plans) {
+        for (const pl of s.kind === 'oneway' ? [...plans, { dir: 0, jump: true, commit: false, drop: true }] : plans) {
           const o = simulate(p, pl, w, 2.5);
           if (o.dead || o.seg < 0 || o.seg === i) continue;
           this.edges[i].push({ from: i, to: o.seg, x: p.x, plan: pl, t: o.t, lx: o.x });

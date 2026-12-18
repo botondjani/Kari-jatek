@@ -5,6 +5,8 @@ export type Mode = 'ffa' | 'team';
 export type GameKind = 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'lava';
 export interface Settings {
   mode: Mode; game: GameKind; lives: number;
+  /** Vegyes: minden kör más játék, véletlen sorrendben (a game akkor a soron következő). */
+  mix?: boolean;
   /** perc, 0 = nincs időkorlát */ time: number;
   /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
   goals: Partial<Record<GameKind, number>>;
@@ -32,7 +34,16 @@ export const MAX_PLAYERS = 4;
 const TIMES = [0, 3, 5, 7, 10];
 const SETTINGS_KEY = 'kari.settings';
 
-export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string }
+/** easy: könnyítés (a kisebbeknek): kevesebbet sérül, kisebbet repül. */
+export interface Entry { src: InputSource; slot: number; team: number; name: string; color: string; easy?: boolean }
+
+/** Esti összesítés: ki hányszor nyert (a böngészőfül bezárásáig megmarad). */
+const WINS_KEY = 'kari.wins';
+export const wins: Record<string, number> = (() => { try { return JSON.parse(sessionStorage.getItem(WINS_KEY) ?? '{}'); } catch { return {}; } })();
+export function addWins(names: string[]) {
+  for (const n of names) wins[n] = (wins[n] ?? 0) + 1;
+  sessionStorage.setItem(WINS_KEY, JSON.stringify(wins));
+}
 
 function loadSettings(): Settings {
   try {
@@ -66,9 +77,18 @@ export class Lobby {
   constructor(private sources: InputSource[], private onStart: () => void) {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => { this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
-    $('games').innerHTML = GAME_KINDS.map((k) => `<button data-game="${k}">${GAMES[k].name}</button>`).join('');
-    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) =>
-      b.addEventListener('click', () => { this.settings.game = b.dataset.game as GameKind; this.changed(); }));
+    $('games').innerHTML = GAME_KINDS.map((k) => `<button data-game="${k}">${GAMES[k].name}</button>`).join('') + '<button data-game="mix">🎲 Vegyes</button>';
+    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => {
+      this.settings.mix = b.dataset.game === 'mix';
+      if (!this.settings.mix) this.settings.game = b.dataset.game as GameKind;
+      this.changed();
+    }));
+    // Könnyítés kattintással is (a kártyára)
+    $('roster').addEventListener('click', (ev) => {
+      const slot = (ev.target as HTMLElement).closest<HTMLElement>('[data-slot]')?.dataset.slot;
+      const e = this.roster.find((x) => String(x.slot) === slot);
+      if (e) { e.easy = !e.easy; this.dirty = true; }
+    });
     const stepGoal = (d: number) => {
       const g = GAMES[this.settings.game].goal!, vs = g.values, i = vs.indexOf(goalOf(this.settings));
       this.settings.goals[this.settings.game] = vs[Math.max(0, Math.min(vs.length - 1, (i < 0 ? vs.indexOf(g.def) : i) + d))];
@@ -113,6 +133,7 @@ export class Lobby {
         continue;
       }
       if (c.back && !p.back) { this.leave(entry); continue; }
+      if (c.drop && !p.drop) { entry.easy = !entry.easy; this.dirty = true; src.rumble?.(0.2, 0.2, 80); }
       if (c.start && !p.start) { this.tryStart(); return; }
       if (this.settings.mode === 'team' && c.moveX !== 0 && p.moveX === 0) {
         entry.team = (entry.team + Math.sign(c.moveX) + 4) % 4;
@@ -150,6 +171,18 @@ export class Lobby {
     this.dirty = true;
   }
 
+  private bag: GameKind[] = [];
+  /** A következő kör játéka: Vegyesnél keverve, minden játék sorra kerül, mielőtt ismétlődne. */
+  nextGame(): GameKind {
+    if (!this.settings.mix) return this.settings.game;
+    if (!this.bag.length) {
+      this.bag = [...GAME_KINDS].sort(() => Math.random() - 0.5);
+      if (this.bag[this.bag.length - 1] === this.lastGame) this.bag.unshift(this.bag.pop()!);
+    }
+    return (this.lastGame = this.bag.pop()!);
+  }
+  private lastGame: GameKind | null = null;
+
   tryStart() {
     const teams = new Set(this.roster.map((e) => e.team));
     if (!this.roster.length) this.message = 'Előbb csatlakozzatok: X a kontrolleren!';
@@ -164,16 +197,17 @@ export class Lobby {
     this.dirty = false;
     const s = this.settings;
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
-    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === s.game));
-    $('gameDesc').textContent = GAMES[s.game].desc;
-    const goal = GAMES[s.game].goal;
+    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.mix ? 'mix' : s.game)));
+    $('gameDesc').textContent = s.mix ? 'Minden kör más játék, véletlen sorrendben. A célok a játékoknál beállítottak.' : GAMES[s.game].desc;
+    const goal = s.mix ? undefined : GAMES[s.game].goal;
     $('livesRow').hidden = !!goal;
     $('goalRow').hidden = !goal;
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
     $('lives').textContent = String(s.lives);
     $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
     $('lobbyMsg').textContent = this.message;
-    const card = (e: Entry) => `<div class="card" style="--c:${e.color}">${e.name}</div>`;
+    const card = (e: Entry) => `<div class="card" data-slot="${e.slot}" style="--c:${e.color}">${e.name}`
+      + `${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}${e.easy ? '<div class="easy">★ könnyítés</div>' : ''}</div>`;
     const roster = $('roster');
     if (s.mode === 'ffa') {
       roster.innerHTML = `<div class="col">${this.roster.map(card).join('') || '<div class="empty">Nyomj X-et a csatlakozáshoz!</div>'}</div>`;
@@ -183,7 +217,7 @@ export class Lobby {
         `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map(card).join('')}</div>`).join('');
     }
     $('lobbyHint').textContent = s.mode === 'team'
-      ? 'X: csatlakozás · ◀ ▶: csapatváltás · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő'
-      : 'X: csatlakozás · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő';
+      ? 'X: csatlakozás · ◀ ▶: csapatváltás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő'
+      : 'X: csatlakozás · △: könnyítés · ○: kilépés · OPTIONS vagy Enter: indítás · Esc: szerkesztő';
   }
 }

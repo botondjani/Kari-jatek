@@ -39,6 +39,9 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
   border: 0.3vh solid var(--c); color: var(--c); box-shadow: 0 0 1.5vh var(--c);
   border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
 }
+#roster .card { pointer-events: auto; cursor: pointer; }
+#roster .wins { color: #ffd23b; font-size: 2.4vh; }
+#roster .easy { font-size: 1.9vh; color: #ffe680; }
 #roster .empty { color: #777; font-size: 3vh; }
 #games { display: inline-flex; flex-wrap: wrap; gap: 0.8vh; max-width: 70vw; justify-content: center; vertical-align: middle; }
 #gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
@@ -47,3 +50,4 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.6); }
 #results table { border-collapse: collapse; font-size: 3vh; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
 #results td { padding: 0.6vh 2.5vh; font-weight: bold; }
+#results td.wins { color: #ffd23b; }

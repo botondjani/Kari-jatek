@@ -14,8 +14,12 @@ A valódi bútorok teteje lesz a pálya.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, kezdőpont.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
+   - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
    - Mentés név szerint. A pálya magától is elmentődik.
 6. **▶ Játék** → lobbi: mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt és az időt, majd OPTIONS vagy Enter indít.
+   - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; hat kör alatt mind sorra kerül.
+   - **△ (vagy kattintás a kártyára): könnyítés** a kisebbeknek: 25%-kal kevesebb sebzés és kisebb lökés.
+   - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
 
 ## Irányítás
 | Gomb | Funkció |
@@ -57,5 +61,6 @@ Kiegyensúlyozáshoz gépi játékosokkal szimulált meccsek (csak fejlesztői e
 tools/run.sh n=20                  # 4 játékos, mindenki mindenki ellen, 4 tesztpályán
 tools/run.sh n=20 teams=0,0,1,1    # 2v2
 tools/run.sh n=20 teams=0,1 time=3 # 1v1, 3 perc
+tools/run.sh n=60 easy=0           # az 1. játékos könnyítéssel
 ```
 A `claude/laughing-fermi-n7wtly` branchre pusholva a GitHub Actions automatikusan élesít.

@@ -22,6 +22,8 @@ const CREDIT_TIME = 6;
 const END_DELAY = 2;
 /** Visszaszámlálás a meccs elején (3, 2, 1, Harc!). */
 const COUNTDOWN = 3;
+/** Könnyítés: ennyiszeres sebzést és lökést kap. */
+const EASY_GUARD = 0.75;
 /** Utolsó perc: a kép két széléről halálzóna szűkül FINALE_SHRINK alatt FINALE_HALF félszélességig, és sűrűbben jön láda. */
 const FINALE = 60, FINALE_SHRINK = 45, FINALE_HALF = 3.5;
 /** Ennyi időn belüli kiütések számítanak sorozatnak. */
@@ -35,7 +37,7 @@ export interface Standing { name: string; color: string; kills: number; deaths: 
 /** Halál: ki, kitől, mivel; fell = kiesett a képből (nem az életereje fogyott el). */
 export interface KillEvent { t: number; victim: Player; killer: Player | null; how: HitHow | null; fell: boolean }
 
-export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string }
+export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string; winners: string[] }
 
 /** Egy futó meccs: játékosok, interakciók, győzelem. */
 export class Game {
@@ -77,6 +79,7 @@ export class Game {
     for (const e of roster) {
       // Egyéniben mindenki külön csapat, így a friendly fire szabálya mindkét módra ugyanaz
       const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, settings.mode === 'team' ? e.team : 10 + e.slot);
+      if (e.easy) p.guard = EASY_GUARD;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
       this.players.push({ src: e.src, p, wasAlive: true, name: e.name });
@@ -308,11 +311,13 @@ export class Game {
       .sort((a, b) => a.place - b.place || b.kills - a.kills);
 
     let title: string, color = '#ffffff';
+    const decided = groups.length >= 2 && cmp(groups[0].key, groups[1].key) !== 0;
+    const winners = decided ? this.players.filter((s) => s.p.team === groups[0].team).map((s) => s.name) : [];
     if (groups.length < 2) title = 'Gyakorlás vége';
-    else if (cmp(groups[0].key, groups[1].key) === 0) title = 'Döntetlen!';
+    else if (!decided) title = 'Döntetlen!';
     else if (this.settings.mode === 'team') { title = `A ${TEAM_NAMES[groups[0].team]} csapat nyert!`; color = COLORS[groups[0].team]; }
     else { const w = this.players.find((s) => s.p === groups[0].ps[0])!; title = `${w.name} nyert!`; color = w.p.color; }
-    return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : 'Pont' };
+    return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : 'Pont', winners };
   }
 
   /** Eltalálhatja-e a lövő a célt. Csapatmódban itt lesz a friendly fire tiltása. */
@@ -485,7 +490,7 @@ export class Game {
       if (dx < -0.2 || dx > PUSH.REACH || Math.abs(q.y - p.y) > PUSH.HEIGHT) continue;
       this.credit(q, p, 'push');
       const f = 1 + 0.15 * q.frost;   // a fagyott játékost könnyebb lelökni
-      q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN);
+      q.knockback(p.facing * PUSH.VX * f * q.guard, -PUSH.VY * f * q.guard, PUSH.STUN);
       b.src.rumble?.(0.7, 0.5, 180);
       hit = true;
     }
@@ -591,6 +596,14 @@ export class Game {
       ctx.shadowColor = '#fff'; ctx.shadowBlur = ppu * 0.3;
       ctx.fillText(n > 0 ? String(n) : 'Harc!', W / 2, ctx.canvas.height * 0.4);
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
+      if (n > 0) {
+        ctx.fillStyle = '#9fd3ff';
+        ctx.font = `bold ${Math.round(ppu * 0.8)}px system-ui, sans-serif`;
+        ctx.fillText(GAMES[this.kind].name, W / 2, ctx.canvas.height * 0.2);
+        ctx.font = `${Math.round(ppu * 0.32)}px system-ui, sans-serif`;
+        ctx.fillText(GAMES[this.kind].desc, W / 2, ctx.canvas.height * 0.2 + ppu * 0.6);
+      }
     }
     if (this.zone && this.timeLeft > FINALE - 2.5 && !this.finished) {
       ctx.font = `bold ${Math.round(ppu * 0.9)}px system-ui, sans-serif`;
