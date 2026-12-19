@@ -12,7 +12,7 @@ A valódi bútorok teteje lesz a pálya.
 4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni. Ha valamelyik fény rossz színű, elég egy X (ugrás): a kontroller a következő nyomásnál helyreáll.
 5. **Pálya** (pályaválasztó → + Új pálya vagy ✎): két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
-   - **✥ Mozgatás** (6): húzd meg a vonalat, a végpontját vagy a kezdőpontot. A hozzá kapcsolódó vonalak vége vele megy, a végpont beugrik egy másik végpontra vagy vízszintesre (Alt: szabadon). Egy húzás egy Ctrl+Z.
+   - **✥ Mozgatás** (6): húzd meg a vonalat, a végpontját vagy a kezdőpontot. A hozzá kapcsolódó vonalak vége vele megy, a végpont beugrik egy másik végpontra vagy vízszintesre (Alt: szabadon). Üres helyen megfogva (vagy a nyilakkal, Shift: nagyobbat) az **egész pálya** eltolható, ha a kivetítő elmozdult. Egy húzás egy Ctrl+Z.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
@@ -24,7 +24,7 @@ A valódi bútorok teteje lesz a pálya.
 Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya › 3. Harc!); a lépésekre kattintva is lehet ugrani.
 1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt, az időt és a lávát. OPTIONS vagy Enter: tovább.
    - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
-   - **×** a kártya sarkában: kirúgja a játékost. Beépítve jár egy **Nappali – kályha és vitrin** pálya (a nappali fotója alapján; teljes képernyőn illeszkedik, a ✥ Mozgatással finomítható). Ha törlöd, nem jön vissza.
+   - **×** a kártya sarkában: kirúgja a játékost. Beépítve jár egy **Nappali – kályha és vitrin** pálya (meccs közbeni fotó alapján bemérve; a ✥ Mozgatással finomítható). Ha törlöd, nem jön vissza; új változatnál frissül, a saját módosításod „(régi)” néven megmarad.
 2. **Pályaválasztó:** felül a választott játék, a bal felső **◀ Vissza** a lobbiba visz. A mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). A generált pályáknak véletlen stílusa (szigetek, teraszok, lépcső, aréna) és magassága van; a bútorokat megtartja, és csak elérhető platformot tesz. Ugyanaz a pálya minden játékhoz jó.
 3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
 4. **Eredmény után:** gombok, vagy OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.

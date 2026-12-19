@@ -8,7 +8,7 @@ import { WALK_NY, World } from './world';
 type Tool = SegKind | 'spawn' | 'erase' | 'move';
 type Hit = { kind: 'seg' | 'spawn'; index: number } | null;
 /** Mozgatás: a megfogott pontok (a pálya saját pontjai), és hol voltak a fogás pillanatában. */
-type Drag = { pts: Vec[]; orig: Vec[]; grab: Vec; end: boolean; anchor: Vec | null; moved: boolean };
+type Drag = { pts: Vec[]; orig: Vec[]; grab: Vec; end: boolean; anchor: Vec | null; moved: boolean; all?: boolean };
 
 const SNAP_PX = 14;
 /** Ennyi foknál közelebb a vízszinteshez/függőlegeshez a vonal magától beugrik (Alt: kikapcsolva). */
@@ -106,8 +106,8 @@ export class Editor {
   }
 
   // ---- mozgatás ----
-  /** A kurzor alatti végpont (a vele egybeeső végpontokkal együtt), vonal vagy kezdőpont. */
-  private grabAt(): Drag | null {
+  /** A kurzor alatti végpont (a vele egybeeső végpontokkal együtt), vonal vagy kezdőpont; üres helyen az egész pálya. */
+  private grabAt(all = false): Drag | null {
     if (!this.mouse) return null;
     const ends = this.level.segs.flatMap((s) => [s.a, s.b]);
     let best = SNAP_PX, end: Vec | null = null;
@@ -122,7 +122,7 @@ export class Editor {
       return mk([end, ...pts.filter((p) => p !== end)], true, own.length === 1 ? (pts.includes(own[0].a) ? own[0].b : own[0].a) : null);
     }
     const h = this.hitTest();
-    if (!h) return null;
+    if (!h) return all ? { ...mk([...ends, ...this.level.spawns], false), all } : null;
     if (h.kind === 'spawn') return mk([this.level.spawns[h.index]], false);
     const g = this.level.segs[h.index];
     return mk(with_([g.a, g.b]), false);   // a hozzá kapcsolódó vonalak vége is vele megy
@@ -146,10 +146,13 @@ export class Editor {
         else if (this.shift || deg > 90 - AXIS_DEG) tx = d.anchor.x;
       }
     }
-    // A pálya szélén belül marad
+    // Egy elem a pálya szélén belül marad (az egész pálya eltolásánál nincs korlát)
     const xs = d.orig.map((p) => p.x), ys = d.orig.map((p) => p.y);
-    const dx = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), tx - d.grab.x));
-    const dy = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), ty - d.grab.y));
+    let dx = tx - d.grab.x, dy = ty - d.grab.y;
+    if (!d.all) {
+      dx = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), dx));
+      dy = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), dy));
+    }
     if (!d.moved) {
       if (this.pxDist({ x: d.grab.x + dx, y: d.grab.y + dy }, d.grab) < 3) return;
       d.moved = true;
@@ -210,7 +213,7 @@ export class Editor {
     const p = sp.p;
     switch (this.tool) {
       case 'erase': this.erase(); break;
-      case 'move': this.drag = this.grabAt(); break;
+      case 'move': this.drag = this.grabAt(true); break;
       case 'spawn': this.change(() => this.level.spawns.push(p)); break;
       default:
         if (!this.pending) { this.pending = p; break; }
@@ -237,6 +240,15 @@ export class Editor {
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.resize(1.08);
     else if (e.code === 'KeyH') document.body.classList.toggle('hidePanel');
     else if (e.code === 'KeyG') this.generate();
+    else if (this.tool === 'move' && e.code.startsWith('Arrow')) {
+      // Nyilak: az egész pálya finom eltolása (1 képpont, Shift: 10)
+      e.preventDefault();
+      const px = e.shiftKey ? 10 : 1;
+      const dx = e.code === 'ArrowLeft' ? -px : e.code === 'ArrowRight' ? px : 0, dy = e.code === 'ArrowUp' ? -px : e.code === 'ArrowDown' ? px : 0;
+      this.change(() => {
+        for (const p of [...this.level.segs.flatMap((g) => [g.a, g.b]), ...this.level.spawns]) { p.x += dx / innerWidth; p.y += dy / innerHeight; }
+      });
+    }
   }
 
   private setTool(t: Tool) {

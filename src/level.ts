@@ -49,14 +49,32 @@ export function saveNamed(name: string, l: Level) {
 }
 
 const SEEDED = 'kari.presets';
-/** A beépített pályák egyszer bekerülnek a mentettek közé (ha valaki törli, nem jönnek vissza). */
+/** Pálya ujjlenyomata (a beépített pályák frissítéséhez: változtatott-e rajta a felhasználó). */
+export function levelSig(l: Level): number {
+  const v = (p: Vec) => ({ x: p.x, y: p.y });
+  const json = JSON.stringify({ segs: l.segs.map((g) => ({ a: v(g.a), b: v(g.b), kind: g.kind, gen: g.gen })), spawns: l.spawns.map(v), charSize: l.charSize });
+  let h = 5381;
+  for (let i = 0; i < json.length; i++) h = (h * 33 + json.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/**
+ * A beépített pályák bekerülnek a mentettek közé. Ha valaki törli, nem jönnek vissza.
+ * Új változatnál a mentett példány frissül; ha a felhasználó átszerkesztette, az ő változata „(régi)” néven megmarad.
+ */
 export function seedPresets() {
   let seen: string[] = [];
   try { seen = JSON.parse(localStorage.getItem(SEEDED) ?? '[]'); } catch { /* üres */ }
-  for (const [name, l] of Object.entries(PRESETS)) {
-    if (seen.includes(name)) continue;
-    if (!listSaved().includes(name)) saveNamed(name, l);
-    seen.push(name);
+  for (const p of PRESETS) {
+    const key = `${p.name}@${p.version}`;
+    if (seen.includes(key)) continue;
+    seen.push(key);
+    const known = seen.some((k) => k !== key && (k === p.name || k.startsWith(`${p.name}@`)));
+    const had = loadNamed(p.name);
+    if (!known) { if (!had) saveNamed(p.name, p.level); continue; }   // első alkalom (azonos nevű saját pályát nem ír felül)
+    if (!had) continue;                                                // törölte: nem jön vissza
+    if (!p.prev.includes(levelSig(had))) saveNamed(`${p.name} (régi)`, had);
+    saveNamed(p.name, p.level);
   }
   localStorage.setItem(SEEDED, JSON.stringify(seen));
 }
