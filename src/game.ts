@@ -458,7 +458,7 @@ export class Game {
       f.update(this.world, dt);
       if (this.lava && !f.carrier && !f.atHome && f.y > this.lava.y) f.reset();
       for (const { p, src } of this.players) {
-        if (f.carrier || !f.touches(p) || (p === f.droppedBy && f.dropped < REGRAB)) continue;
+        if (f.carrier || !f.touches(p) || (p === f.droppedBy && f.dropped > 0 && f.dropped < REGRAB)) continue;
         if (p.team !== f.team) {
           if (this.flags.some((o) => o.carrier === p)) continue;
           f.carrier = p;

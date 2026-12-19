@@ -86,7 +86,7 @@ export class Flag {
 
   get atHome() { return !this.carrier && this.x === this.home.x && this.y === this.home.y; }
 
-  reset() { this.carrier = null; this.x = this.home.x; this.y = this.home.y; this.vy = 0; this.dropped = 0; }
+  reset() { this.carrier = this.droppedBy = null; this.x = this.home.x; this.y = this.home.y; this.vy = 0; this.dropped = 0; }
 
   drop(x: number, y: number, by: Player | null = null) { this.droppedBy = by; this.carrier = null; this.x = x; this.y = y; this.vy = 0; this.dropped = 0.001; }
 
