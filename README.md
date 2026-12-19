@@ -83,7 +83,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
 - **Baráti tűz** (lobbi: „Lövés talál”, alapból bekapcsolva): a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is. Kikapcsolva csak az ellenfelet. Csapattárs vagy saját magad kiütéséért nem jár pont.
 - **Karácsony 🎄** (a lobbiban kapcsolható, megjegyzi): mikulássapka a figurákon, halk hóesés a háttérben, a lobbi címe „Boldog karácsonyt!”.
-- **Lassított felvétel:** a meccset eldöntő kiütésnél másfél másodpercre lelassul a játék, a kép elsötétül, csak a kiütés helye világos, és tompán szól a hang.
+- **Lassított felvétel:** a meccset eldöntő kiütésnél másfél másodpercre lelassul a játék, a kép elsötétül, csak a kiütés helye világos, és tompán szól a hang. Utána jön a **visszajátszás**: a kiütés előtti 2 másodperc fél sebességgel, majd a lassított rész még egyszer (OPTIONS / Enter / ○: átugorja), és csak azután az eredménytábla.
 
 ## További játékok
 - **Kiütésgyűjtés:** végtelen élet, minden kiütés egy pont. Aki (vagy amelyik csapat) előbb eléri a célt (alapból 10), nyer.

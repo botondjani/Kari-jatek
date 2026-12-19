@@ -1594,7 +1594,7 @@ export class Game {
       ctx.fillText('Utolsó perc! Szűkül a pálya!', W / 2, ctx.canvas.height * 0.3);
       ctx.globalAlpha = 1;
     }
-    if (this.finished && !this.readyForResults) {
+    if (this.finished && !this.readyForResults && this.slow <= 0) {
       ctx.font = `bold ${Math.round(ppu * 1.6)}px system-ui, sans-serif`;
       ctx.fillStyle = '#fff';
       ctx.shadowColor = '#fff'; ctx.shadowBlur = ppu * 0.3;
