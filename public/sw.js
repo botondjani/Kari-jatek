@@ -9,7 +9,9 @@ self.addEventListener('install', (e) => {
     const html = await res.clone().text();
     await cache.put('./', res);
     const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map((m) => './' + m[1]);
-    await cache.addAll([...assets, './manifest.webmanifest', './icon-192.png', './icon-512.png']);
+    // A zenék is (a lejátszó darabokban kéri őket, azokat menet közben nem lehet eltárolni)
+    const music = ['lobby', 'match1', 'match2', 'finale'].map((n) => `./music/${n}.ogg`);
+    await cache.addAll([...assets, ...music, './manifest.webmanifest', './icon-192.png', './icon-512.png']);
     await self.skipWaiting();
   })());
 });
