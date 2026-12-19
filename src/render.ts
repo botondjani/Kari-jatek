@@ -1,3 +1,4 @@
+import { LEGENDS } from './legend';
 import { P, type Player, shieldR } from './player';
 import type { WeaponKind } from './weapons';
 import type { World } from './world';
@@ -329,6 +330,12 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
     case 'grenade': case 'snowball':
       ctx.fillStyle = ctx.shadowColor = kind === 'grenade' ? '#9fd36b' : '#ffffff';
       ctx.beginPath(); ctx.arc(hx, hy, 0.08 * s, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'meteor': case 'storm': case 'hole':
+      ctx.fillStyle = ctx.shadowColor = LEGENDS[kind].color; ctx.shadowBlur = 0.3 * s;
+      ctx.beginPath(); ctx.arc(hx, hy, 0.12 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(hx, hy, 0.05 * s, 0, Math.PI * 2); ctx.fill();
       break;
   }
 }

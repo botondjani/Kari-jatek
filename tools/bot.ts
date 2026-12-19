@@ -84,6 +84,7 @@ export class Bot implements InputSource {
     let ax = ex + enemy.vx * lead * this.skill, ay = ey;
     if (p.weapon === 'snowball') ay -= 0.024 * ax * ax;
     if (p.weapon === 'grenade') [ax, ay] = ballistic(ax, ey, 12, 30);
+    if (p.weapon === 'meteor' || p.weapon === 'storm' || p.weapon === 'hole') [ax, ay] = ballistic(ax, ey, 13, 25);
     const ang = Math.atan2(ay, ax) + (Math.random() - 0.5) * 0.7 * (1.1 - this.skill);
     c.aimX = Math.cos(ang); c.aimY = Math.sin(ang);
     switch (p.weapon) {
@@ -95,6 +96,8 @@ export class Bot implements InputSource {
       case 'boomerang': c.fire = los && d < 7; break;
       case 'glove': c.fire = d < 1.2; break;
       case 'laser': c.fire = los && d < 18; break;
+      // Különleges fegyver: az ellenfél felé dobja (ő maga nem sérül)
+      case 'meteor': case 'storm': case 'hole': c.fire = d > 3 && d < 10; break;
       case 'hook': c.fire = los && d > 2 && d < 8; break;
       // Mászóhorog: ha az ellenfél fölötte van, felhúzza magát hozzá
       case 'grapple': c.fire = enemy.y < p.y - 2 && Math.abs(ex) < 6; break;

@@ -3,7 +3,7 @@ import type { Controls } from './input';
 import { WEAPON_TIME, WEAPONS, type WeaponKind } from './weapons';
 
 /** Mivel találták el: fegyver, lökés, becsúszás vagy eldobott fegyver. */
-export type HitHow = WeaponKind | 'push' | 'slide' | 'toss' | 'meteor' | 'storm' | 'hole';
+export type HitHow = WeaponKind | 'push' | 'slide' | 'toss';
 import { World, WALK_NY, type WSeg } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */

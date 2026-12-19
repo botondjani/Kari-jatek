@@ -1,16 +1,47 @@
 import { crossT } from './pointphys';
 import type { Player } from './player';
 import { P } from './player';
+import type { LegendKind } from './weapons';
 import { World } from './world';
 
-/** Ultraritka különleges csapások: a meccs vége felé legfeljebb kétszer hozza helikopter. */
-export type LegendKind = 'meteor' | 'storm' | 'hole';
-export const LEGENDS: Record<LegendKind, { name: string; hint: string; dur: number }> = {
-  meteor: { name: '☄️ Armageddon!', hint: 'Meteoreső! Bújj be valami alá!', dur: 8 },
-  storm: { name: '⚡ Villámvihar!', hint: 'Villámok csapnak le! Bújj be valami alá!', dur: 6.5 },
-  hole: { name: '🌀 Fekete lyuk!', hint: 'Mindenkit beszív! Fuss előle!', dur: 6 },
+/** Ultraritka különleges fegyverek: a meccs vége felé legfeljebb kétszer hozza helikopter. Aki felveszi, eldobja:
+ *  ahol a jeladó földet ér, ott csap le (a dobót nem éri). color: a jeladó és a fegyver színe. */
+export const LEGENDS: Record<LegendKind, { name: string; hint: string; dur: number; color: string }> = {
+  meteor: { name: '☄️ Armageddon!', hint: 'Meteoreső! Bújj be valami alá!', dur: 5, color: '#ff8a3a' },
+  storm: { name: '⚡ Villámvihar!', hint: 'Villámok csapnak le! Bújj be valami alá!', dur: 3.8, color: '#9fd0ff' },
+  hole: { name: '🌀 Fekete lyuk!', hint: 'Mindent beszív! Fuss előle!', dur: 5, color: '#c080ff' },
 };
-export const LEGEND_KINDS = Object.keys(LEGENDS) as LegendKind[];
+
+/** Eldobott jeladó: ívben repül, ahol vonalat vagy játékost ér (vagy ha letelt az ideje), ott indul a csapás. */
+export class Beacon {
+  dead = false;
+  private age = 0;
+  constructor(readonly owner: Player, readonly kind: LegendKind, public x: number, public y: number, public vx: number, public vy: number) {}
+
+  /** Mozgatás; ha földet ért, a helye. */
+  update(w: World, dt: number, players: Player[]): { x: number; y: number } | null {
+    this.vy += 25 * dt;
+    const x1 = this.x + this.vx * dt, y1 = this.y + this.vy * dt;
+    let t = 1;
+    for (const s of w.segs) { const c = crossT(this.x, this.y, x1, y1, s.ax, s.ay, s.bx, s.by); if (c !== null && c < t) t = c; }
+    this.x += (x1 - this.x) * t * 0.98; this.y += (y1 - this.y) * t * 0.98;
+    const hitP = players.some((q) => q.alive && Math.abs(q.x - this.x) < P.R + 0.2 && this.y > q.y - q.height && this.y < q.y);
+    if (t < 1 || hitP || (this.age += dt) > 2.5 || this.y > w.H + 1 || this.x < -1 || this.x > w.W + 1) {
+      this.dead = true;
+      return { x: Math.max(0, Math.min(w.W, this.x)), y: Math.min(this.y, w.H) };
+    }
+    return null;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, s: number, time: number) {
+    const c = LEGENDS[this.kind].color, r = (0.13 + 0.03 * Math.sin(time * 20)) * s;
+    ctx.save();
+    ctx.fillStyle = ctx.shadowColor = c; ctx.shadowBlur = 0.4 * s;
+    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(this.x * s, this.y * s, r * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
 
 const HELI = { Y: 1.5, V: 4.5, LOWER: 1.3 };
 const GOLD = 0.6;
@@ -144,7 +175,7 @@ export class Heli {
 /** Meteor: ferdén zuhan, az első vonalba (vagy játékosba) csapódva felrobban. */
 export class Meteor {
   dead = false;
-  constructor(public x: number, public y: number, public vx: number, public vy: number) {}
+  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
 
   /** Mozgatás; ha becsapódott, a helye. */
   update(w: World, dt: number, players: Player[]): { x: number; y: number } | null {
@@ -165,13 +196,15 @@ export class Meteor {
 
   draw(ctx: CanvasRenderingContext2D, s: number) {
     const m = Math.hypot(this.vx, this.vy), ux = this.vx / m, uy = this.vy / m;
+    // Csóva: két áttetsző vonal (színátmenet és elmosás nélkül, hogy sok meteor se lassítson)
     ctx.save();
-    const g = ctx.createLinearGradient(this.x * s, this.y * s, (this.x - ux * 1.6) * s, (this.y - uy * 1.6) * s);
-    g.addColorStop(0, 'rgba(255,170,60,0.9)'); g.addColorStop(1, 'rgba(255,80,20,0)');
-    ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineWidth = 0.22 * s;
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#ff7a2a';
+    ctx.globalAlpha = 0.35; ctx.lineWidth = 0.24 * s;
     ctx.beginPath(); ctx.moveTo(this.x * s, this.y * s); ctx.lineTo((this.x - ux * 1.6) * s, (this.y - uy * 1.6) * s); ctx.stroke();
-    ctx.fillStyle = '#fff0c0'; ctx.shadowColor = '#ff8030'; ctx.shadowBlur = 0.5 * s;
-    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, 0.14 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.8; ctx.lineWidth = 0.12 * s;
+    ctx.beginPath(); ctx.moveTo(this.x * s, this.y * s); ctx.lineTo((this.x - ux * 0.8) * s, (this.y - uy * 0.8) * s); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff0c0';
+    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, 0.15 * s, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 }
@@ -183,9 +216,9 @@ export function firstLineBelowTop(w: World, x: number) {
   return -1 + (w.H + 3) * t;
 }
 
-/** Villám: figyelmeztető jel a célpont fölött, majd lecsapás az utolsó helyén. */
-export interface Bolt { target: Player; t: number; x: number; locked: boolean }
-export const BOLT = { WARN: 1.3, LOCK: 0.35, DMG: 45, HALF: 0.55 };
+/** Villám: előbb figyelmeztető jel (WARN mp), aztán lecsap x-nél; HALF félszélességben sebez. */
+export interface Bolt { t: number; x: number; owner: Player }
+export const BOLT = { WARN: 0.8, DMG: 50, HALF: 0.8 };
 
 /** A villám figyelmeztetése: villódzó célkereszt és szaggatott vonal az égből. */
 export function drawBoltWarning(ctx: CanvasRenderingContext2D, s: number, b: Bolt, y: number, time: number) {
@@ -239,5 +272,17 @@ export function drawHole(ctx: CanvasRenderingContext2D, s: number, x: number, y:
   }
   ctx.fillStyle = '#000'; ctx.shadowColor = '#c080ff'; ctx.shadowBlur = 0.6 * s;
   ctx.beginPath(); ctx.arc(0, 0, r * s, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Meteoreső területe: halvány vörös sáv a kép tetejétől az aljáig, lüktető szélekkel. */
+export function drawMeteorZone(ctx: CanvasRenderingContext2D, s: number, x0: number, x1: number, time: number, k: number) {
+  const H = ctx.canvas.height;
+  ctx.save();
+  ctx.globalAlpha = 0.12 * k; ctx.fillStyle = '#ff5020';
+  ctx.fillRect(x0 * s, 0, (x1 - x0) * s, H);
+  ctx.globalAlpha = (0.35 + 0.25 * Math.sin(time * 8)) * k; ctx.strokeStyle = '#ff7a2a'; ctx.lineWidth = Math.max(2, 0.05 * s);
+  ctx.setLineDash([0.3 * s, 0.2 * s]);
+  ctx.beginPath(); ctx.moveTo(x0 * s, 0); ctx.lineTo(x0 * s, H); ctx.moveTo(x1 * s, 0); ctx.lineTo(x1 * s, H); ctx.stroke();
   ctx.restore();
 }

@@ -239,19 +239,36 @@ function currentMood() {
   return 'match';
 }
 
+/** Ha meccs közben tartósan 45 FPS alá esik, kikapcsoljuk a ragyogást (shadowBlur: a legdrágább rajzolás). */
+let slowT = 0, slowN = 0, lowFx = false;
+function watchFps(dt: number) {
+  if (lowFx || screen !== 'match' || dt > 0.25) return;
+  slowT += dt; slowN++;
+  if (slowT < 2) return;
+  if (slowT / slowN > 1 / 45) {
+    lowFx = true;
+    Object.defineProperty(ctx, 'shadowBlur', { get: () => 0, set: () => {} });
+  }
+  slowT = slowN = 0;
+}
+
 let last = performance.now(), acc = 0;
 function frame(t: number) {
-  acc += Math.min(0.1, (t - last) / 1000);
+  const dt = (t - last) / 1000;
+  watchFps(dt);
+  acc += Math.min(0.1, dt);
   last = t;
-  while (acc >= DT) { step(DT); acc -= DT; }
+  let stepped = false;
+  while (acc >= DT) { step(DT); acc -= DT; stepped = true; }
   setMood(currentMood(), game?.intensity ?? 0);
-  draw();
+  // 60-nál gyorsabb kijelzőn nincs mit újrarajzolni, ha nem lépett a játék
+  if (stepped) draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
-(window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; } };
+(window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; }, get lowFx() { return lowFx; } };
 setScreen('lobby');
 
 // Offline működés (csak a kész, élesített változatban)

@@ -1,4 +1,5 @@
-export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword' | 'boomerang' | 'hammer' | 'banana' | 'hook' | 'grapple' | 'glove' | 'laser';
+export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword' | 'boomerang' | 'hammer' | 'banana' | 'hook' | 'grapple' | 'glove' | 'laser'
+  | 'meteor' | 'storm' | 'hole';
 
 /** ammo: ennyi lövés után elfogy (a közelharci fegyverek és a bumeráng nem fogynak, csak lejárnak).
  *  Hógolyócsatában a hógolyó végtelen és nem jár le. */
@@ -16,11 +17,19 @@ export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo:
   grapple: { name: 'Mászóhorog', cooldown: 0.5, ammo: 4 },
   glove: { name: 'Bokszkesztyű', cooldown: 0.5, ammo: Infinity },
   laser: { name: 'Lézer', cooldown: 0.6, ammo: 5, weight: 0.35 },
+  // Különleges fegyverek: csak a helikopteres arany ládából (weight 0), egyszer lehet eldobni, és ahol földet ér, ott csap le
+  meteor: { name: 'Armageddon', cooldown: 0.5, ammo: 1, weight: 0 },
+  storm: { name: 'Villámvihar', cooldown: 0.5, ammo: 1, weight: 0 },
+  hole: { name: 'Fekete lyuk', cooldown: 0.5, ammo: 1, weight: 0 },
 };
 /** A felvett fegyver ennyi idő után magától eltűnik. */
 export const WEAPON_TIME = 15;
 
-export const WEAPON_KINDS = Object.keys(WEAPONS) as WeaponKind[];
+/** A ládából jövő (nem különleges) fegyverek. */
+export const WEAPON_KINDS = (Object.keys(WEAPONS) as WeaponKind[]).filter((k) => WEAPONS[k].weight !== 0);
+export type LegendKind = 'meteor' | 'storm' | 'hole';
+export const LEGEND_KINDS: LegendKind[] = ['meteor', 'storm', 'hole'];
+export const isLegend = (k: WeaponKind | null): k is LegendKind => (LEGEND_KINDS as (WeaponKind | null)[]).includes(k);
 
 export function randomWeapon(except: WeaponKind | null): WeaponKind {
   const pool = WEAPON_KINDS.filter((k) => k !== except), w = (k: WeaponKind) => WEAPONS[k].weight ?? 1;

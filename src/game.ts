@@ -4,13 +4,13 @@ import { closestSegSeg, distPointSeg } from './geom';
 import { crossT } from './pointphys';
 import { type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
-import { BOLT, type Bolt, drawBoltWarning, drawHole, firstLineBelowTop, Heli, LEGEND_KINDS, LEGENDS, type LegendKind, Lightning, Meteor } from './legend';
+import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Hook, HOOK, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
-import { randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
+import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
 import type { World } from './world';
 
 const PUSH = { REACH: 0.85, HEIGHT: 0.9, VX: 8, VY: 4.5, STUN: 0.22 };
@@ -62,12 +62,16 @@ const EVENTS: Record<EventKind, { name: string; dur: number }> = {
 };
 /** Különleges szállítmány: az első, ha a meccs intenzitása eléri FIRST-öt, a második SECOND-nál, legalább GAP mp-cel később. */
 const LEGEND = { FIRST: 0.55, SECOND: 0.8, GAP: 40, COUNT: 2 };
-/** Meteoreső: másodpercenként RATE meteor (22 egység széles képre), R sugarú robbanás. */
-const METEOR = { RATE: 7, R: 1.3 };
-/** Villámvihar: ekkor csapnak le a körök (a felvételtől számítva). */
-const STORM_ROUNDS = [0.6, 2.6, 4.6];
-/** Fekete lyuk: V a legnagyobb sodrás, R-en túl alig húz; CORE-on belül TICK másodpercenként sebez. */
-const HOLE = { V: 7.5, R: 16, CORE: 1.1, TICK: 0.35, DMG: 14, SIZE: 0.55 };
+/** Meteoreső: a becsapódás körül ±HALF szélesen, másodpercenként RATE meteor, R sugarú robbanások. */
+const METEOR = { RATE: 11, HALF: 4, R: 1.3 };
+/** Villámvihar: COUNT villám a becsapódás körül ±HALF szélesen (az első pont oda), egyenletesen elosztva. */
+const STORM = { COUNT: 9, HALF: 3.5 };
+/** Fekete lyuk: a becsapódás fölött; V a legnagyobb sodrás, R-en túl nem húz; CORE-on belül TICK másodpercenként sebez. */
+const HOLE = { V: 10, R: 8, CORE: 1.1, TICK: 0.3, DMG: 15, SIZE: 0.55, LIFT: 1.4 };
+/** A különleges fegyvert eddig lehet a kézben tartani. */
+const LEGEND_HOLD = 30;
+/** Egy épp tartó csapás: hol, ki dobta, mikor kezdődött; acc/tick: meteor-adagoló, sebzés-időzítő. */
+interface Power { kind: LegendKind; owner: Player; x: number; y: number; at: number; acc: number; tick: number; next: number }
 const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26;
 
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
@@ -121,13 +125,12 @@ export class Game {
   private engines = new Map<object, ReturnType<typeof engine>>();
   /** Különleges szállítmány: helikopter az arany ládával, az épp tartó csapás és részei. */
   heli: Heli | null = null;
-  power: { kind: LegendKind; owner: Player; at: number } | null = null;
+  beacons: Beacon[] = [];
+  powers: Power[] = [];
   meteors: Meteor[] = [];
   bolts: Bolt[] = [];
   private legendsLeft = LEGEND.COUNT;
   private nextLegend = 0;
-  private meteorAcc = 0;
-  private holeTick = 0;
   private legendBanner: { text: string; sub: string; at: number } | null = null;
   private nextPlane = PLANE_FIRST;
   /** A szűkülő pálya közepe: a kép közepéhez legközelebbi járható pont. */
@@ -588,6 +591,14 @@ export class Game {
         sfx.throw(this.pan(p.x));
         break;
       }
+      case 'meteor': case 'storm': case 'hole': {
+        // Jeladó: oda dobja, ahová céloz; ahol földet ér, ott indul a csapás
+        let gx = ax, gy = p.aiming ? ay : -0.6;
+        const m = Math.hypot(gx, gy); gx /= m; gy /= m;
+        this.beacons.push(new Beacon(p, p.weapon, sx, sy, gx * 13 + p.vx * 0.4, gy * 13 + p.vy * 0.2));
+        sfx.throw(this.pan(p.x));
+        break;
+      }
       case 'boomerang':
         this.booms.push(new Boomerang(p, sx + ax * 0.3, sy + ay * 0.3, ax * 15 + p.vx * 0.3, ay * 15));
         p.away = true;
@@ -953,17 +964,16 @@ export class Game {
     this.crates = this.crates.filter((c) => !c.gone);
   }
 
-  private get holeY() { return this.world.H * 0.42; }
   /** A fekete lyuk megjelenése és eltűnése (0..1). */
-  private get holeFade() {
-    const t = this.power ? this.time - this.power.at : 0;
+  private holeFade(pw: Power) {
+    const t = this.time - pw.at;
     return Math.max(0, Math.min(1, t * 2, (LEGENDS.hole.dur - t) * 2));
   }
 
-  /** Különleges szállítmány: a meccs vége felé helikopter hoz arany ládát; aki felveszi, a többiekre csapást mér. */
+  /** Különleges szállítmány: a meccs vége felé helikopter hoz arany ládát; benne különleges fegyver, amit oda lehet dobni, ahová akarod. */
   private updateLegend(dt: number) {
     const W = this.world.W;
-    if (!this.heli && !this.power && this.legendsLeft > 0 && !this.noCrates && this.kind !== 'practice' && this.time >= this.nextLegend
+    if (!this.heli && this.legendsLeft > 0 && !this.noCrates && this.kind !== 'practice' && this.time >= this.nextLegend
       && this.intensity >= (this.legendsLeft === LEGEND.COUNT ? LEGEND.FIRST : LEGEND.SECOND) && this.world.segs.some((s) => s.walkable)) {
       const z = this.zone ?? [0, W];
       let x = (z[0] + z[1]) / 2;
@@ -973,7 +983,7 @@ export class Game {
       }
       this.heli = new Heli(this.world, x);
       this.legendsLeft--; this.nextLegend = this.time + LEGEND.GAP;
-      this.legendBanner = { text: '🚁 Különleges szállítmány!', sub: 'Aki elsőnek felveszi az arany ládát, csapást mér a többiekre', at: this.time };
+      this.legendBanner = { text: '🚁 Különleges szállítmány!', sub: 'Az arany ládában különleges fegyver van: szerezd meg!', at: this.time };
       sfx.siren();
     }
     const h = this.heli;
@@ -985,34 +995,49 @@ export class Game {
       const c = h.crate;
       if (!c.taken && this.lava && c.y > this.lava.y + 0.3) c.taken = true;
       for (const s of this.players) {
-        if (c.taken || !s.p.alive || Math.hypot(s.p.x - c.cx, s.p.y - 0.5 - c.cy) > 0.8) continue;
+        const p = s.p;
+        if (c.taken || !p.alive || Math.hypot(p.x - c.cx, p.y - 0.5 - c.cy) > 0.8) continue;
+        // A kézben lévő fegyver helyére kerül; sokáig nála maradhat, és csak egyszer lehet eldobni
         c.taken = true;
-        this.startPower(s.p);
-        this.effects.push(new Sparks(c.cx, c.cy, '#ffd75a', 24, 9, 0.6));
+        const kind = LEGEND_KINDS[Math.floor(Math.random() * LEGEND_KINDS.length)];
+        p.pickUp(kind); p.weaponTime = LEGEND_HOLD;
+        this.legendBanner = { text: `${s.name}: ${LEGENDS[kind].name}`, sub: 'Dobd oda, ahová akarod! (célzás: jobb kar)', at: this.time };
+        this.effects.push(new Sparks(c.cx, c.cy, '#ffd75a', 24, 9, 0.6), new FloatText(WEAPONS[kind].name, p.x, p.y - 1.3, '#ffd75a'));
+        sfx.fanfare();
         s.src.rumble?.(0.6, 1, 300);
       }
       if (c.taken && h.gone(this.world)) { this.engines.get(h)?.stop(); this.engines.delete(h); this.heli = null; }
     }
 
-    const pw = this.power;
-    if (pw) {
-      const t = this.time - pw.at, dur = LEGENDS[pw.kind].dur, targets = this.targetsFor(pw.owner).filter((q) => q.alive);
-      if (pw.kind === 'meteor' && t > 0.8 && t < dur) {
-        for (this.meteorAcc += dt * METEOR.RATE * (W / 22); this.meteorAcc >= 1; this.meteorAcc--) {
-          this.meteors.push(new Meteor(Math.random() * (W + 4) - 2, -1 - Math.random() * 2, (Math.random() - 0.5) * 4, 12 + Math.random() * 5));
+    // Eldobott jeladók: ahol földet érnek, ott indul a csapás
+    for (const b of this.beacons) {
+      const at = b.update(this.world, dt, this.targetsFor(b.owner));
+      if (at) this.startPower(b.owner, b.kind, at.x, at.y);
+    }
+    this.beacons = this.beacons.filter((b) => !b.dead);
+
+    for (const pw of this.powers) {
+      const t = this.time - pw.at, dur = LEGENDS[pw.kind].dur;
+      if (pw.kind === 'meteor' && t > 0.5 && t < dur) {
+        for (pw.acc += dt * METEOR.RATE; pw.acc >= 1; pw.acc--) {
+          const x = pw.x + (Math.random() * 2 - 1) * METEOR.HALF;
+          this.meteors.push(new Meteor(pw.owner, x, -1 - Math.random() * 2, (Math.random() - 0.5) * 2, 13 + Math.random() * 4));
         }
       }
-      if (pw.kind === 'storm') {
-        for (const r of STORM_ROUNDS) if (t >= r && t - dt < r) for (const q of targets) this.bolts.push({ target: q, t: BOLT.WARN, x: q.x, locked: false });
+      if (pw.kind === 'storm' && pw.next < STORM.COUNT && t >= 0.25 + pw.next * ((dur - 1.2) / STORM.COUNT)) {
+        // Az első pont oda, a többi a környékre, váltakozva jobbra-balra
+        const i = pw.next++, side = i % 2 ? 1 : -1, d = i === 0 ? 0 : (0.3 + 0.7 * Math.random()) * STORM.HALF * side;
+        this.bolts.push({ t: BOLT.WARN, x: Math.max(0.2, Math.min(W - 0.2, pw.x + d)), owner: pw.owner });
       }
       if (pw.kind === 'hole' && t < dur) {
-        const hx = W / 2, hy = this.holeY, k = this.holeFade;
-        const tick = (this.holeTick -= dt) <= 0;
-        if (tick) this.holeTick = HOLE.TICK;
-        for (const q of targets) {
-          const dx = hx - q.x, dy = hy - (q.y - 0.5), d = Math.hypot(dx, dy) || 0.01;
-          const v = HOLE.V * k * Math.max(0.15, 1 - d / HOLE.R);
-          q.drift.x = (dx / d) * v; q.drift.y = (dy / d) * v * 0.7;
+        const hy = pw.y - HOLE.LIFT, k = this.holeFade(pw), tick = (pw.tick -= dt) <= 0;
+        if (tick) pw.tick = HOLE.TICK;
+        for (const q of this.targetsFor(pw.owner)) {
+          if (!q.alive) continue;
+          const dx = pw.x - q.x, dy = hy - (q.y - 0.5), d = Math.hypot(dx, dy) || 0.01;
+          if (d > HOLE.R) continue;
+          const v = HOLE.V * k * (1 - d / HOLE.R) ** 0.5;
+          q.drift.x = (dx / d) * v; q.drift.y = (dy / d) * v * 0.8;
           if (tick && d < HOLE.CORE) {
             this.credit(q, pw.owner, 'hole');
             q.hurt(HOLE.DMG, (Math.random() - 0.5) * 6, -3, 0.2);
@@ -1020,50 +1045,41 @@ export class Game {
           }
         }
       }
-      if (t >= dur && !this.meteors.length && !this.bolts.length) {
-        if (pw.kind === 'hole') {
-          // Összeomlik: mindenkit kifelé lök (sebzés nélkül)
-          const hx = W / 2, hy = this.holeY;
-          this.effects.push(new Blast(hx, hy, 3), new Shockwave(hx, hy, 6));
-          sfx.explosion(this.pan(hx)); this.addShake(0.8);
-          for (const q of targets) {
-            const dx = q.x - hx, dy = q.y - 0.5 - hy, d = Math.hypot(dx, dy) || 0.01;
-            if (d < 6) q.knockback((dx / d) * 9 * (1 - d / 6) + Math.sign(dx) * 2, -5, 0.3);
-          }
+      if (pw.kind === 'hole' && t >= dur) {
+        // Összeomlik: a közelieket kifelé löki (sebzés nélkül)
+        const hy = pw.y - HOLE.LIFT;
+        this.effects.push(new Blast(pw.x, hy, 3), new Shockwave(pw.x, hy, 6));
+        sfx.explosion(this.pan(pw.x)); this.addShake(0.8);
+        for (const q of this.targetsFor(pw.owner)) {
+          const dx = q.x - pw.x, dy = q.y - 0.5 - hy, d = Math.hypot(dx, dy) || 0.01;
+          if (q.alive && d < 6) q.knockback((dx / d) * 9 * (1 - d / 6) + (Math.sign(dx) || 1) * 2, -5, 0.3);
         }
-        this.power = null;
       }
     }
+    this.powers = this.powers.filter((pw) => this.time - pw.at < LEGENDS[pw.kind].dur);
     for (const m of this.meteors) {
-      const hit = m.update(this.world, dt, this.power ? this.targetsFor(this.power.owner) : []);
-      if (hit) this.meteorBlast(hit.x, hit.y);
+      const hit = m.update(this.world, dt, this.targetsFor(m.owner));
+      if (hit) this.meteorBlast(m.owner, hit.x, hit.y);
     }
     this.meteors = this.meteors.filter((m) => !m.dead);
-    for (const b of this.bolts) {
-      if (!b.locked) { if (b.target.alive) b.x = b.target.x; if (b.t < BOLT.LOCK) b.locked = true; }
-      if ((b.t -= dt) <= 0) this.strike(b.x);
-    }
+    for (const b of this.bolts) if ((b.t -= dt) <= 0) this.strike(b.owner, b.x);
     this.bolts = this.bolts.filter((b) => b.t > 0);
   }
 
-  /** Aki felvette az arany ládát: véletlen csapás a többiekre (őt magát nem éri). */
-  private startPower(p: Player) {
-    const kind = LEGEND_KINDS[Math.floor(Math.random() * LEGEND_KINDS.length)];
-    this.power = { kind, owner: p, at: this.time };
-    this.meteorAcc = 0; this.holeTick = 0;
-    const name = this.players.find((s) => s.p === p)?.name ?? '';
-    this.legendBanner = { text: LEGENDS[kind].name, sub: `${LEGENDS[kind].hint} (${name} hívta)`, at: this.time };
-    this.effects.push(new FloatText('★', p.x, p.y - 1.4, '#ffd75a'));
-    sfx.fanfare();
-    this.addShake(0.5);
+  /** A jeladó földet ért: ott indul a csapás. */
+  private startPower(owner: Player, kind: LegendKind, x: number, y: number) {
+    this.powers.push({ kind, owner, x, y, at: this.time, acc: 0, tick: 0, next: 0 });
+    const name = this.players.find((s) => s.p === owner)?.name ?? '';
+    this.legendBanner = { text: LEGENDS[kind].name, sub: `${LEGENDS[kind].hint} (${name} dobta)`, at: this.time };
+    this.effects.push(new Ring(x, y - 0.3, LEGENDS[kind].color));
+    sfx.siren();
+    this.addShake(0.4);
   }
 
-  private meteorBlast(x: number, y: number) {
-    const owner = this.power?.owner;
-    this.effects.push(new Blast(x, y, METEOR.R), new Sparks(x, y, '#ff9040', 12, 9, 0.5, 15));
+  private meteorBlast(owner: Player, x: number, y: number) {
+    this.effects.push(new Blast(x, y, METEOR.R), new Sparks(x, y, '#ff9040', 10, 9, 0.5, 15));
     sfx.meteor(this.pan(x));
     this.addShake(0.2);
-    if (!owner) return;
     for (const s of this.players) {
       const q = s.p;
       if (!q.alive || q.invuln > 0 || !this.canHit(owner, q) || q === owner) continue;
@@ -1076,18 +1092,17 @@ export class Game {
   }
 
   /** Villám x-nél: az első vonalig csap le, ami fölött áll (alatta elbújva nem éri). */
-  private strike(x: number) {
-    const y = firstLineBelowTop(this.world, x), owner = this.power?.owner;
+  private strike(owner: Player, x: number) {
+    const y = firstLineBelowTop(this.world, x);
     this.effects.push(new Lightning(x, y), new Sparks(x, y, '#bfe0ff', 14, 8, 0.4));
     sfx.thunder(this.pan(x));
-    this.addShake(0.6);
-    if (!owner) return;
+    this.addShake(0.5);
     for (const s of this.players) {
       const q = s.p;
       if (!q.alive || q.invuln > 0 || !this.canHit(owner, q) || q === owner) continue;
       if (Math.abs(q.x - x) > BOLT.HALF || q.y - q.height > y + 0.05) continue;
       this.credit(q, owner, 'storm');
-      q.hurt(BOLT.DMG, (Math.sign(q.x - x) || 1) * 3, -7, 0.4);
+      q.hurt(BOLT.DMG, (Math.sign(q.x - x) || 1) * 4, -7, 0.4);
       s.src.rumble?.(1, 1, 300);
     }
   }
@@ -1276,7 +1291,10 @@ export class Game {
       const m = this.shake * this.shake * 0.25 * ppu;
       ctx.translate((Math.random() - 0.5) * 2 * m, (Math.random() - 0.5) * 2 * m);
     }
-    if (this.power?.kind === 'hole') drawHole(ctx, ppu, this.world.W / 2, this.holeY, HOLE.SIZE, this.time, this.holeFade);
+    for (const pw of this.powers) {
+      if (pw.kind === 'hole') drawHole(ctx, ppu, pw.x, pw.y - HOLE.LIFT, HOLE.SIZE, this.time, this.holeFade(pw));
+      if (pw.kind === 'meteor') drawMeteorZone(ctx, ppu, pw.x - METEOR.HALF, pw.x + METEOR.HALF, this.time, Math.min(1, (LEGENDS.meteor.dur - (this.time - pw.at)) * 2));
+    }
     for (const c of this.crates) c.draw(ctx, ppu, this.time);
     for (const pl of this.planes) pl.draw(ctx, ppu, this.time);
     if (this.heli) {
@@ -1293,6 +1311,7 @@ export class Game {
     for (const sh of this.shots) sh.draw(ctx, ppu);
     for (const b of this.booms) b.draw(ctx, ppu);
     for (const m of this.meteors) m.draw(ctx, ppu);
+    for (const b of this.beacons) b.draw(ctx, ppu, this.time);
     for (const b of this.bolts) drawBoltWarning(ctx, ppu, b, firstLineBelowTop(this.world, b.x), this.time);
     this.lava?.draw(ctx, ppu, this.time);
     for (const e of this.effects) e.draw(ctx, ppu);
