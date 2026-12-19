@@ -8,6 +8,18 @@ import type { World } from './world';
 /** Pont távolsága a játékos testétől (kapszula); a kilógó végtagok miatt kicsit bővebb. */
 export const bodyDist = (x: number, y: number, q: Player) => distPointSeg(x, y, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
 
+/** Az x0→x1 úton az első (a kiindulóponthoz legközelebbi) eltalált játékos és a találat helye. */
+function firstHit(x0: number, y0: number, x1: number, y1: number, targets: Player[], r: number) {
+  let best: { q: Player; x: number; y: number; d: number } | null = null;
+  for (const q of targets) {
+    const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
+    if (c.d2 >= r * r) continue;
+    const d = Math.hypot(c.x1 - x0, c.y1 - y0);
+    if (!best || d < best.d) best = { q, x: c.x1, y: c.y1, d };
+  }
+  return best;
+}
+
 export type ShotKind = 'bullet' | 'pellet' | 'snowball';
 
 /** Lövedék: egyenes vagy enyhén ívelő pálya, a tömör vonalakon megáll, az átjárhatón átrepül. */
@@ -49,10 +61,8 @@ export class Shot {
     if (tWall < 1) { x1 = x0 + (x1 - x0) * tWall; y1 = y0 + (y1 - y0) * tWall; }
     // A kapszulán túl a kilógó kar és láb is számít (futás közben ~0,3-ig ér ki)
     const r = P.R + (this.kind === 'snowball' ? 0.12 : 0.1);
-    for (const q of targets) {
-      const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
-      if (c.d2 < r * r) { this.dead = true; this.x = c.x1; this.y = c.y1; return q; }
-    }
+    const h = firstHit(x0, y0, x1, y1, targets, r);
+    if (h) { this.dead = true; this.x = h.x; this.y = h.y; return h.q; }
     this.x = x1; this.y = y1;
     if (tWall < 1) this.hitWall = true;
     if (tWall < 1 || this.y > w.H + 2 || this.x < -2 || this.x > w.W + 2) this.dead = true;
@@ -316,10 +326,8 @@ export class Hook {
       if (t !== null && t < tWall) tWall = t;
     }
     const ex = x0 + (x1 - x0) * tWall, ey = y0 + (y1 - y0) * tWall;
-    for (const q of targets) {
-      const c = closestSegSeg(x0, y0, ex, ey, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
-      if (c.d2 < (P.R + 0.15) ** 2) { this.x = c.x1; this.y = c.y1; this.state = 'back'; return q; }
-    }
+    const h = firstHit(x0, y0, ex, ey, targets, P.R + 0.15);
+    if (h) { this.x = h.x; this.y = h.y; this.state = 'back'; return h.q; }
     this.x = ex; this.y = ey;
     this.dist += Math.hypot(ex - x0, ey - y0);
     if (tWall < 1) {

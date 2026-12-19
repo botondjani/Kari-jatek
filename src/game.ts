@@ -29,8 +29,8 @@ const GLOVE = { REACH: 1.3, DMG: 12, VX: 16, VY: 8, STUN: 0.4 };
 const YANK = { V: 13, UP: 4, DMG: 10 };
 /** Saját lövedéke ennyi idő után (ha visszajön, visszapattan) a dobót is eltalálja. */
 const SELF_GRACE = 0.3;
-/** Lézer: azonnali sugár, a tömör vonalakon (és a buborékpajzson) legfeljebb BOUNCES-szor pattan. */
-const LASER = { DMG: 50, KB: 7, RANGE: 45, BOUNCES: 3 };
+/** Lézer: azonnali sugár, a tömör vonalakon (és a buborékpajzson) legfeljebb BOUNCES-szor pattan; a lövőt csak SELF_MIN út után találhatja el. */
+const LASER = { DMG: 50, KB: 7, RANGE: 45, BOUNCES: 3, SELF_MIN: 1.5 };
 /** Repülő: az első ennyi idő után, utána a játékosszámtól függően: 2 játékosnál PLANE_BASE..1,5×PLANE_BASE másodpercenként,
  *  többnél sűrűbben (4: ~10–14 mp, 6: ~7–11 mp). Annyi ládát dob, ahány élő játékosnál nincs fegyver (legalább egyet);
  *  egyszerre legfeljebb játékosszám + 1 láda lehet kint. */
@@ -387,7 +387,12 @@ export class Game {
   }
 
   /** Találat rögzítése a kiütés jóváírásához. */
-  private credit(target: Player, by: Player, how: HitHow) { target.lastHitBy = by; target.lastHitAt = this.time; target.lastHitHow = how; }
+  private credit(target: Player, by: Player, how: HitHow) {
+    // Saját vagy csapattárs találata nem veszi el a friss ellenfél-találat jóváírását
+    const prev = target.lastHitBy;
+    if (!this.isEnemy(by, target) && prev && this.isEnemy(prev, target) && this.time - target.lastHitAt < CREDIT_TIME) return;
+    target.lastHitBy = by; target.lastHitAt = this.time; target.lastHitHow = how;
+  }
 
   /** Versenyzők: egyéniben a játékosok, csapatban a csapatok. */
   private contenders(): Map<number, Player[]> {
@@ -763,8 +768,8 @@ export class Game {
     for (const g of this.grenades) {
       g.update(this.world, dt);
       if (g.bounced) sfx.bounce(this.pan(g.x));
-      // Másba csapódva azonnal robban (a dobójába nem: őt csak az időzített robbanás sebzi)
-      if (this.targetsFor(g.owner).some((q) => distPointSeg(g.x, g.y, q.x, q.y - q.height + P.R, q.x, q.y - P.R) < P.R + 0.12)) g.fuse = 0;
+      // Ellenfélbe csapódva azonnal robban (csapattársba és a dobójába nem: őket csak a robbanás sebzi)
+      if (this.targetsFor(g.owner).filter((q) => this.isEnemy(g.owner, q)).some((q) => distPointSeg(g.x, g.y, q.x, q.y - q.height + P.R, q.x, q.y - P.R) < P.R + 0.12)) g.fuse = 0;
       if (g.exploded) this.explode(g);
     }
     this.grenades = this.grenades.filter((g) => !g.exploded);
@@ -809,6 +814,7 @@ export class Game {
       for (const s of this.players) {
         const q = s.p;
         if (pe.used || !q.alive || !q.grounded || (q === pe.owner && pe.age < 0.6) || !pe.touches(q)) continue;
+        if (q === pe.owner ? !this.settings.ff : !this.canHit(pe.owner, q)) continue;   // baráti tűz nélkül csak az ellenfél csúszik el
         const dir = Math.abs(q.vx) > 0.5 ? Math.sign(q.vx) : q.facing;
         if (!q.trip(dir)) continue;
         q.vx = dir * 7; q.vy = -8;   // a lába kicsúszik alóla
@@ -1019,7 +1025,7 @@ export class Game {
       // Az első játékos a sugár útjában (a tükrözés utáni szakaszon a lövő is)
       let hit: Player | null = null, hd = t * left;
       for (const q of this.targetsFor(shooter, true)) {
-        if (q === skip) continue;
+        if (q === skip || (q === p && LASER.RANGE - left < LASER.SELF_MIN)) continue;
         const c = closestSegSeg(x, y, x + dx * hd, y + dy * hd, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
         if (c.d2 < (P.R + 0.08) ** 2) { hit = q; hd = Math.hypot(c.x1 - x, c.y1 - y); }
       }
