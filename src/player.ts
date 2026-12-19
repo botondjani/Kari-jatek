@@ -25,6 +25,7 @@ export const P = {
   WALLJUMP_LOCK: 0.18,
   COYOTE: 0.1,
   BUFFER: 0.12,
+  POP: 0.3,
   DROP: 0.1,       // ennyi ideig nem áll meg átjárható platformon (épp átér rajta, az alatta lévőn már megáll)
   DROP_V: 8,       // átesés kezdősebessége lefelé
   SNAP: 0.3,
@@ -112,6 +113,8 @@ export class Player {
   /** A fegyverben maradt lövések, és meddig tart még (utána eltűnik). */
   ammo = 0;
   weaponTime = 0;
+  /** Felvétel után: a fegyver egy pillanatra nagyobb (felugrik a kézbe). */
+  pop = 0;
   /** Ebben a lépésben fogyott el vagy járt le a fegyvere. */
   lostWeapon = false;
   /** Becsúszás: hátralévő idő és irány; kiket gáncsolt már el ebben a csúszásban. */
@@ -214,7 +217,7 @@ export class Player {
   }
 
   pickUp(w: WeaponKind) {
-    this.weapon = w; this.weaponCd = 0.15; this.ammo = WEAPONS[w].ammo; this.weaponTime = WEAPON_TIME;
+    this.weapon = w; this.weaponCd = 0.15; this.ammo = WEAPONS[w].ammo; this.weaponTime = WEAPON_TIME; this.pop = P.POP;
     this.away = this.pound = false; this.windup = 0;
   }
 
@@ -306,6 +309,7 @@ export class Player {
     }
     this.prevSlide = c.slide;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
+    this.pop = Math.max(0, this.pop - dt);
     this.swing = Math.max(0, this.swing - dt);
     this.kick = Math.max(0, this.kick - dt * 7);
     this.weaponCd = Math.max(0, this.weaponCd - dt);

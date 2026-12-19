@@ -133,11 +133,21 @@ export class Flag {
 
 /** Bázisok n csapatnak: egymástól minél távolabbi, felülről nyitott pontok, véletlen sorrendben
  *  (a pálya ritkán szimmetrikus, így körönként más csapat kapja a jobbik oldalt). */
+/** A zászlók bázisai legalább ennyire legyenek egymástól (különben rögtön pontot lehet szerezni). */
+const BASE_SEP = 4;
+
 export function pickBases(w: World, n: number, maxY = Infinity): Vec[] {
-  let cands = Array.from({ length: 60 }, () => w.randomFloorPoint()).map((p) => ({ x: p.x, y: p.y + 0.05 }));
-  // Láva esetén csak a végső szintje fölött (ha van elég ilyen hely)
-  const dry = cands.filter((p) => p.y < maxY);
-  if (dry.length >= Math.max(2, n)) cands = dry;
+  const all = Array.from({ length: 60 }, () => w.randomFloorPoint()).map((p) => ({ x: p.x, y: p.y + 0.05 }));
+  // Láva esetén lehetőleg a végső szintje fölött; ha ott nem férnek el egymástól távol, az egész pályán
+  const dry = all.filter((p) => p.y < maxY);
+  if (dry.length >= Math.max(2, n)) {
+    const out = spread(dry, n);
+    if (out.every((p, i) => out.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= BASE_SEP))) return out;
+  }
+  return spread(all, n);
+}
+
+function spread(cands: Vec[], n: number): Vec[] {
   // Az első kettő: messze egymástól, de hasonló magasságban, hogy egyik se legyen könnyebb
   let a = cands[0], b = cands[1], best = -Infinity;
   for (const p of cands) for (const q of cands) {

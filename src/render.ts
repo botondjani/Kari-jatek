@@ -269,69 +269,107 @@ export function poseOf(p: Player): Pose {
 /** Fegyver rajzolása: (hx, hy) a fogás helye pixelben, (dx, dy) egységnyi irány, f: melyik oldalra néz (a markolat lefelé lóg). */
 export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: number, hy: number, dx: number, dy: number, f: number, s: number) {
   const nx = -dy * f, ny = dx * f;   // merőleges, „lefelé”
+  // Helyi koordináták: a = előre (a cső iránya), n = merőlegesen lefelé; egység = karaktermagasság
+  const X = (a: number, n: number) => hx + (dx * a + nx * n) * s, Y = (a: number, n: number) => hy + (dy * a + ny * n) * s;
   const line = (a: number, an: number, b: number, bn: number, w: number, color: string) => {
     ctx.strokeStyle = color; ctx.shadowColor = color; ctx.lineWidth = Math.max(1.5, w * s);
-    ctx.beginPath();
-    ctx.moveTo(hx + (dx * a + nx * an) * s, hy + (dy * a + ny * an) * s);
-    ctx.lineTo(hx + (dx * b + nx * bn) * s, hy + (dy * b + ny * bn) * s);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(a, an), Y(a, an)); ctx.lineTo(X(b, bn), Y(b, bn)); ctx.stroke();
   };
-  ctx.lineCap = 'round';
+  const poly = (color: string, ...pts: [number, number][]) => {
+    ctx.fillStyle = ctx.shadowColor = color;
+    ctx.beginPath();
+    for (const [a, n] of pts) ctx.lineTo(X(a, n), Y(a, n));
+    ctx.closePath(); ctx.fill();
+  };
+  const rect = (a0: number, a1: number, n0: number, n1: number, color: string) => poly(color, [a0, n0], [a1, n0], [a1, n1], [a0, n1]);
+  const dot = (a: number, n: number, r: number, color: string) => {
+    ctx.fillStyle = ctx.shadowColor = color;
+    ctx.beginPath(); ctx.arc(X(a, n), Y(a, n), Math.max(1, r * s), 0, Math.PI * 2); ctx.fill();
+  };
+  ctx.lineCap = ctx.lineJoin = 'round';
   ctx.shadowBlur = 0.12 * s;
   switch (kind) {
     case 'pistol':
-      line(0, 0.1, 0, 0, 0.06, '#a8a8a8');            // markolat
-      line(-0.03, 0, 0.26, 0, 0.07, '#d0d0d0');       // cső
+      poly('#6a707c', [-0.03, 0.02], [0.06, 0.02], [0.03, 0.16], [-0.06, 0.15]);   // markolat
+      line(0.05, 0.04, 0.1, 0.07, 0.025, '#8a909c');                               // elsütő
+      rect(-0.05, 0.27, -0.045, 0.03, '#d4d8e2');                                   // szán
+      line(-0.02, -0.01, 0.2, -0.01, 0.02, '#9aa0ac');                              // recék
+      rect(0.25, 0.29, -0.035, 0.02, '#ffffff');                                    // csőtorkolat
       break;
     case 'shotgun':
-      line(-0.24, 0.07, -0.02, 0, 0.09, '#a07040');  // tus
-      line(-0.02, 0, 0.52, 0, 0.075, '#c8a070');
-      line(0.12, 0.05, 0.3, 0.05, 0.05, '#8a6a48');  // előagy
+      poly('#8a5a30', [-0.3, 0.03], [-0.05, -0.03], [-0.03, 0.05], [-0.28, 0.12]);   // tus
+      rect(-0.06, 0.1, -0.045, 0.05, '#5c626e');                                     // tok
+      line(0.1, -0.025, 0.55, -0.025, 0.035, '#c4c8d2');                             // két cső
+      line(0.1, 0.012, 0.53, 0.012, 0.035, '#a8acb8');
+      rect(0.2, 0.36, 0.02, 0.075, '#a86e3c');                                       // pumpa
+      line(0.24, 0.047, 0.32, 0.047, 0.015, '#6a4424');
       break;
     case 'sword':
-      line(-0.08, 0, 0.05, 0, 0.06, '#a07040');      // markolat
-      line(0.05, -0.11, 0.05, 0.11, 0.05, '#e0c060'); // keresztvas
-      line(0.05, 0, 0.82, 0, 0.05, '#cfe8ff');       // penge
+      line(-0.1, 0, 0.04, 0, 0.05, '#7a4a28');                                       // markolat
+      dot(-0.12, 0, 0.035, '#e8c860');                                               // gomb
+      line(0.05, -0.12, 0.05, 0.12, 0.045, '#e8c860');                               // keresztvas
+      poly('#dfeeff', [0.06, -0.035], [0.72, -0.03], [0.87, 0], [0.72, 0.03], [0.06, 0.035]);   // penge
+      line(0.1, 0, 0.66, 0, 0.018, '#9fc0e8');                                       // vércsatorna
       break;
     case 'hammer':
-      line(-0.08, 0, 0.62, 0, 0.055, '#c8a070');     // nyél
-      line(0.6, -0.12, 0.6, 0.18, 0.16, '#b8bccc');  // fej
+      line(-0.08, 0, 0.6, 0, 0.055, '#b07a48');                                      // nyél
+      for (const a of [-0.05, 0.01, 0.07]) line(a, -0.035, a + 0.03, 0.035, 0.018, '#5a3a20');   // markolat-tekercs
+      rect(0.5, 0.7, -0.14, 0.2, '#a4a9b9');                                         // fej
+      rect(0.5, 0.7, 0.15, 0.21, '#e4e8f4');                                         // ütőfelület
+      line(0.5, -0.14, 0.5, 0.2, 0.02, '#7a7f8f'); line(0.7, -0.14, 0.7, 0.2, 0.02, '#7a7f8f');
       break;
-    case 'boomerang':
-      line(0, 0, 0.2, -0.16, 0.07, '#ffa040');
-      line(0, 0, 0.2, 0.14, 0.07, '#ffa040');
+    case 'boomerang': {
+      ctx.strokeStyle = ctx.shadowColor = '#ff9a30'; ctx.lineWidth = Math.max(2, 0.08 * s);
+      ctx.beginPath(); ctx.moveTo(X(0.24, -0.17), Y(0.24, -0.17)); ctx.quadraticCurveTo(X(0.02, -0.08), Y(0.02, -0.08), X(0, 0), Y(0, 0));
+      ctx.quadraticCurveTo(X(0.02, 0.08), Y(0.02, 0.08), X(0.24, 0.15), Y(0.24, 0.15)); ctx.stroke();
+      ctx.strokeStyle = '#ffe2b0'; ctx.lineWidth = Math.max(1, 0.02 * s);
+      ctx.beginPath(); ctx.moveTo(X(0.18, -0.13), Y(0.18, -0.13)); ctx.lineTo(X(0.1, -0.07), Y(0.1, -0.07));
+      ctx.moveTo(X(0.18, 0.11), Y(0.18, 0.11)); ctx.lineTo(X(0.1, 0.06), Y(0.1, 0.06)); ctx.stroke();
       break;
+    }
     case 'banana':
-      ctx.strokeStyle = ctx.shadowColor = '#ffe14a'; ctx.lineWidth = Math.max(2, 0.07 * s);
-      ctx.beginPath();
-      ctx.moveTo(hx + nx * 0.04 * s, hy + ny * 0.04 * s);
-      ctx.quadraticCurveTo(hx + (dx * 0.14 + nx * 0.1) * s, hy + (dy * 0.14 + ny * 0.1) * s, hx + (dx * 0.26 - nx * 0.02) * s, hy + (dy * 0.26 - ny * 0.02) * s);
-      ctx.stroke();
+      ctx.strokeStyle = ctx.shadowColor = '#ffe14a'; ctx.lineWidth = Math.max(2, 0.08 * s);
+      ctx.beginPath(); ctx.moveTo(X(0, 0.04), Y(0, 0.04));
+      ctx.quadraticCurveTo(X(0.14, 0.11), Y(0.14, 0.11), X(0.27, -0.02), Y(0.27, -0.02)); ctx.stroke();
+      dot(0, 0.04, 0.025, '#6a4a20'); dot(0.27, -0.02, 0.022, '#6a4a20');           // a két vége barna
       break;
-    case 'laser':
-      line(0, 0.1, 0, 0, 0.06, '#a8a8a8');
-      line(-0.05, 0, 0.32, 0, 0.09, '#5a3a8a');
-      line(0.32, 0, 0.4, 0, 0.05, '#ff60ff');
+    case 'laser': {
+      poly('#6a707c', [-0.02, 0.03], [0.06, 0.03], [0.03, 0.15], [-0.05, 0.14]);   // markolat
+      poly('#4a2f78', [-0.08, -0.05], [0.26, -0.045], [0.3, 0], [0.26, 0.045], [-0.08, 0.045]);   // test
+      const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 90);
+      for (const a of [0.02, 0.1, 0.18]) dot(a, 0, 0.022, '#ff60ff');               // izzó tekercsek
+      ctx.globalAlpha *= pulse; dot(0.33, 0, 0.04, '#ffb0ff'); ctx.globalAlpha /= pulse;   // sugárzó csúcs
       break;
+    }
     case 'hook':
     case 'grapple': {
-      // A mászóhorog arany, három ágú
+      // Csáklya: ezüst, kampós; mászóhorog: arany, három ágú, kötéltekerccsel
       const c = kind === 'grapple' ? '#ffcf5a' : '#d8dce8';
+      if (kind === 'grapple') { ctx.strokeStyle = ctx.shadowColor = '#c89a5a'; ctx.lineWidth = Math.max(1, 0.02 * s); ctx.beginPath(); ctx.arc(X(-0.02, 0.06), Y(-0.02, 0.06), 0.06 * s, 0, Math.PI * 2); ctx.stroke(); }
       line(-0.05, 0, 0.3, 0, 0.045, c);
-      line(0.3, 0, 0.2, -0.1, 0.04, c);
-      line(0.3, 0, 0.2, 0.1, 0.04, c);
-      if (kind === 'grapple') line(0.3, 0, 0.38, 0, 0.04, c);
+      ctx.strokeStyle = ctx.shadowColor = c; ctx.lineWidth = Math.max(1.5, 0.04 * s);
+      ctx.beginPath(); ctx.moveTo(X(0.3, 0), Y(0.3, 0)); ctx.quadraticCurveTo(X(0.3, -0.13), Y(0.3, -0.13), X(0.19, -0.11), Y(0.19, -0.11)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(X(0.3, 0), Y(0.3, 0)); ctx.quadraticCurveTo(X(0.3, 0.13), Y(0.3, 0.13), X(0.19, 0.11), Y(0.19, 0.11)); ctx.stroke();
+      if (kind === 'grapple') line(0.3, 0, 0.4, 0, 0.04, c);
       break;
     }
     case 'glove':
-      ctx.fillStyle = ctx.shadowColor = '#ff4040';
-      ctx.beginPath(); ctx.arc(hx + dx * 0.08 * s, hy + dy * 0.08 * s, 0.11 * s, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(hx - dx * 0.03 * s, hy - dy * 0.03 * s, 0.045 * s, 0, Math.PI * 2); ctx.fill();
+      rect(-0.07, -0.01, -0.07, 0.07, '#f4f4f4');                                    // mandzsetta
+      ctx.fillStyle = ctx.shadowColor = '#ff3838';
+      ctx.beginPath(); ctx.ellipse(X(0.09, 0), Y(0.09, 0), 0.12 * s, 0.1 * s, Math.atan2(dy, dx), 0, Math.PI * 2); ctx.fill();
+      dot(0.04, -0.085, 0.045, '#e02828');                                           // hüvelykujj
+      ctx.globalAlpha *= 0.6; dot(0.12, -0.04, 0.03, '#ffb0b0'); ctx.globalAlpha /= 0.6;   // csillanás
       break;
-    case 'grenade': case 'snowball':
-      ctx.fillStyle = ctx.shadowColor = kind === 'grenade' ? '#9fd36b' : '#ffffff';
-      ctx.beginPath(); ctx.arc(hx, hy, 0.08 * s, 0, Math.PI * 2); ctx.fill();
+    case 'grenade':
+      dot(0, 0, 0.085, '#7fb04a');
+      line(-0.06, 0, 0.06, 0, 0.012, '#4a7028'); line(0, -0.06, 0, 0.06, 0.012, '#4a7028');   // bordázat
+      rect(-0.03, 0.03, -0.11, -0.075, '#9aa0ac');                                   // gyújtó
+      ctx.strokeStyle = ctx.shadowColor = '#d0d4dc'; ctx.lineWidth = Math.max(1, 0.015 * s);
+      ctx.beginPath(); ctx.arc(X(0.06, -0.11), Y(0.06, -0.11), 0.03 * s, 0, Math.PI * 2); ctx.stroke();   // biztosítószeg
+      break;
+    case 'snowball':
+      dot(0, 0, 0.085, '#ffffff');
+      ctx.globalAlpha *= 0.5; dot(0.02, 0.03, 0.05, '#bfe0ff'); ctx.globalAlpha /= 0.5;
       break;
     case 'meteor': case 'storm': case 'hole':
       ctx.fillStyle = ctx.shadowColor = LEGENDS[kind].color; ctx.shadowBlur = 0.3 * s;
@@ -410,7 +448,15 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     }
     ctx.stroke();
     drawWeapon(ctx, 'glove', hx + dx * ext, hy + dy * ext, dx, dy, p.facing, sc * 1.25);
-  } else drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc);
+  } else {
+    // Felvételkor felugrik: kicsit nagyobb, és fehéren felvillan körülötte
+    const k = p.pop / P.POP;
+    drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc * (1 + 0.6 * k * k));
+    if (k > 0) {
+      ctx.save(); ctx.globalAlpha *= k; ctx.strokeStyle = ctx.shadowColor = '#ffffff'; ctx.lineWidth = Math.max(1.5, 0.03 * ppu);
+      ctx.beginPath(); ctx.arc(hx, hy, (0.15 + 0.35 * (1 - k)) * ppu, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+  }
   const base = ctx.globalAlpha;
   // Kardsuhintás: halványuló ív a penge útján
   if (p.weapon === 'sword' && p.swing > 0) {

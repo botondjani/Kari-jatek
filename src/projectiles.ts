@@ -500,6 +500,50 @@ export class Ring implements Effect {
   }
 }
 
+/** Torkolattűz: két-három képkockányi fényes csillag a cső előtt, a lövés irányába nyúlva. */
+export class Flash implements Effect {
+  private age = 0;
+  constructor(private x: number, private y: number, private dx: number, private dy: number, private size: number) {}
+  update(dt: number) { return (this.age += dt) < 0.08; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = this.age / 0.08, L = this.size * (1 - 0.4 * k) * s, w = L * 0.35, x = this.x * s, y = this.y * s, nx = -this.dy, ny = this.dx;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = ctx.shadowColor = '#ffd870'; ctx.shadowBlur = 0.3 * s;
+    ctx.beginPath();
+    ctx.moveTo(x - this.dx * L * 0.2, y - this.dy * L * 0.2);
+    ctx.lineTo(x + nx * w, y + ny * w);
+    ctx.lineTo(x + this.dx * L, y + this.dy * L);
+    ctx.lineTo(x - nx * w, y - ny * w);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, w * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** Becsapódás: gyorsan táguló fehér villanás és szétálló csíkok (erős találatnál). */
+export class Impact implements Effect {
+  private age = 0;
+  private rays: number[];
+  constructor(private x: number, private y: number, private color: string, private size = 1) {
+    this.rays = Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2 + Math.random() * 0.6);
+  }
+  update(dt: number) { return (this.age += dt) < 0.18; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const k = this.age / 0.18, r = (0.12 + 0.45 * easeOutQ(k)) * this.size * s, x = this.x * s, y = this.y * s;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = this.color; ctx.shadowBlur = 0.3 * s;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.55 * (1 - k), 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = this.color; ctx.lineWidth = Math.max(2, 0.05 * s * (1 - k)); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const a of this.rays) { const c = Math.cos(a), d = Math.sin(a); ctx.moveTo(x + c * r * 0.6, y + d * r * 0.6); ctx.lineTo(x + c * r * 1.3, y + d * r * 1.3); }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 /** Lökéshullám a talajon (kalapács): két oldalra futó ív és por. */
 export class Shockwave implements Effect {
   private age = 0;

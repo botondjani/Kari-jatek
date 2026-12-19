@@ -7,7 +7,7 @@ import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type
 import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
-import { Beam, Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Hook, HOOK, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
+import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
 import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
@@ -155,6 +155,8 @@ export class Game {
   private nextEvent = COUNTDOWN + EVENT_FIRST;
   /** Lassított felvétel: hátralévő valódi idő, és hol történt a kiütés. */
   slow = 0;
+  /** Megakadás erős találatnál: ennyi (valódi) ideig áll a játék, hogy érezni lehessen az ütést. */
+  private hitStop = 0;
   private slowSpot = { x: 0, y: 0 };
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
@@ -277,6 +279,12 @@ export class Game {
   /** A hang helye a képen (-1 bal, 1 jobb). */
   private pan(x: number) { return ((x / this.world.W) * 2 - 1) * 0.8; }
 
+  /** Erős közelharci találat: rövid megakadás és villanás a találat helyén. */
+  private heavyHit(q: Player, color: string, stop = 0.06) {
+    this.hitStop = Math.max(this.hitStop, stop);
+    this.effects.push(new Impact(q.x, q.y - 0.6, color));
+  }
+
   private addShake(v: number) { this.shake = Math.min(1, Math.max(this.shake, v)); }
 
   /** Meccs vége vagy kilépés: a folyamatos hangok leállítása. */
@@ -285,6 +293,7 @@ export class Game {
   private alivePositions() { return this.players.filter((s) => s.p.alive).map((s) => s.p); }
 
   step(dt: number) {
+    if (this.hitStop > 0) { this.hitStop -= dt; return; }
     // Lassított felvételben minden lassabban megy (a valódi idő fogy)
     if (this.slow > 0) { this.slow = Math.max(0, this.slow - dt); dt *= SLOW.K; }
     this.time += dt;
@@ -655,7 +664,7 @@ export class Game {
           }
           if (q.invuln > 0) continue;
           this.credit(q, p, 'sword');
-          q.hurt(SWORD.DMG, p.facing * SWORD.VX, -SWORD.VY, 0.3);
+          if (q.hurt(SWORD.DMG, p.facing * SWORD.VX, -SWORD.VY, 0.3)) this.heavyHit(q, '#cfe8ff', 0.05);
           sfx.swordHit(this.pan(q.x));
           this.effects.push(new Sparks(q.x, q.y - 0.6, '#cfe8ff', 10, 6));
           b.src.rumble?.(1, 1, 300);
@@ -688,6 +697,7 @@ export class Game {
         this.credit(q, p, 'hammer');
         if (q.hurt(Math.round(HAMMER.DMG + 10 - (HAMMER.DMG + 10 - HAMMER.AREA_MIN) * k), dir * HAMMER.VX * (1 - 0.4 * k), -HAMMER.VY * (1 - 0.3 * k), 0.4)) {
           sfx.swordHit(this.pan(q.x));
+          this.heavyHit(q, '#e4e8f4', 0.07);
           this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
           b.src.rumble?.(1, 1, 300);
         }
@@ -695,7 +705,7 @@ export class Game {
       }
       if (Math.abs(dx) < 0.6 && top < p.y + 0.1 && q.y > p.y - 1.4) {
         this.credit(q, p, 'hammer');
-        q.hurt(HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4);
+        if (q.hurt(HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4)) this.heavyHit(q, '#e4e8f4', 0.08);
         sfx.swordHit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
         b.src.rumble?.(1, 1, 300);
@@ -720,6 +730,8 @@ export class Game {
 
   /** Torkolattűz a fegyver végén. */
   private muzzle(p: Player) {
+    const sc = p.mods.scale, big = p.weapon === 'shotgun';
+    this.effects.push(new Flash(p.x + p.aimX * (big ? 0.95 : 0.75) * sc, p.y - 0.7 * sc + p.aimY * (big ? 0.95 : 0.75) * sc, p.aimX, p.aimY, (big ? 0.65 : 0.45) * sc));
     this.effects.push(new Sparks(p.x + p.aimX * 0.9 * p.mods.scale, p.y - 0.7 * p.mods.scale + p.aimY * 0.9 * p.mods.scale, '#fff2b0', 5, 5, 0.12, 0, p.aimX * 0.6, p.aimY * 0.6));
   }
 
@@ -794,7 +806,7 @@ export class Game {
       this.credit(q, sh.owner, sh.kind === 'bullet' ? 'pistol' : sh.kind === 'pellet' ? 'shotgun' : 'snowball');
       const v = Math.hypot(sh.vx, sh.vy) || 1, dx = sh.vx / v, dy = sh.vy / v;
       if (sh.kind === 'snowball') { sfx.snowHit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, '#ffffff', 10, 4)); }
-      else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5)); }
+      else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5), new Impact(sh.x, sh.y, q.color, 0.5)); }
       if (sh.kind === 'bullet') q.hurt(34, dx * 5, dy * 5 - 2, 0.12);
       else if (sh.kind === 'pellet') q.hurt(32 * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 4)), dx * 4.5, dy * 4.5 - 2, 0.15);
       else {
@@ -1247,7 +1259,7 @@ export class Game {
       if (dx < -0.2 || dx > GLOVE.REACH || Math.abs(q.y - p.y) > PUSH.HEIGHT) continue;
       if (this.bounceOff(q, p)) continue;
       this.credit(q, p, 'glove');
-      q.hurt(GLOVE.DMG, p.facing * GLOVE.VX * (1 + 0.15 * q.frost), -GLOVE.VY, GLOVE.STUN);
+      if (q.hurt(GLOVE.DMG, p.facing * GLOVE.VX * (1 + 0.15 * q.frost), -GLOVE.VY, GLOVE.STUN)) this.heavyHit(q, '#ff5050', 0.07);
       sfx.hit(this.pan(q.x));
       this.addShake(0.3);
       this.effects.push(new Sparks(q.x - p.facing * 0.1, q.y - 0.7, '#ff5050', 10, 7, 0.3));
