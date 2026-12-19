@@ -5,8 +5,10 @@ import { type ReachProblem, reachProblems } from './reach';
 import { drawFigure, drawSpring, IDLE, ONEWAY_COLOR, SPRING_COLOR } from './render';
 import { WALK_NY, World } from './world';
 
-type Tool = SegKind | 'spawn' | 'erase';
+type Tool = SegKind | 'spawn' | 'erase' | 'move';
 type Hit = { kind: 'seg' | 'spawn'; index: number } | null;
+/** Mozgatás: a megfogott pontok (a pálya saját pontjai), és hol voltak a fogás pillanatában. */
+type Drag = { pts: Vec[]; orig: Vec[]; grab: Vec; end: boolean; anchor: Vec | null; moved: boolean };
 
 const SNAP_PX = 14;
 /** Ennyi foknál közelebb a vízszinteshez/függőlegeshez a vonal magától beugrik (Alt: kikapcsolva). */
@@ -37,13 +39,18 @@ export class Editor {
   private shift = false;
   private alt = false;
   private undoStack: string[] = [];
+  private drag: Drag | null = null;
   /** Pálya-ellenőrzés: a pálya minden változása után kis késéssel újraszámolva. */
   private reach: Map<number, ReachProblem> | null = null;
   private reachKey = '';
   private reachAt = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
-    canvas.addEventListener('mousemove', (e) => { this.mouse = this.norm(e); this.shift = e.shiftKey; this.alt = e.altKey; });
+    canvas.addEventListener('mousemove', (e) => {
+      this.mouse = this.norm(e); this.shift = e.shiftKey; this.alt = e.altKey;
+      if (this.drag) this.dragTo();
+    });
+    addEventListener('mouseup', () => this.endDrag());
     canvas.addEventListener('mouseleave', () => { this.mouse = null; });
     canvas.addEventListener('mousedown', (e) => this.enabled && this.onMouseDown(e));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -98,6 +105,71 @@ export class Editor {
     return hit;
   }
 
+  // ---- mozgatás ----
+  /** A kurzor alatti végpont (a vele egybeeső végpontokkal együtt), vonal vagy kezdőpont. */
+  private grabAt(): Drag | null {
+    if (!this.mouse) return null;
+    const ends = this.level.segs.flatMap((s) => [s.a, s.b]);
+    let best = SNAP_PX, end: Vec | null = null;
+    for (const e of ends) { const d = this.pxDist(e, this.mouse); if (d < best) { best = d; end = e; } }
+    const with_ = (ps: Vec[]) => ends.filter((e) => ps.some((p) => this.pxDist(e, p) < 1));
+    const mk = (pts: Vec[], isEnd: boolean, anchor: Vec | null = null): Drag =>
+      ({ pts, orig: pts.map((p) => ({ ...p })), grab: { ...(isEnd ? pts[0] : this.mouse!) }, end: isEnd, anchor, moved: false });
+    if (end) {
+      const pts = with_([end]);
+      // Egyetlen vonal vége: a másik vége a vízszintes/függőleges igazítás alapja
+      const own = this.level.segs.filter((s) => pts.includes(s.a) || pts.includes(s.b));
+      return mk([end, ...pts.filter((p) => p !== end)], true, own.length === 1 ? (pts.includes(own[0].a) ? own[0].b : own[0].a) : null);
+    }
+    const h = this.hitTest();
+    if (!h) return null;
+    if (h.kind === 'spawn') return mk([this.level.spawns[h.index]], false);
+    const g = this.level.segs[h.index];
+    return mk(with_([g.a, g.b]), false);   // a hozzá kapcsolódó vonalak vége is vele megy
+  }
+
+  private dragTo() {
+    const d = this.drag!, m = this.mouse!;
+    let tx = m.x, ty = m.y;
+    if (d.end) {
+      // Végpont: beugrik egy másik végpontra, vagy (Alt nélkül) vízszintesre/függőlegesre
+      let best = SNAP_PX, snap: Vec | null = null;
+      for (const g of this.level.segs) for (const e of [g.a, g.b]) {
+        if (d.pts.includes(e)) continue;
+        const dist = this.pxDist(e, m);
+        if (dist < best) { best = dist; snap = e; }
+      }
+      if (snap) { tx = snap.x; ty = snap.y; } else if (d.anchor && !this.alt) {
+        const dx = (tx - d.anchor.x) * innerWidth, dy = (ty - d.anchor.y) * innerHeight;
+        const deg = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+        if (this.shift ? Math.abs(dx) >= Math.abs(dy) : deg < AXIS_DEG) ty = d.anchor.y;
+        else if (this.shift || deg > 90 - AXIS_DEG) tx = d.anchor.x;
+      }
+    }
+    // A pálya szélén belül marad
+    const xs = d.orig.map((p) => p.x), ys = d.orig.map((p) => p.y);
+    const dx = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), tx - d.grab.x));
+    const dy = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), ty - d.grab.y));
+    if (!d.moved) {
+      if (this.pxDist({ x: d.grab.x + dx, y: d.grab.y + dy }, d.grab) < 3) return;
+      d.moved = true;
+      this.undoStack.push(JSON.stringify(this.level));   // az egész húzás egy visszavonási lépés
+      if (this.undoStack.length > 200) this.undoStack.shift();
+    }
+    d.pts.forEach((p, i) => { p.x = d.orig[i].x + dx; p.y = d.orig[i].y + dy; });
+    // Ugródeszka vízszintes marad: a másik vége követi magasságban
+    for (const g of this.level.segs) if (g.kind === 'spring') {
+      if (d.pts.includes(g.a) && !d.pts.includes(g.b)) g.b.y = g.a.y;
+      else if (d.pts.includes(g.b) && !d.pts.includes(g.a)) g.a.y = g.b.y;
+    }
+  }
+
+  private endDrag() {
+    if (!this.drag) return;
+    if (this.drag.moved) saveCurrent(this.level);
+    this.drag = null;
+  }
+
   // ---- módosítás ----
   private change(fn: () => void) {
     this.undoStack.push(JSON.stringify(this.level));
@@ -111,6 +183,7 @@ export class Editor {
     if (!s) return;
     this.level = parseLevel(s);
     this.pending = null;
+    this.drag = null;
     saveCurrent(this.level);
   }
 
@@ -137,6 +210,7 @@ export class Editor {
     const p = sp.p;
     switch (this.tool) {
       case 'erase': this.erase(); break;
+      case 'move': this.drag = this.grabAt(); break;
       case 'spawn': this.change(() => this.level.spawns.push(p)); break;
       default:
         if (!this.pending) { this.pending = p; break; }
@@ -155,7 +229,7 @@ export class Editor {
   private onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'Shift') this.shift = true;
-    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring' };
+    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring', Digit6: 'move' };
     if (tools[e.code]) this.setTool(tools[e.code]);
     else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
     else if (e.code === 'Escape' && this.pending) { this.pending = null; e.preventDefault(); }   // a félkész vonalat dobja el, nem lép ki
@@ -168,6 +242,7 @@ export class Editor {
   private setTool(t: Tool) {
     this.tool = t;
     this.pending = null;
+    this.endDrag();
     document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
   }
 
@@ -184,6 +259,7 @@ export class Editor {
     this.level = l ?? { ...emptyLevel(), charSize: this.level.charSize };
     this.undoStack = [];
     this.pending = null;
+    this.drag = null;
     saveCurrent(this.level);
     this.opened = JSON.stringify(this.level);
     $<HTMLInputElement>('levelName').value = this.name ?? '';
@@ -291,6 +367,8 @@ export class Editor {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
     const eraseHi = this.tool === 'erase' ? this.hitTest() : null;
+    // Mozgatás: a megfogható (vagy épp húzott) pontok sárgán
+    const moveHi = this.tool === 'move' ? (this.drag ?? this.grabAt())?.pts ?? null : null;
     this.checkReach(cw, ch);
     this.drawReach(ctx, cw, ch, dpr);
 
@@ -311,6 +389,14 @@ export class Editor {
       for (const e of [s.a, s.b]) { ctx.beginPath(); ctx.arc(...X(e), 4 * dpr, 0, Math.PI * 2); ctx.fill(); }
     });
     ctx.setLineDash([]);
+    if (moveHi) {
+      ctx.fillStyle = ctx.strokeStyle = '#ffd400';
+      ctx.lineWidth = 6 * dpr;
+      for (const g of this.level.segs) if (moveHi.includes(g.a) && moveHi.includes(g.b)) {
+        ctx.beginPath(); ctx.moveTo(...X(g.a)); ctx.lineTo(...X(g.b)); ctx.stroke();
+      }
+      for (const p of moveHi) { ctx.beginPath(); ctx.arc(...X(p), 7 * dpr, 0, Math.PI * 2); ctx.fill(); }
+    }
 
     const s = this.level.charSize * ch;
     const idle = IDLE;
@@ -321,6 +407,13 @@ export class Editor {
 
     const sp = this.snapped();
     if (!sp) return;
+    if (this.tool === 'move') {
+      const [mx, my] = X(this.mouse!), r = 9 * dpr;
+      ctx.strokeStyle = '#ffd400';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.moveTo(mx - r, my); ctx.lineTo(mx + r, my); ctx.moveTo(mx, my - r); ctx.lineTo(mx, my + r); ctx.stroke();
+      return;
+    }
     const toolColor = this.tool === 'oneway' ? ONEWAY_COLOR : this.tool === 'spring' ? SPRING_COLOR : this.tool === 'erase' ? '#ff3030' : '#ffffff';
     if (this.pending) {
       const [ax, ay] = X(this.pending), [bx, by] = X(sp.p);

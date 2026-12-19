@@ -12,6 +12,7 @@ A valódi bútorok teteje lesz a pálya.
 4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni. Ha valamelyik fény rossz színű, elég egy X (ugrás): a kontroller a következő nyomásnál helyreáll.
 5. **Pálya** (pályaválasztó → + Új pálya vagy ✎): két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
+   - **✥ Mozgatás** (6): húzd meg a vonalat, a végpontját vagy a kezdőpontot. A hozzá kapcsolódó vonalak vége vele megy, a végpont beugrik egy másik végpontra vagy vízszintesre (Alt: szabadon). Egy húzás egy Ctrl+Z.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
