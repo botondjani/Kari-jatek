@@ -1,5 +1,5 @@
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
-import { claimPressed, type Ds4, hexToRgb } from './lights';
+import { claimPressed, type Ds4, hexToRgb, MATCH_MS } from './lights';
 
 const DEAD = 0.25;
 const AIM_DEAD = 0.35;
@@ -11,6 +11,8 @@ export class GamepadSource implements InputSource {
   readonly id: string;
   private light: Ds4 | null = null;
   private rgb: [number, number, number] | null = null;
+  private crossAt = -1e9;
+  private wasCross = false;
 
   constructor(private index: number) { this.id = `gp${index}`; }
 
@@ -26,7 +28,11 @@ export class GamepadSource implements InputSource {
     if (btn(B.right)) moveX = 1;
     // Lefelé: csak ha a kar inkább lefelé áll, mint oldalra (futás közben ne essen át véletlenül)
     const moveY = btn(B.down) || (p.axes[1] ?? 0) > Math.max(0.5, Math.abs(p.axes[0] ?? 0)) ? 1 : 0;
-    if (this.rgb && !this.light && btn(B.cross)) this.linkLight();
+    const cross = btn(B.cross);
+    if (cross && !this.wasCross) this.crossAt = performance.now();
+    this.wasCross = cross;
+    // A HID-riport a gamepad előtt vagy után is beérhet: a nyomás után még pár képkockán át próbálkozik
+    if (performance.now() - this.crossAt < MATCH_MS) this.linkLight();
     let aimX = p.axes[2] ?? 0, aimY = p.axes[3] ?? 0;
     const m = Math.hypot(aimX, aimY);
     if (m < AIM_DEAD) aimX = aimY = 0; else { aimX /= m; aimY /= m; }
@@ -50,14 +56,21 @@ export class GamepadSource implements InputSource {
   setColor(color: string) {
     this.rgb = hexToRgb(color);
     this.linkLight();
-  }
-
-  private linkLight() {
-    this.light ??= claimPressed();
     this.sendLight();
   }
 
-  private sendLight() { if (this.light && this.rgb) this.light.send(this.rgb); }
+  private linkLight() {
+    if (!this.rgb) return;
+    const d = claimPressed(this, this.light, this.crossAt);
+    if (d === this.light) return;
+    this.light = d;
+    this.sendLight();
+  }
+
+  private sendLight() {
+    if (this.light?.owner !== this) this.light = null;   // másik gamepad vette át, vagy lecsatlakozott
+    if (this.light && this.rgb) this.light.send(this.rgb);
+  }
 }
 
 export const gamepadSources = () => [0, 1, 2, 3].map((i) => new GamepadSource(i));

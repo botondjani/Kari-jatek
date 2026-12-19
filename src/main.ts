@@ -4,7 +4,7 @@ import { gamepadSources } from './gamepad';
 import { type InputSource, keyboardSources } from './input';
 import { renderSVG } from 'uqr';
 import { addWins, esc, Lobby, wins } from './lobby';
-import { initLights, lightCount, lightsSupported, releaseAll, requestLights } from './lights';
+import { initLights, lightCount, lightsSupported, requestLights } from './lights';
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
 import { PhoneHost } from './phonehost';
@@ -64,7 +64,7 @@ function setScreen(s: Screen) {
   replay.stop();
   document.body.classList.remove('paused');
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; }
-  if (s === 'lobby') { releaseAll(); lobby.enter(); }
+  if (s === 'lobby') lobby.enter();
   if (s === 'levels') { picker.enter(); document.getElementById('levelsGame')!.textContent = lobby.summary(); }
   resetMenuEdges();
 }

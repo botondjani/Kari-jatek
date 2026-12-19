@@ -1,12 +1,18 @@
 /**
  * PS4 kontroller fénycsík WebHID-n át. A Gamepad API nem mondja meg, melyik HID-eszköz
  * melyik gamepad, ezért az összerendelés a gombnyomás alapján történik: amelyik eszközön
- * épp le van nyomva az X, az tartozik ahhoz a gamepadhez, amelyiken most X-et nyomtak.
+ * ugyanabban a pillanatban nyomták le az X-et, mint a gamepaden, az tartozik hozzá.
+ * Minden X-nyomásnál újra ellenőrzi, így egy elcsúszott párosítás (újracsatlakozás,
+ * egyszerre nyomott gombok) a következő ugrásnál magától helyreáll.
  */
 const SONY = 0x054c;
 const DS4_PRODUCTS = [0x05c4, 0x09cc, 0x0ba0];
 
-export interface Ds4 { cross: boolean; claimed: boolean; send(rgb: [number, number, number]): void }
+export interface LightOwner { active(): boolean }
+export interface Ds4 { pressedAt: number; owner: LightOwner | null; send(rgb: [number, number, number]): void }
+
+/** Ennyi ms-on belül kell az X-nek a gamepaden és a HID-eszközön is lenyomódnia. */
+export const MATCH_MS = 60;
 
 const hid = (navigator as any).hid;
 export const lightsSupported = !!hid;
@@ -20,14 +26,18 @@ async function add(d: any) {
   try { if (!d.opened) await d.open(); } catch { return; }
   const usb = d.collections.some((c: any) => c.outputReports?.some((r: any) => r.reportId === 0x05));
   const ds4: Ds4 = {
-    cross: false,
-    claimed: false,
+    pressedAt: -1e9,
+    owner: null,
     send: (rgb) => (usb ? sendUsb(d, rgb) : sendBt(d, rgb)).catch(() => {}),
   };
+  let cross = false;
   d.addEventListener('inputreport', (e: any) => {
     const v: DataView = e.data;
     const off = e.reportId === 0x11 ? 6 : 4;   // gombok bájtja; Bluetooth-on 2 bájttal később
-    if (v.byteLength > off) ds4.cross = (v.getUint8(off) & 0x20) !== 0;
+    if (v.byteLength <= off) return;
+    const c = (v.getUint8(off) & 0x20) !== 0;
+    if (c && !cross) ds4.pressedAt = performance.now();
+    cross = c;
   });
   devices.set(d, ds4);
   onChange();
@@ -38,7 +48,12 @@ export async function initLights(changed: () => void) {
   onChange = changed;
   for (const d of await hid.getDevices()) await add(d);
   hid.addEventListener('connect', (e: any) => add(e.device));
-  hid.addEventListener('disconnect', (e: any) => { devices.delete(e.device); onChange(); });
+  hid.addEventListener('disconnect', (e: any) => {
+    const ds4 = devices.get(e.device);
+    if (ds4) ds4.owner = null;
+    devices.delete(e.device);
+    onChange();
+  });
 }
 
 /** Engedélykérés (felhasználói kattintásból kell hívni). Kontrollerenként egyszer kell. */
@@ -48,13 +63,19 @@ export async function requestLights() {
   for (const d of ds) await add(d);
 }
 
-/** Az a még szabad eszköz, amelyiken most le van nyomva az X. */
-export function claimPressed(): Ds4 | null {
-  for (const d of devices.values()) if (d.cross && !d.claimed) { d.claimed = true; return d; }
-  return null;
+/**
+ * A gamepadhez tartozó eszköz egy `at` időpontú X-nyomás alapján. Csak akkor vált, ha pontosan
+ * egy eszközön nyomták le az X-et ugyanakkor, és az nem egy másik, épp szintén X-et nyomó játékosé.
+ */
+export function claimPressed(me: LightOwner, current: Ds4 | null, at: number): Ds4 | null {
+  const hits = [...devices.values()].filter((d) =>
+    Math.abs(d.pressedAt - at) < MATCH_MS && (!d.owner || d.owner === me || !d.owner.active()));
+  if (current && hits.includes(current) && current.owner === me) return current;
+  if (hits.length !== 1) return current?.owner === me ? current : null;
+  if (current?.owner === me) current.owner = null;
+  hits[0].owner = me;
+  return hits[0];
 }
-
-export function releaseAll() { for (const d of devices.values()) d.claimed = false; }
 
 // Kimeneti riport: 0x02 jelző = csak a fénycsík változik, a rezgés nem.
 function sendUsb(d: any, [r, g, b]: number[]) {

@@ -9,7 +9,7 @@ A valódi bútorok teteje lesz a pálya.
 1. A projektor HDMI-n, **kiterjesztett asztalként** csatlakozzon a laptophoz.
 2. Nyisd meg a játékot Chrome-ban. Telepítheted is: a címsor jobb szélén a „Telepítés” ikonnal. Telepítve internet nélkül is elindul.
 3. **Teljes képernyő** (F): a játék a projektoron nyílik meg. Az első alkalommal a Chrome engedélyt kér.
-4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni.
+4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni. Ha valamelyik fény rossz színű, elég egy X (ugrás): a kontroller a következő nyomásnál helyreáll.
 5. **Pálya** (pályaválasztó → + Új pálya vagy ✎): két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
