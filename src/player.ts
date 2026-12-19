@@ -366,12 +366,14 @@ export class Player {
       else this.vx = Math.sign(dx) * P.PULL_V;
     }
 
+    // Átesés az átjárható platformon: elég lefelé nyomni
+    if (this.grounded && this.groundOneway && c.moveY > 0.5 && !this.pound && this.windup <= 0) {
+      this.drop = P.DROP; this.buffer = 0; this.grounded = false;
+    }
     // Ugrás
     let jumped = false;
     if (this.buffer > 0 && !this.pound && this.windup <= 0) {
-      if (this.grounded && this.groundOneway && c.moveY > 0.5) {
-        this.drop = P.DROP; this.buffer = 0; this.grounded = false;
-      } else if (this.coyote > 0) {
+      if (this.coyote > 0) {
         this.vy = -P.JUMP_V * m.jump; jumped = true; this.jumped = 1;
       } else if (this.wallCoyote > 0) {
         this.vy = -P.WALLJUMP_VY * m.jump;

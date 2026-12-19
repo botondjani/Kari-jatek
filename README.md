@@ -34,7 +34,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 ## Irányítás
 | Gomb | Funkció |
 |---|---|
-| Bal kar / D-pad | mozgás (lefelé + X: leesés az átjárható platformról) |
+| Bal kar / D-pad | mozgás (lefelé: átesés az átjárható platformon) |
 | Jobb kar | célzás |
 | X | ugrás, falnál falugrás; lobbiban csatlakozás |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |

@@ -24,7 +24,8 @@ export class GamepadSource implements InputSource {
     let moveX = ax(p.axes[0] ?? 0);
     if (btn(B.left)) moveX = -1;
     if (btn(B.right)) moveX = 1;
-    const moveY = btn(B.down) || (p.axes[1] ?? 0) > 0.5 ? 1 : 0;
+    // Lefelé: csak ha a kar inkább lefelé áll, mint oldalra (futás közben ne essen át véletlenül)
+    const moveY = btn(B.down) || (p.axes[1] ?? 0) > Math.max(0.5, Math.abs(p.axes[0] ?? 0)) ? 1 : 0;
     if (this.rgb && !this.light && btn(B.cross)) this.linkLight();
     let aimX = p.axes[2] ?? 0, aimY = p.axes[3] ?? 0;
     const m = Math.hypot(aimX, aimY);

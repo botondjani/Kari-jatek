@@ -86,7 +86,7 @@ stick.addEventListener('pointermove', (e) => {
   place(knob, ox + dx, oy + dy);
   const vx = dx / rad;
   c.moveX = Math.abs(vx) < 0.2 ? 0 : Math.sign(vx) * Math.min(1, (Math.abs(vx) - 0.2) / 0.55);
-  c.moveY = dy / rad > 0.55 ? 1 : 0;
+  c.moveY = dy / rad > 0.55 && dy > Math.abs(dx) ? 1 : 0;
   send();
 });
 for (const ev of ['pointerup', 'pointercancel'] as const) stick.addEventListener(ev, (e) => { if (e.pointerId === stickId) stickReset(); });

@@ -70,7 +70,7 @@ interface Lesson { text: string; done: (s: Slot) => boolean; need?: (w: World) =
 const LESSONS: Lesson[] = [
   { text: 'Fuss jobbra-balra: bal kar', done: (s) => (s.moved ?? 0) > 5 },
   { text: 'Ugorj: X (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
-  { text: 'Ess át az átjárható platformon: le + X', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
+  { text: 'Ess át az átjárható platformon: bal kar lefelé', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
   { text: 'Falugrás: ugorj a falnak, és nyomd újra az X-et', done: (s) => s.p.jumped === 2, need: (w) => w.segs.some((g) => g.kind === 'solid' && !g.walkable) },
   { text: 'Ugorj rá az ugródeszkára!', done: (s) => !!s.p.bounced, need: (w) => w.segs.some((g) => g.kind === 'spring') },
   { text: 'Lökj: ○ (fegyver nélkül)', done: (s) => s.p.pushing },
