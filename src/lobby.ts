@@ -2,7 +2,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'brawl';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl';
 export interface Settings {
   mode: Mode; game: GameKind; lives: number;
   /** Vegyes: minden kör más játék, véletlen sorrendben (a game akkor a soron következő). */
@@ -26,6 +26,7 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   koth: { name: 'Király a dombon', desc: 'Állj egyedül a világító zónában: minden másodperc egy pont. A zóna időnként odébb ugrik.', goal: { values: [20, 30, 45, 60, 90], def: 30, unit: 'mp' } },
   ctf: { name: 'Zászlórablás', desc: 'Lopd el az ellenfél zászlaját, és vidd haza a sajátodhoz! Csak akkor számít, ha a tiéd otthon van.', goal: { values: [1, 2, 3, 5], def: 3, unit: 'zászló' } },
   snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról!' },
+  duel: { name: 'Kardpárbaj', desc: 'Mindenkinél kard, ami nem törik el, láda nincs. Akinek utoljára marad élete, nyer.' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
 };
 export const GAME_KINDS = Object.keys(GAMES) as GameKind[];

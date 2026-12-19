@@ -75,7 +75,8 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 }
 #roster .wins { color: #ffd23b; font-size: 2.4vh; }
 #roster .empty { color: #777; font-size: 3vh; }
-#games { display: inline-flex; flex-wrap: wrap; gap: 0.8vh; max-width: 82vw; justify-content: center; vertical-align: middle; }
+#games { display: inline-flex; flex-wrap: wrap; gap: 0.7vh; max-width: 92vw; justify-content: center; vertical-align: middle; }
+#games button { padding: 0.6vh 1.1vh; }
 #gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
 [hidden] { display: none !important; }
 #lobbyMsg, #levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }

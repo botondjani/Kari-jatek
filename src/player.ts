@@ -51,10 +51,10 @@ export const P = {
   /** Csúfolódó tánc hossza (közben nem irányít, és bárki eltalálhatja). */
   DANCE: 1.5,
   /** Buborékpajzs ideje; közben nem sebezhető, a lövedékek és lökések visszapattannak róla. */
-  SHIELD: 6,
+  SHIELD: 10,
   /** Csáklya: ekkora sebességgel húzza oda, legfeljebb ennyi ideig. */
-  PULL_V: 22,
-  PULL_T: 0.7,
+  PULL_V: 14,
+  PULL_T: 0.9,
 };
 
 /** Káosz-módosítók (a meccs egészére, egy közös objektum): gravitáció, ugrás, tapadás, méret, fej, szél. */
@@ -145,7 +145,8 @@ export class Player {
   /** Buborékpajzs hátralévő ideje. */
   shield = 0;
   /** Csáklya húzza ide (a test közepét); t: meddig még. */
-  pull: { x: number; y: number; t: number } | null = null;
+  /** Csáklyával ránt valaki: vízszintesen felé húz (a gravitáció hat, így szakadékba is eshet). */
+  pull: { by: Player; t: number } | null = null;
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -269,7 +270,8 @@ export class Player {
       this.dance = Math.max(0, this.dance - dt); this.danceT += dt;
       c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
     }
-    // Elgáncsolva: amíg fekszik, nem irányít
+    // Elgáncsolva vagy csáklyán: nem irányít
+    if (this.pull) c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
     if (this.down > 0) {
       this.down = Math.max(0, this.down - dt);
       c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
@@ -286,8 +288,8 @@ export class Player {
       this.pushing = true; this.pushCd = P.PUSH_CD; this.pushAnim = P.PUSH_ANIM;
     }
     this.prevFire = c.fire;
-    // Becsúszás: csak a földről
-    if (c.slide && !this.prevSlide && this.grounded && !busy && this.tackleCd <= 0) {
+    // Becsúszás: a földön és a levegőben is
+    if (c.slide && !this.prevSlide && !busy && this.tackleCd <= 0) {
       this.tackleDir = c.moveX ? Math.sign(c.moveX) : this.facing;
       this.facing = this.tackleDir;
       this.vx = this.tackleDir * Math.max(P.SLIDE_V, Math.abs(this.vx));
@@ -328,6 +330,10 @@ export class Player {
     if (this.firing || this.pushing || this.tackled) this.invuln = 0;
     const jumpPressed = c.jump && !this.prevJump;
     this.prevJump = c.jump;
+    // Becsúszás félbehagyása: ugrás (a földön fel is ugrik) vagy hátrafelé nyomva
+    if (this.tackle > 0 && !this.tackled && (jumpPressed || c.moveX * this.tackleDir < -0.5)) {
+      this.tackle = 0; this.vx = Math.max(-P.RUN, Math.min(P.RUN, this.vx)) * (jumpPressed ? 1 : 0.3);
+    }
     this.buffer = jumpPressed ? P.BUFFER : Math.max(0, this.buffer - dt);
     this.coyote = this.grounded ? P.COYOTE : Math.max(0, this.coyote - dt);
     if (!this.grounded && this.wallDir) { this.wallCoyote = P.COYOTE; this.lastWallDir = this.wallDir; }
@@ -353,11 +359,11 @@ export class Player {
     this.vy = Math.min(this.vy + P.GRAVITY * m.grav * dt, this.pound ? P.POUND_V : P.MAX_FALL * Math.sqrt(m.grav));
     if (m.wind) this.vx += m.wind * (this.grounded ? 0.5 : 1) * dt;
     if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
-    // Csáklya: egyenesen a beakadás felé húzza; odaérve (vagy ha letelt) elengedi, a lendület egy része megmarad
+    // Csáklya: a rántó felé húzza; odaérve (vagy ha letelt, vagy a rántó meghalt) elengedi
     if (this.pull) {
-      const dx = this.pull.x - this.x, dy = this.pull.y - (this.y - 0.5), d = Math.hypot(dx, dy);
-      if (d < 0.6 || (this.pull.t -= dt) <= 0) { this.pull = null; this.vx *= 0.6; this.vy *= 0.6; }
-      else { this.vx = (dx / d) * P.PULL_V; this.vy = (dy / d) * P.PULL_V; this.canCut = false; }
+      const by = this.pull.by, dx = by.x - this.x;
+      if (Math.abs(dx) < 0.9 || !by.alive || (this.pull.t -= dt) <= 0) { this.pull = null; this.vx *= 0.3; }
+      else this.vx = Math.sign(dx) * P.PULL_V;
     }
 
     // Ugrás
@@ -400,8 +406,6 @@ export class Player {
 
     if (!wasGrounded && this.grounded) this.landed = vyBefore;
     if (this.pound && this.grounded) { this.pound = false; this.slammed = 2; this.swing = P.SWING; }
-    // Ha lecsúszott a peremről, a csúszásnak vége (a lendület megmarad)
-    if (!this.grounded && !jumped) this.tackle = 0;
     // Ugródeszka: aki ráér, felpattan (a teljes magasságra, akár nyomja az ugrást, akár nem)
     if (this.grounded && this.onSpring) {
       this.vy = -P.SPRING_V * this.mods.jump;

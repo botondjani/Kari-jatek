@@ -300,8 +300,12 @@ export const HOOK = { V: 30, RANGE: 9, BACK: 36 };
 
 /** Csáklya: a célzás irányába repül; vonalba akad (oda húzza a dobóját), vagy ellenfelet ránt magához. */
 export class Hook {
-  state: 'fly' | 'stuck' | 'back' = 'fly';
+  state: 'fly' | 'drag' | 'back' = 'fly';
   dead = false;
+  /** Fal: ebben a lépésben ütközött (hanghoz). */
+  hitWall = false;
+  /** Akit épp ránt. */
+  target: Player | null = null;
   private dist = 0;
 
   constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
@@ -309,10 +313,16 @@ export class Hook {
   /** A dobó keze (a kötél vége). */
   get hand() { const o = this.owner; return { x: o.x + o.facing * 0.2 * o.mods.scale, y: o.y - 0.7 * o.mods.scale }; }
 
-  /** Mozgatás; repülés közben az eltalált ellenfelet adja vissza. */
+  /** Egyenesen repül; falba ütközve visszajön, játékost eltalálva magához rántja (a Game indítja a húzást). */
   update(w: World, dt: number, targets: Player[]): Player | null {
     if (!this.owner.alive) { this.dead = true; return null; }
-    if (this.state === 'stuck') { if (!this.owner.pull) this.state = 'back'; return null; }
+    this.hitWall = false;
+    if (this.state === 'drag') {
+      const q = this.target!;
+      if (!q.alive || !q.pull) { this.state = 'back'; this.target = null; return null; }
+      this.x = q.x; this.y = q.y - q.height * 0.6;
+      return null;
+    }
     if (this.state === 'back') {
       const h = this.hand, dx = h.x - this.x, dy = h.y - this.y, d = Math.hypot(dx, dy);
       if (d < HOOK.BACK * dt + 0.1) { this.dead = true; return null; }
@@ -327,13 +337,11 @@ export class Hook {
     }
     const ex = x0 + (x1 - x0) * tWall, ey = y0 + (y1 - y0) * tWall;
     const h = firstHit(x0, y0, ex, ey, targets, P.R + 0.15);
-    if (h) { this.x = h.x; this.y = h.y; this.state = 'back'; return h.q; }
+    if (h) { this.x = h.x; this.y = h.y; this.state = 'drag'; this.target = h.q; return h.q; }
     this.x = ex; this.y = ey;
     this.dist += Math.hypot(ex - x0, ey - y0);
-    if (tWall < 1) {
-      this.state = 'stuck';
-      this.owner.pull = { x: ex, y: ey, t: P.PULL_T };
-    } else if (this.dist > HOOK.RANGE || ey > w.H + 1 || ex < -1 || ex > w.W + 1) this.state = 'back';
+    if (tWall < 1) { this.state = 'back'; this.hitWall = true; }
+    else if (this.dist > HOOK.RANGE || ey > w.H + 1 || ex < -1 || ex > w.W + 1) this.state = 'back';
     return null;
   }
 

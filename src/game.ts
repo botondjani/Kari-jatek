@@ -26,7 +26,7 @@ const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
 /** Bokszkesztyű: rugós ütés, kb. kétszer akkorát lök, mint a sima lökés. */
 const GLOVE = { REACH: 1.3, DMG: 12, VX: 16, VY: 8, STUN: 0.4 };
 /** Csáklya: a megrántott ellenfél ekkora sebességgel repül a dobó felé. */
-const YANK = { V: 13, UP: 4, DMG: 10 };
+const YANK = { UP: 3, DMG: 10 };
 /** Saját lövedéke ennyi idő után (ha visszajön, visszapattan) a dobót is eltalálja. */
 const SELF_GRACE = 0.3;
 /** Lézer: azonnali sugár, a tömör vonalakon (és a buborékpajzson) legfeljebb BOUNCES-szor pattan; a lövőt csak SELF_MIN út után találhatja el. */
@@ -199,15 +199,22 @@ export class Game {
       for (let i = 0; i < 30; i++) { const q = this.world.randomFloorPoint(); if (q.y < best.y) best = q; }
       p.x = best.x; p.y = best.y;
     }
-    if (this.kind === 'snow') this.giveSnow(p);
+    this.giveFixed(p);
   }
 
-  /** Hógolyócsatában végtelen, el sem fogy, le sem jár. */
-  private giveSnow(p: Player) { p.pickUp('snowball'); p.ammo = p.weaponTime = Infinity; }
+  /** Hógolyócsatában hógolyó, kardpárbajban kard jár mindenkinek; más fegyver nincs. */
+  private get fixedWeapon(): WeaponKind | null { return this.kind === 'snow' ? 'snowball' : this.kind === 'duel' ? 'sword' : null; }
+  /** Ad egy saját fegyvert: végtelen, el sem fogy, le sem jár. */
+  private giveFixed(p: Player) {
+    const w = this.fixedWeapon;
+    if (w && p.alive && !p.weapon) { p.pickUp(w); p.ammo = p.weaponTime = Infinity; }
+  }
+  /** Nincs láda és fegyvereső (saját fegyveres játékok és lökdösődés). */
+  private get noCrates() { return !!this.fixedWeapon || this.kind === 'brawl'; }
 
-  /** A halálzónák belső széle [bal, jobb] az utolsó percben (utolsó túlélő, hógolyócsata, lökdösődés), különben null. */
+  /** A halálzónák belső széle [bal, jobb] az utolsó percben (életes játékok), különben null. */
   get zone(): [number, number] | null {
-    if (this.timeLeft > FINALE || (this.kind !== 'survive' && this.kind !== 'snow' && this.kind !== 'brawl')) return null;
+    if (this.timeLeft > FINALE || (this.kind !== 'survive' && !this.noCrates)) return null;
     const k = Math.min(1, (FINALE - this.timeLeft) / FINALE_SHRINK), W = this.world.W;
     return [k * Math.max(0, this.finaleX - FINALE_HALF), W - k * Math.max(0, W - this.finaleX - FINALE_HALF)];
   }
@@ -294,7 +301,7 @@ export class Game {
         p.update(src.read(), this.world, dt);
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
         if (this.lava?.kills(p)) { p.die(); sfx.sizzle(this.pan(p.x)); }
-        if (this.kind === 'snow' && p.alive && !p.weapon) this.giveSnow(p);   // eldobni sem lehet
+        this.giveFixed(p);   // eldobni sem lehet
         if (p.bounced) { p.bounced.hitAt = this.time; sfx.spring(this.pan(p.x)); }
         else if (p.jumped) {
           (p.jumped === 2 ? sfx.wallJump : sfx.jump)(this.pan(p.x));
@@ -305,7 +312,7 @@ export class Game {
         if (p.tackled) { sfx.slide(this.pan(p.x)); this.effects.push(new Dust(p.x, p.y, 6, 3)); }
         if (p.danced) { sfx.taunt(this.pan(p.x)); this.effects.push(new FloatText(['♪', '♫ ♪', '😝'][p.danceKind], p.x, p.y - 1.5, p.color)); }
         if (p.lostWeapon) this.weaponGone(p);
-        if (p.tossed && this.kind !== 'snow') this.toss(p, p.tossed);
+        if (p.tossed && !this.fixedWeapon) this.toss(p, p.tossed);
         if (p.slammed) this.slam(s, p.slammed === 2);
         // A halál bárhonnan jöhet (kiesés, lövés), ezért itt vesszük észre
         if (s.wasAlive && !p.alive) this.onDeath(s, dt);
@@ -579,8 +586,8 @@ export class Game {
         break;
       }
       case 'hook': {
-        // Célzás nélkül előre-felfelé (így mászni is lehet vele)
-        let hx = p.aiming ? ax : p.facing, hy = p.aiming ? ay : -1;
+        // Egyenesen, mint a lövés: célzás nélkül előre
+        let hx = p.aiming ? ax : p.facing, hy = p.aiming ? ay : 0;
         const m = Math.hypot(hx, hy); hx /= m; hy /= m;
         this.hooks.push(new Hook(p, sx + hx * 0.3, sy + hy * 0.3, hx * HOOK.V, hy * HOOK.V));
         p.away = true;
@@ -827,15 +834,15 @@ export class Game {
     }
     this.peels = this.peels.filter((pe) => !pe.dead);
 
-    // Csáklya: beakadva a dobóját húzza (azt a Player intézi), ellenfelet magához ránt
+    // Csáklya: akit eltalál, azt a dobója felé rántja (a húzást a Player intézi)
     for (const h of this.hooks) {
-      const was = h.state;
       const q = h.update(this.world, dt, this.targetsFor(h.owner));
-      if (was === 'fly' && h.state === 'stuck') { sfx.wallHit(this.pan(h.x)); this.effects.push(new Sparks(h.x, h.y, '#d8dce8', 5, 3, 0.2)); }
+      if (h.hitWall) { sfx.wallHit(this.pan(h.x)); this.effects.push(new Sparks(h.x, h.y, '#d8dce8', 5, 3, 0.2)); }
       if (q && !this.bounceOff(q, h.owner)) {
-        const o = h.owner, dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy) || 1;
+        const o = h.owner;
         this.credit(q, o, 'hook');
-        q.hurt(YANK.DMG, (dx / d) * YANK.V, (dy / d) * YANK.V - YANK.UP, 0.45);
+        if (q.hurt(YANK.DMG, 0, -YANK.UP, 0.3) && q.alive) q.pull = { by: o, t: P.PULL_T };
+        else { h.state = 'back'; h.target = null; }
         sfx.hit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.6, '#d8dce8', 8, 5));
         this.slotOf(q).src.rumble?.(0.8, 0.6, 200);
@@ -870,7 +877,7 @@ export class Game {
   private get maxCrates() { return Math.min(8, this.players.length + 1); }
 
   private updateCrates(dt: number) {
-    if (this.kind === 'snow' || this.kind === 'brawl') return;
+    if (this.noCrates) return;
     if ((this.nextPlane -= dt) <= 0 && !this.planes.length && this.crates.length < this.maxCrates && this.world.segs.some((s) => s.walkable)) {
       const z = this.zone ?? [0, this.world.W];
       const unarmed = this.players.filter((s) => s.p.alive && !s.p.weapon).length;
@@ -928,7 +935,7 @@ export class Game {
     // Ami már be van kapcsolva, vagy ebben a játékban nincs értelme (fegyver nélkül fegyvereső), az nem jöhet
     const kinds = (Object.keys(EVENTS) as EventKind[]).filter((k) =>
       !(k === 'moon' && this.baseMods.grav < 1) && !(k === 'ice' && this.baseMods.grip < 1)
-      && !(k === 'rain' && (this.kind === 'snow' || this.kind === 'brawl')));
+      && !(k === 'rain' && this.noCrates));
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     this.event = { kind, at: this.time };
     sfx.siren();

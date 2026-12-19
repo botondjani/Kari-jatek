@@ -38,7 +38,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 | Jobb kar | célzás |
 | X | ugrás, falnál falugrás; lobbiban csatlakozás |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |
-| □ | becsúszás (futás közben): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja) |
+| □ | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
 | L1 | csúfolódó tánc (3 közül véletlenül jön egy, kb. 1,5 mp; közben bárki eltalálhat). A meccs végén a győztesek maguktól táncolnak |
 | OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
@@ -71,11 +71,11 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 | Bumeráng | ∞ | előre repül, visszafordul (falnak ütközve is), és oda-vissza is sebez; vissza kell kapni, addig nincs a kézben |
 | Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. Ugrás közben lefelé csap, földet érve nagyobb a hullám |
 | Banánhéj | 3 | maga mögé ejti; aki rálép, hanyatt esik (20 mp-ig marad, a vége előtt villog) |
-| Csáklya | 4 | a célzás irányába (anélkül előre-felfelé) lő: vonalba akadva odahúzza a játékost (az átjárható platformra alulról is fel lehet így jutni), ellenfelet magához ránt |
+| Csáklya | 4 | egyenesen lő (célzás nélkül előre); akit eltalál, azt a földön magához rántja: ha szakadék van közöttük, beleesik. Falba ütközve visszajön |
 | Bokszkesztyű | ∞ | rugós ütés: kb. kétszer akkorát lök, mint a sima lökés |
 | Lézer | 5 | **ritka.** Azonnali sugár, a tömör vonalakról (falról, bútorról) háromszor is visszapattan; 2 találat öl. Visszapattanva a lövőt is eltalálhatja |
 
-- **Buborékpajzs** (ládából, a fegyver mellé): 6 mp-ig nem lehet megsebezni, a lövedékek visszarepülnek a lövőre, a lökés és az ütés a támadót löki vissza. A leeséstől nem véd.
+- **Buborékpajzs** (ládából, a fegyver mellé): 10 mp-ig nem lehet megsebezni, a lövedékek visszarepülnek a lövőre, a lökés és az ütés a támadót löki vissza. A leeséstől nem véd.
 
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
@@ -87,6 +87,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Király a dombon:** a világító zónában egyedül (vagy csak a csapatoddal) állva minden másodperc egy pont. Ha többen vannak benne, senki sem kap pontot. A zóna 25 mp-enként odébb ugrik. Cél alapból 30 mp.
 - **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik, a zászló leesik; a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
+- **Kardpárbaj:** életekkel, mindenkinél kard, ami nem törik el, le sem jár, és eldobni sem lehet; láda nincs. Az utolsó percben itt is szűkül a pálya.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
 - **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
 - **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 20 mp után félpercenként véletlen esemény: szél, földrengés, fegyvereső, pár mp holdugrás vagy jégpálya.
