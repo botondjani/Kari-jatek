@@ -3,7 +3,7 @@ import type { Controls } from './input';
 import { WEAPON_TIME, WEAPONS, type WeaponKind } from './weapons';
 
 /** Mivel találták el: fegyver, lökés, becsúszás vagy eldobott fegyver. */
-export type HitHow = WeaponKind | 'push' | 'slide' | 'toss';
+export type HitHow = WeaponKind | 'push' | 'slide' | 'toss' | 'meteor' | 'storm' | 'hole';
 import { World, WALK_NY, type WSeg } from './world';
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
@@ -149,6 +149,8 @@ export class Player {
   pull: { by: Player; t: number } | null = null;
   /** Mászóhorog: egyenesen a beakadás felé húzza a dobóját. */
   climb: { x: number; y: number; t: number } | null = null;
+  /** Külső sodrás (fekete lyuk): ebben a lépésben ennyivel mozdul még; a Game minden lépés előtt beállítja. */
+  drift = { x: 0, y: 0 };
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -397,11 +399,13 @@ export class Player {
     // Mozgatás részlépésekben, hogy gyorsan se essen át a vonalakon
     const wasGrounded = this.grounded, vyBefore = this.vy;
     this.grounded = false; this.groundOneway = false; this.wallDir = 0; this.onSpring = null;
-    const steps = Math.max(1, Math.ceil((Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt) / (P.R * 0.5)));
+    const mx = this.vx + this.drift.x, my = this.vy + this.drift.y;
+    this.drift.x = this.drift.y = 0;
+    const steps = Math.max(1, Math.ceil((Math.max(Math.abs(mx), Math.abs(my)) * dt) / (P.R * 0.5)));
     for (let i = 0; i < steps; i++) {
       const prevY = this.y;
-      this.x += (this.vx * dt) / steps;
-      this.y += (this.vy * dt) / steps;
+      this.x += (mx * dt) / steps;
+      this.y += (my * dt) / steps;
       this.collide(w, prevY);
     }
 

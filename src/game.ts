@@ -4,6 +4,7 @@ import { closestSegSeg, distPointSeg } from './geom';
 import { crossT } from './pointphys';
 import { type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
+import { BOLT, type Bolt, drawBoltWarning, drawHole, firstLineBelowTop, Heli, LEGEND_KINDS, LEGENDS, type LegendKind, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Hook, HOOK, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
@@ -59,6 +60,14 @@ const EVENTS: Record<EventKind, { name: string; dur: number }> = {
   moon: { name: '🌙 Holdugrás!', dur: 20 },
   ice: { name: '🧊 Jégpálya!', dur: 20 },
 };
+/** Különleges szállítmány: az első, ha a meccs intenzitása eléri FIRST-öt, a második SECOND-nál, legalább GAP mp-cel később. */
+const LEGEND = { FIRST: 0.55, SECOND: 0.8, GAP: 40, COUNT: 2 };
+/** Meteoreső: másodpercenként RATE meteor (22 egység széles képre), R sugarú robbanás. */
+const METEOR = { RATE: 7, R: 1.3 };
+/** Villámvihar: ekkor csapnak le a körök (a felvételtől számítva). */
+const STORM_ROUNDS = [0.6, 2.6, 4.6];
+/** Fekete lyuk: V a legnagyobb sodrás, R-en túl alig húz; CORE-on belül TICK másodpercenként sebez. */
+const HOLE = { V: 7.5, R: 16, CORE: 1.1, TICK: 0.35, DMG: 14, SIZE: 0.55 };
 const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26;
 
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
@@ -109,7 +118,17 @@ export class Game {
   countdown = COUNTDOWN;
   /** Képrázás erőssége (0..1); a pálya vonalai nem rázkódnak, hogy a valódi bútorokon maradjanak. */
   private shake = 0;
-  private engines = new Map<Plane, ReturnType<typeof engine>>();
+  private engines = new Map<object, ReturnType<typeof engine>>();
+  /** Különleges szállítmány: helikopter az arany ládával, az épp tartó csapás és részei. */
+  heli: Heli | null = null;
+  power: { kind: LegendKind; owner: Player; at: number } | null = null;
+  meteors: Meteor[] = [];
+  bolts: Bolt[] = [];
+  private legendsLeft = LEGEND.COUNT;
+  private nextLegend = 0;
+  private meteorAcc = 0;
+  private holeTick = 0;
+  private legendBanner: { text: string; sub: string; at: number } | null = null;
   private nextPlane = PLANE_FIRST;
   /** A szűkülő pálya közepe: a kép közepéhez legközelebbi járható pont. */
   private finaleX: number;
@@ -336,6 +355,7 @@ export class Game {
       }
       this.updateShots(dt);
       this.updateCrates(dt);
+      this.updateLegend(dt);
       // A lövésektől, ütésektől most meghaltak (még a vége-ellenőrzés előtt, hogy a döntő kiütés is számítson)
       for (const s of this.players) if (s.wasAlive && !s.p.alive) { this.onDeath(s, dt); s.wasAlive = false; }
       this.checkEnd();
@@ -933,6 +953,145 @@ export class Game {
     this.crates = this.crates.filter((c) => !c.gone);
   }
 
+  private get holeY() { return this.world.H * 0.42; }
+  /** A fekete lyuk megjelenése és eltűnése (0..1). */
+  private get holeFade() {
+    const t = this.power ? this.time - this.power.at : 0;
+    return Math.max(0, Math.min(1, t * 2, (LEGENDS.hole.dur - t) * 2));
+  }
+
+  /** Különleges szállítmány: a meccs vége felé helikopter hoz arany ládát; aki felveszi, a többiekre csapást mér. */
+  private updateLegend(dt: number) {
+    const W = this.world.W;
+    if (!this.heli && !this.power && this.legendsLeft > 0 && !this.noCrates && this.kind !== 'practice' && this.time >= this.nextLegend
+      && this.intensity >= (this.legendsLeft === LEGEND.COUNT ? LEGEND.FIRST : LEGEND.SECOND) && this.world.segs.some((s) => s.walkable)) {
+      const z = this.zone ?? [0, W];
+      let x = (z[0] + z[1]) / 2;
+      for (let i = 0; i < 40; i++) {
+        const t = this.world.randomFloorPoint();
+        if (t.x > z[0] + 1.5 && t.x < z[1] - 1.5 && t.x > 1.5 && t.x < W - 1.5 && (!this.lava || t.y < this.lava.y - 2)) { x = t.x; break; }
+      }
+      this.heli = new Heli(this.world, x);
+      this.legendsLeft--; this.nextLegend = this.time + LEGEND.GAP;
+      this.legendBanner = { text: '🚁 Különleges szállítmány!', sub: 'Aki elsőnek felveszi az arany ládát, csapást mér a többiekre', at: this.time };
+      sfx.siren();
+    }
+    const h = this.heli;
+    if (h) {
+      if (h.update(this.world, dt)) { sfx.crateLand(this.pan(h.crate.cx)); this.effects.push(new Dust(h.crate.cx, h.crate.y, 10, 4)); }
+      if (!this.engines.has(h)) this.engines.set(h, engine());
+      const edge = Math.min(h.x + 4, W + 4 - h.x);
+      this.engines.get(h)?.update(this.pan(h.x), h.gone(this.world) ? 0 : Math.max(0, Math.min(1, edge / 4)) * 0.8);
+      const c = h.crate;
+      if (!c.taken && this.lava && c.y > this.lava.y + 0.3) c.taken = true;
+      for (const s of this.players) {
+        if (c.taken || !s.p.alive || Math.hypot(s.p.x - c.cx, s.p.y - 0.5 - c.cy) > 0.8) continue;
+        c.taken = true;
+        this.startPower(s.p);
+        this.effects.push(new Sparks(c.cx, c.cy, '#ffd75a', 24, 9, 0.6));
+        s.src.rumble?.(0.6, 1, 300);
+      }
+      if (c.taken && h.gone(this.world)) { this.engines.get(h)?.stop(); this.engines.delete(h); this.heli = null; }
+    }
+
+    const pw = this.power;
+    if (pw) {
+      const t = this.time - pw.at, dur = LEGENDS[pw.kind].dur, targets = this.targetsFor(pw.owner).filter((q) => q.alive);
+      if (pw.kind === 'meteor' && t > 0.8 && t < dur) {
+        for (this.meteorAcc += dt * METEOR.RATE * (W / 22); this.meteorAcc >= 1; this.meteorAcc--) {
+          this.meteors.push(new Meteor(Math.random() * (W + 4) - 2, -1 - Math.random() * 2, (Math.random() - 0.5) * 4, 12 + Math.random() * 5));
+        }
+      }
+      if (pw.kind === 'storm') {
+        for (const r of STORM_ROUNDS) if (t >= r && t - dt < r) for (const q of targets) this.bolts.push({ target: q, t: BOLT.WARN, x: q.x, locked: false });
+      }
+      if (pw.kind === 'hole' && t < dur) {
+        const hx = W / 2, hy = this.holeY, k = this.holeFade;
+        const tick = (this.holeTick -= dt) <= 0;
+        if (tick) this.holeTick = HOLE.TICK;
+        for (const q of targets) {
+          const dx = hx - q.x, dy = hy - (q.y - 0.5), d = Math.hypot(dx, dy) || 0.01;
+          const v = HOLE.V * k * Math.max(0.15, 1 - d / HOLE.R);
+          q.drift.x = (dx / d) * v; q.drift.y = (dy / d) * v * 0.7;
+          if (tick && d < HOLE.CORE) {
+            this.credit(q, pw.owner, 'hole');
+            q.hurt(HOLE.DMG, (Math.random() - 0.5) * 6, -3, 0.2);
+            this.effects.push(new Sparks(q.x, q.y - 0.5, '#c080ff', 6, 5));
+          }
+        }
+      }
+      if (t >= dur && !this.meteors.length && !this.bolts.length) {
+        if (pw.kind === 'hole') {
+          // Összeomlik: mindenkit kifelé lök (sebzés nélkül)
+          const hx = W / 2, hy = this.holeY;
+          this.effects.push(new Blast(hx, hy, 3), new Shockwave(hx, hy, 6));
+          sfx.explosion(this.pan(hx)); this.addShake(0.8);
+          for (const q of targets) {
+            const dx = q.x - hx, dy = q.y - 0.5 - hy, d = Math.hypot(dx, dy) || 0.01;
+            if (d < 6) q.knockback((dx / d) * 9 * (1 - d / 6) + Math.sign(dx) * 2, -5, 0.3);
+          }
+        }
+        this.power = null;
+      }
+    }
+    for (const m of this.meteors) {
+      const hit = m.update(this.world, dt, this.power ? this.targetsFor(this.power.owner) : []);
+      if (hit) this.meteorBlast(hit.x, hit.y);
+    }
+    this.meteors = this.meteors.filter((m) => !m.dead);
+    for (const b of this.bolts) {
+      if (!b.locked) { if (b.target.alive) b.x = b.target.x; if (b.t < BOLT.LOCK) b.locked = true; }
+      if ((b.t -= dt) <= 0) this.strike(b.x);
+    }
+    this.bolts = this.bolts.filter((b) => b.t > 0);
+  }
+
+  /** Aki felvette az arany ládát: véletlen csapás a többiekre (őt magát nem éri). */
+  private startPower(p: Player) {
+    const kind = LEGEND_KINDS[Math.floor(Math.random() * LEGEND_KINDS.length)];
+    this.power = { kind, owner: p, at: this.time };
+    this.meteorAcc = 0; this.holeTick = 0;
+    const name = this.players.find((s) => s.p === p)?.name ?? '';
+    this.legendBanner = { text: LEGENDS[kind].name, sub: `${LEGENDS[kind].hint} (${name} hívta)`, at: this.time };
+    this.effects.push(new FloatText('★', p.x, p.y - 1.4, '#ffd75a'));
+    sfx.fanfare();
+    this.addShake(0.5);
+  }
+
+  private meteorBlast(x: number, y: number) {
+    const owner = this.power?.owner;
+    this.effects.push(new Blast(x, y, METEOR.R), new Sparks(x, y, '#ff9040', 12, 9, 0.5, 15));
+    sfx.meteor(this.pan(x));
+    this.addShake(0.2);
+    if (!owner) return;
+    for (const s of this.players) {
+      const q = s.p;
+      if (!q.alive || q.invuln > 0 || !this.canHit(owner, q) || q === owner) continue;
+      const dx = q.x - x, dy = q.y - 0.5 - y, d = Math.hypot(dx, dy) || 0.01, k = 1 - d / METEOR.R;
+      if (k <= 0) continue;
+      this.credit(q, owner, 'meteor');
+      q.hurt(15 + 35 * k, (dx / d) * (4 + 7 * k), (dy / d) * (4 + 7 * k) - 3 * k, 0.3);
+      s.src.rumble?.(k, k, 200);
+    }
+  }
+
+  /** Villám x-nél: az első vonalig csap le, ami fölött áll (alatta elbújva nem éri). */
+  private strike(x: number) {
+    const y = firstLineBelowTop(this.world, x), owner = this.power?.owner;
+    this.effects.push(new Lightning(x, y), new Sparks(x, y, '#bfe0ff', 14, 8, 0.4));
+    sfx.thunder(this.pan(x));
+    this.addShake(0.6);
+    if (!owner) return;
+    for (const s of this.players) {
+      const q = s.p;
+      if (!q.alive || q.invuln > 0 || !this.canHit(owner, q) || q === owner) continue;
+      if (Math.abs(q.x - x) > BOLT.HALF || q.y - q.height > y + 0.05) continue;
+      this.credit(q, owner, 'storm');
+      q.hurt(BOLT.DMG, (Math.sign(q.x - x) || 1) * 3, -7, 0.4);
+      s.src.rumble?.(1, 1, 300);
+    }
+  }
+
   /** Káosz-események: indítás, közben (földrengés lökései), vége (a módosítók visszaállnak). */
   private updateEvent() {
     if (!this.settings.chaos.includes('events') || this.kind === 'practice') return;
@@ -1117,8 +1276,13 @@ export class Game {
       const m = this.shake * this.shake * 0.25 * ppu;
       ctx.translate((Math.random() - 0.5) * 2 * m, (Math.random() - 0.5) * 2 * m);
     }
+    if (this.power?.kind === 'hole') drawHole(ctx, ppu, this.world.W / 2, this.holeY, HOLE.SIZE, this.time, this.holeFade);
     for (const c of this.crates) c.draw(ctx, ppu, this.time);
     for (const pl of this.planes) pl.draw(ctx, ppu, this.time);
+    if (this.heli) {
+      if (!this.heli.crate.taken) this.heli.crate.draw(ctx, ppu, this.time);
+      if (!this.heli.gone(this.world)) this.heli.draw(ctx, ppu, this.time);
+    }
     for (const d of this.debris) d.draw(ctx, ppu);
     for (const g of this.grenades) g.draw(ctx, ppu, this.time);
     for (const t of this.tossed) t.draw(ctx, ppu);
@@ -1128,6 +1292,8 @@ export class Game {
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
     for (const sh of this.shots) sh.draw(ctx, ppu);
     for (const b of this.booms) b.draw(ctx, ppu);
+    for (const m of this.meteors) m.draw(ctx, ppu);
+    for (const b of this.bolts) drawBoltWarning(ctx, ppu, b, firstLineBelowTop(this.world, b.x), this.time);
     this.lava?.draw(ctx, ppu, this.time);
     for (const e of this.effects) e.draw(ctx, ppu);
     ctx.restore();
@@ -1334,6 +1500,19 @@ export class Game {
         if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, ctx.canvas.height * 0.2 + ppu * 1.1); }
         if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + ppu * (this.lava ? 1.6 : 1.1)); }
       }
+    }
+    // Különleges szállítmány és csapás bejelentése
+    const lb = this.legendBanner;
+    if (lb && this.time - lb.at < 3 && !this.finished) {
+      const t = this.time - lb.at, pop = 1 + 0.5 * Math.exp(-t * 8);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (3 - t) * 2);
+      ctx.fillStyle = '#ffd75a'; ctx.shadowColor = '#ff9a20'; ctx.shadowBlur = ppu * 0.35;
+      ctx.font = `bold ${Math.round(ppu * 1.1 * pop)}px system-ui, sans-serif`;
+      ctx.fillText(lb.text, W / 2, ctx.canvas.height * 0.3);
+      ctx.font = `bold ${Math.round(ppu * 0.45)}px system-ui, sans-serif`; ctx.fillStyle = '#fff6d0';
+      ctx.fillText(lb.sub, W / 2, ctx.canvas.height * 0.3 + ppu * 0.8);
+      ctx.restore();
     }
     // Káosz-esemény bejelentése
     if (this.event && this.time - this.event.at < 2.2 && !this.finished) {

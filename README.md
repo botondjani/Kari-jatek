@@ -77,6 +77,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 | Lézer | 5 | **ritka.** Azonnali sugár, a tömör vonalakról (falról, bútorról) háromszor is visszapattan; 2 találat öl. Visszapattanva a lövőt is eltalálhatja |
 
 - **Buborékpajzs** (ládából, a fegyver mellé): 10 mp-ig nem lehet megsebezni, a lövedékek visszarepülnek a lövőre, a lökés és az ütés a támadót löki vissza. A leeséstől nem véd.
+- **Különleges szállítmány** (a meccs vége felé, legfeljebb kétszer; gyakorlásban, hógolyócsatában, kardpárbajban és lökdösődésben nincs): arany helikopter lassan berepül, és kötélen leereszt egy arany ládát. Aki elsőnek felveszi, véletlenül egy csapást mér a többiekre (őt magát nem éri; a csapattársat csak baráti tűznél): ☄️ **Armageddon** – 8 mp meteoreső, platform alá kell bújni; ⚡ **Villámvihar** – mindenkire háromszor csap le villám (előtte villogó célkereszt jelzi), ez ellen is platform alá kell bújni; 🌀 **Fekete lyuk** – 6 mp-ig a pálya közepére szív mindenkit, a közepén sebez, a végén szétlök mindenkit.
 
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
