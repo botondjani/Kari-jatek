@@ -208,8 +208,14 @@ export class Boomerang {
 }
 
 /** Eldobott (△) vagy elhasznált fegyver: pörögve repül, leesik, elhalványul. Eldobva az első ellenfelet meglöki. */
+/** Elejtett fegyver: ennyi ideig fekszik a földön. */
+export const LOOT_LIFE = 8;
+
 export class Tossed {
   age = 0;
+  /** Lökéstől elejtett fegyver: a megmaradt lövésekkel és idővel felvehető (from: aki elejtette). */
+  loot: { ammo: number; time: number; from: Player } | null = null;
+  taken = false;
   private p: Pt;
   private angle = 0;
   private spin: number;
@@ -221,7 +227,7 @@ export class Tossed {
 
   get x() { return this.p.x; }
   get y() { return this.p.y; }
-  get dead() { return this.age > 2 || this.p.y > 50; }
+  get dead() { return this.taken || this.age > (this.loot ? LOOT_LIFE : 2) || this.p.y > 50; }
 
   /** Mozgatás; az eltalált játékost adja vissza (csak az elsőt, utána ártalmatlan). */
   update(w: World, dt: number, targets: Player[]): Player | null {
@@ -242,7 +248,8 @@ export class Tossed {
 
   draw(ctx: CanvasRenderingContext2D, s: number) {
     ctx.save();
-    ctx.globalAlpha = Math.min(1, (2 - this.age) * 2);
+    if (this.loot) { if (this.age > LOOT_LIFE - 2 && Math.floor(this.age * 8) % 2 === 0) { ctx.restore(); return; } }   // eltűnés előtt villog
+    else ctx.globalAlpha = Math.min(1, (2 - this.age) * 2);
     const dx = Math.cos(this.angle), dy = Math.sin(this.angle);
     // A fegyver közepe körül pörög
     drawWeapon(ctx, this.kind, (this.x - dx * 0.2) * s, (this.y - dy * 0.2) * s, dx, dy, 1, s);

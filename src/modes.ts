@@ -79,6 +79,8 @@ export class Flag {
   carrier: Player | null = null;
   /** Mióta fekszik elejtve (ennyi után hazakerül). */
   dropped = 0;
+  /** Aki elejtette: rögtön nem veheti vissza. */
+  droppedBy: Player | null = null;
 
   constructor(readonly team: number, readonly color: string, readonly home: Vec) { this.x = home.x; this.y = home.y; }
 
@@ -86,7 +88,7 @@ export class Flag {
 
   reset() { this.carrier = null; this.x = this.home.x; this.y = this.home.y; this.vy = 0; this.dropped = 0; }
 
-  drop(x: number, y: number) { this.carrier = null; this.x = x; this.y = y; this.vy = 0; this.dropped = 0.001; }
+  drop(x: number, y: number, by: Player | null = null) { this.droppedBy = by; this.carrier = null; this.x = x; this.y = y; this.vy = 0; this.dropped = 0.001; }
 
   /** Ér-e hozzá a játékos (talppont a zászló tövéhez képest). */
   touches(p: Player) { return p.alive && Math.abs(p.x - this.x) < 0.6 && p.y > this.y - 1.6 && p.y < this.y + 0.6; }

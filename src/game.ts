@@ -24,6 +24,10 @@ const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 2.4, BIG_WAVE: 3.2, AREA_MIN: 25 
 const BOOM_DMG = 30;
 /** Eldobott fegyver (△): kis sebzés, nagy lökés. */
 const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
+/** Aki lökéstől elejtette a zászlót vagy a fegyvert, ennyi ideig nem veheti vissza. */
+const REGRAB = 0.8;
+/** Az elejtett fegyvert a többiek is csak ennyi után vehetik fel (amíg a levegőben pörög). */
+const GRAB = 0.35;
 /** Bokszkesztyű: rugós ütés, kb. kétszer akkorát lök, mint a sima lökés. */
 const GLOVE = { REACH: 1.3, DMG: 12, VX: 16, VY: 8, STUN: 0.4 };
 /** Csáklya: a megrántott ellenfél ekkora sebességgel repül a dobó felé. */
@@ -445,7 +449,7 @@ export class Game {
       f.update(this.world, dt);
       if (this.lava && !f.carrier && !f.atHome && f.y > this.lava.y) f.reset();
       for (const { p, src } of this.players) {
-        if (f.carrier || !f.touches(p)) continue;
+        if (f.carrier || !f.touches(p) || (p === f.droppedBy && f.dropped < REGRAB)) continue;
         if (p.team !== f.team) {
           if (this.flags.some((o) => o.carrier === p)) continue;
           f.carrier = p;
@@ -850,6 +854,7 @@ export class Game {
 
     for (const t of this.tossed) {
       const q = t.update(this.world, dt, this.targetsFor(t.owner));
+      if (t.loot) { this.grabLoot(t); continue; }
       if (!q) continue;
       this.credit(q, t.owner, 'toss');
       q.hurt(TOSS.DMG, Math.sign(q.x - t.x || 1) * TOSS.VX, -TOSS.VY, 0.35);
@@ -1251,6 +1256,35 @@ export class Game {
     }
   }
 
+  /** Lökés: a meglökött elejti a zászlót és a fegyvert; bárki felveheti (az ellenfél is), ő maga csak kicsit később. */
+  private disarm(q: Player) {
+    for (const f of this.flags) {
+      if (f.carrier !== q) continue;
+      f.drop(q.x, q.y - 0.3, q);
+      this.effects.push(new FloatText('Elejtette!', q.x, q.y - 1.6, f.color));
+    }
+    if (!q.weapon || q.away || this.fixedWeapon) return;
+    // Helyben pattan fel és esik le: a lökő egy lépéssel elérheti, a meglökött visszafuthat érte
+    const t = new Tossed(q.weapon, q, q.x, q.y - 0.7, 0, -6, 1 / 60, false);
+    t.loot = { ammo: q.ammo, time: q.weaponTime, from: q };
+    this.tossed.push(t);
+    q.weapon = null; q.windup = 0; q.pound = false;
+  }
+
+  /** Elejtett fegyver felvétele: aki fegyvertelen és hozzáér. */
+  private grabLoot(t: Tossed) {
+    const l = t.loot!;
+    if (this.lava && t.y > this.lava.y) { t.taken = true; return; }
+    for (const { p, src } of this.players) {
+      if (t.taken || !p.alive || p.weapon || t.age < (p === l.from ? REGRAB : GRAB) || Math.abs(p.x - t.x) > 0.45 || t.y < p.y - p.height - 0.2 || t.y > p.y + 0.2) continue;
+      p.pickUp(t.kind); p.ammo = l.ammo; p.weaponTime = Math.max(l.time, 5);
+      t.taken = true;
+      this.effects.push(new FloatText(p === l.from ? WEAPONS[t.kind].name : 'Ellopta!', p.x, p.y - 1.3, p.color));
+      sfx.pickup(this.pan(p.x));
+      src.rumble?.(0.2, 0.5, 100);
+    }
+  }
+
   /** Buborékpajzs: a támadó pattan vissza róla (lökés, ütés). true, ha volt pajzs. */
   private bounceOff(q: Player, p: Player) {
     if (q.shield <= 0) return false;
@@ -1275,6 +1309,7 @@ export class Game {
       this.credit(q, p, 'push');
       const f = 1 + 0.15 * q.frost;   // a fagyott játékost könnyebb lelökni
       q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN);
+      this.disarm(q);
       b.src.rumble?.(0.7, 0.5, 180);
       hit = true;
     }

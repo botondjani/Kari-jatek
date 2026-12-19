@@ -37,7 +37,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 | Bal kar / D-pad | mozgás (lefelé: átesés az átjárható platformon) |
 | Jobb kar | célzás |
 | X | ugrás, falnál falugrás; lobbiban csatlakozás |
-| ○ / R2 | fegyver nélkül lökés, fegyverrel lövés |
+| ○ / R2 | fegyver nélkül lökés, fegyverrel lövés. Akit meglöknek, elejti a zászlót és a fegyverét (a megmaradt lövésekkel); 8 mp-ig a földön marad, és bárki felveheti, akinél nincs fegyver, így el is lehet lopni. Aki elejtette, csak kicsit később veheti vissza |
 | □ | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
 | L1 | csúfolódó tánc (3 közül véletlenül jön egy, kb. 1,5 mp; közben bárki eltalálhat). A meccs végén a győztesek maguktól táncolnak |
@@ -87,7 +87,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 ## További játékok
 - **Kiütésgyűjtés:** végtelen élet, minden kiütés egy pont. Aki (vagy amelyik csapat) előbb eléri a célt (alapból 10), nyer.
 - **Király a dombon:** a világító zónában egyedül (vagy csak a csapatoddal) állva minden másodperc egy pont. Ha többen vannak benne, senki sem kap pontot. A zóna 25 mp-enként odébb ugrik. Cél alapból 30 mp.
-- **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik, a zászló leesik; a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
+- **Zászlórablás:** minden csapatnak saját bázisa és zászlója van. Az ellenfél zászlóját a saját bázisodra kell vinni, miközben a tiéd otthon van. Ha a vivőt kiütik vagy meglökik, a zászló leesik (ha a képből esik ki vagy lávába, rögtön hazakerül); a gazdája megérintve hazaviszi, magától 10 mp után megy haza. A bázisok helye minden körben változik. Cél alapból 3 zászló.
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
 - **Kardpárbaj:** életekkel, mindenkinél kard, ami nem törik el, le sem jár, és eldobni sem lehet; láda nincs. Az utolsó percben itt is szűkül a pálya.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
