@@ -42,6 +42,8 @@ const LASER = { DMG: 50, KB: 7, RANGE: 45, BOUNCES: 3, SELF_MIN: 1.5 };
 const PLANE_FIRST = 2, PLANE_BASE = 16;
 /** Ennyi időn belüli találat számít kiütésnek, ha utána meghal (pl. lelökték). */
 const CREDIT_TIME = 6;
+/** Ha a találat után ennyi ideig stabilan állt a földön, a későbbi kiesése már nem a találóé. */
+const RECOVER = 1;
 /** A „Vége!” felirat ideje az eredmények előtt. */
 const END_DELAY = 2;
 /** Visszaszámlálás a meccs elején (3, 2, 1, Harc!). */
@@ -157,6 +159,8 @@ export class Game {
   private nextEvent = COUNTDOWN + EVENT_FIRST;
   /** Lassított felvétel: hátralévő valódi idő, és hol történt a kiütés. */
   slow = 0;
+  /** Az utolsó pontszerzés helye és ideje (zászló, domb): ha ez dönti el a meccset, arról is van lassítás és visszajátszás. */
+  private lastScore: { t: number; x: number; y: number } | null = null;
   /** Megakadás erős találatnál: ennyi (valódi) ideig áll a játék, hogy érezni lehessen az ütést. */
   private hitStop = 0;
   private slowSpot = { x: 0, y: 0 };
@@ -335,6 +339,7 @@ export class Game {
       for (const s of this.players) {
         const { src, p } = s;
         p.update(src.read(), this.world, dt);
+        if (p.steady >= RECOVER) p.lastHitBy = null;   // magához tért: a későbbi kiesése már a sajátja
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
         if (this.lava?.kills(p)) { p.die(); sfx.sizzle(this.pan(p.x)); }
         this.giveFixed(p);   // eldobni sem lehet
@@ -379,12 +384,13 @@ export class Game {
       this.checkEnd();
       if (this.finished) {
         sfx.fanfare(); this.dispose();
-        // A meccset eldöntő kiütés: lassított felvétel, fény a helyszínre
-        const last = this.kills.at(-1);
-        if (last && this.time - last.t < 0.1 && this.kind !== 'practice') {
+        // A meccset eldöntő kiütés vagy pontszerzés (zászló, domb; nem az idő lejárta): lassított felvétel, fény a helyszínre
+        const last = this.kills.at(-1), sc = this.lastScore;
+        const spot = last && this.time - last.t < 0.1 ? { x: last.victim.x, y: last.victim.y - 0.5 }
+          : sc && this.time - sc.t < 0.1 && this.timeLeft > 0 ? sc : null;
+        if (spot && this.kind !== 'practice') {
           this.slow = SLOW.T;
-          const v = last.victim;
-          this.slowSpot = { x: Math.max(0, Math.min(this.world.W, v.x)), y: Math.max(0, Math.min(this.world.H, v.y - 0.5)) };
+          this.slowSpot = { x: Math.max(0, Math.min(this.world.W, spot.x)), y: Math.max(0, Math.min(this.world.H, spot.y)) };
           muffle(SLOW.T);
         }
       }
@@ -435,7 +441,7 @@ export class Game {
     // Saját vagy csapattárs találata nem veszi el a friss ellenfél-találat jóváírását
     const prev = target.lastHitBy;
     if (!this.isEnemy(by, target) && prev && this.isEnemy(prev, target) && this.time - target.lastHitAt < CREDIT_TIME) return;
-    target.lastHitBy = by; target.lastHitAt = this.time; target.lastHitHow = how;
+    target.lastHitBy = by; target.lastHitAt = this.time; target.lastHitHow = how; target.steady = 0;
   }
 
   /** Versenyzők: egyéniben a játékosok, csapatban a csapatok. */
@@ -454,7 +460,10 @@ export class Game {
       this.hill.update(dt, this.players.map((s) => s.p));
       if (this.hill.x !== x) sfx.hillMove(this.pan(this.hill.x));
       else if (this.hill.holder !== null && this.hill.holder !== held) sfx.capture(this.pan(x));
-      if (this.hill.holder !== null) this.addScore(this.hill.holder, dt);
+      if (this.hill.holder !== null) {
+        this.addScore(this.hill.holder, dt);
+        this.lastScore = { t: this.time, x: this.hill.x, y: this.hill.y - 0.5 };
+      }
     }
     for (const f of this.flags) {
       f.update(this.world, dt);
@@ -477,6 +486,7 @@ export class Game {
       const c = f.carrier, own = c && this.flags.find((o) => o.team === c.team);
       if (c && own?.atHome && own.touches(c)) {
         this.addScore(c.team, 1);
+        this.lastScore = { t: this.time, x: c.x, y: c.y - 0.5 };
         f.reset();
         sfx.score(this.pan(c.x));
         this.addShake(0.5);

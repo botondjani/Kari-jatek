@@ -97,6 +97,8 @@ export class Player {
   lastHitBy: Player | null = null;
   lastHitAt = -Infinity;
   lastHitHow: HitHow | null = null;
+  /** Mennyi ideje áll stabilan a földön (nem kábult): a találat után ennyi idővel már magához tért. */
+  steady = 0;
   /** Újraéledés utáni sebezhetetlenség hátralévő ideje. */
   invuln = 0;
   /** Fagyás: minden hógolyótalálat növeli, és minél nagyobb, annál messzebbre repül a következő találattól vagy lökéstől. */
@@ -352,6 +354,7 @@ export class Player {
     else this.wallCoyote = Math.max(0, this.wallCoyote - dt);
     this.lock = Math.max(0, this.lock - dt);
     this.drop = Math.max(0, this.drop - dt);
+    this.steady = this.grounded && this.lock <= 0 ? this.steady + dt : 0;
 
     // Vízszintes mozgás; becsúszás és kalapácsemelés közben csak lassul
     const m = this.mods;
