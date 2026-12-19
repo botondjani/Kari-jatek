@@ -10,6 +10,7 @@ import { drawFigure, IDLE } from './render';
 import { PhoneHost } from './phonehost';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
+import { drawSnow, isXmas, toggleXmas } from './xmas';
 import { World } from './world';
 import { type Level, migrateCurrent, setLastLevelName } from './level';
 import { LevelPicker } from './levels';
@@ -185,6 +186,10 @@ const musicBtns = [document.getElementById('music')!, document.getElementById('p
 const updateMusicBtn = () => { for (const b of musicBtns) b.textContent = isMusicOn() ? 'Be' : 'Ki'; };
 updateMusicBtn();
 for (const b of musicBtns) b.onclick = () => { b.blur(); toggleMusic(); updateMusicBtn(); };
+const xmasBtn = document.getElementById('xmas')!, title = document.querySelector('#lobby h1')!;
+const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
+updateXmas();
+xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
 
 document.querySelectorAll<HTMLButtonElement>('[data-act="fullscreen"]').forEach((b) => { b.onclick = () => { b.blur(); fullscreen(); }; });
 addEventListener('keydown', (e) => {
@@ -226,6 +231,7 @@ function draw() {
   if (screen === 'edit') { editor.draw(ctx); return; }
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (isXmas()) drawSnow(ctx, canvas.width, canvas.height, performance.now() / 1000);
   if (screen === 'lobby') { lobby.render(); drawRunners(); }
   if (game) game.draw(ctx, showSolid);
 }

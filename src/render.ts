@@ -1,4 +1,5 @@
 import { LEGENDS } from './legend';
+import { drawHat, isXmas } from './xmas';
 import { P, type Player, shieldCY, shieldR } from './player';
 import type { WeaponKind } from './weapons';
 import type { World } from './world';
@@ -158,6 +159,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
     }
     ctx.stroke();
   }
+  if (glow && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, x + head.x * s, y + head.y * s, head.r * s, pose.facing); }
   ctx.restore();
 }
 
