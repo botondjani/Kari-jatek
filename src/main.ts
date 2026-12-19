@@ -13,7 +13,7 @@ import { isMusicOn, setMood, toggleMusic } from './music';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
 import { Replay } from './replay';
 import { World } from './world';
-import { type Level, migrateCurrent, setLastLevelName } from './level';
+import { type Level, migrateCurrent, seedPresets, setLastLevelName } from './level';
 import { LevelPicker } from './levels';
 
 const DT = 1 / 60;
@@ -27,6 +27,7 @@ const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 type Screen = 'lobby' | 'levels' | 'edit' | 'match' | 'results';
 let screen: Screen = 'lobby';
 migrateCurrent();
+seedPresets();
 let level: Level | null = null;
 let game: Game | null = null;
 let paused = false;

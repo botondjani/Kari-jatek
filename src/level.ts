@@ -1,4 +1,5 @@
 import type { Vec } from './geom';
+import { PRESETS } from './presets';
 
 /** solid: tömör, oneway: átjárható platform, spring: ugródeszka (felülről érve felpattan, alulról átjárható). */
 export type SegKind = 'solid' | 'oneway' | 'spring';
@@ -45,6 +46,19 @@ export function saveNamed(name: string, l: Level) {
   const m = savedMap();
   m[name] = l;
   localStorage.setItem(SAVED, JSON.stringify(m));
+}
+
+const SEEDED = 'kari.presets';
+/** A beépített pályák egyszer bekerülnek a mentettek közé (ha valaki törli, nem jönnek vissza). */
+export function seedPresets() {
+  let seen: string[] = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEDED) ?? '[]'); } catch { /* üres */ }
+  for (const [name, l] of Object.entries(PRESETS)) {
+    if (seen.includes(name)) continue;
+    if (!listSaved().includes(name)) saveNamed(name, l);
+    seen.push(name);
+  }
+  localStorage.setItem(SEEDED, JSON.stringify(seen));
 }
 
 export function loadNamed(name: string): Level | null {
