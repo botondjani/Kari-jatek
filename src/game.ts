@@ -19,7 +19,7 @@ const BLAST_R = 2.6;
 /** Kard: hatótáv, sebzés (két találat öl), lökés. Suhintás közben a lövedékeket visszaüti. */
 const SWORD = { REACH: 1.35, DMG: 50, VX: 9, VY: 5 };
 /** Kalapács: a fej találata (közvetlen), és a lökéshullám sugara a talajon (ebben mindenki elesik); levegőből nagyobb. */
-const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 2.4, BIG_WAVE: 3.2 };
+const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 2.4, BIG_WAVE: 3.2, AREA_MIN: 25 };
 const BOOM_DMG = 30;
 /** Eldobott fegyver (△): kis sebzés, nagy lökés. */
 const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
@@ -51,16 +51,15 @@ const SLOW = { K: 0.25, T: 1.5 };
 const STREAK_TEXT = ['', '+1', 'Dupla!', 'Tripla!', 'Megállíthatatlan!'];
 
 /** Káosz-események (🎲): az első EVENT_FIRST másodperc után EVENT_EVERY másodpercenként egy; dur: meddig tart. */
-const EVENT_FIRST = 20, EVENT_EVERY = 30;
-type EventKind = 'wind' | 'quake' | 'rain' | 'moon' | 'ice';
+const EVENT_FIRST = 30, EVENT_EVERY = 55;
+type EventKind = 'quake' | 'rain' | 'moon' | 'ice';
 const EVENTS: Record<EventKind, { name: string; dur: number }> = {
-  wind: { name: '🌬️ Szél!', dur: 8 },
-  quake: { name: '💥 Földrengés!', dur: 3 },
+  quake: { name: '💥 Földrengés!', dur: 6 },
   rain: { name: '🎁 Fegyvereső!', dur: 2 },
-  moon: { name: '🌙 Holdugrás!', dur: 10 },
-  ice: { name: '🧊 Jégpálya!', dur: 10 },
+  moon: { name: '🌙 Holdugrás!', dur: 20 },
+  ice: { name: '🧊 Jégpálya!', dur: 20 },
 };
-const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26, WIND = 7;
+const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26;
 
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
 export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
@@ -585,11 +584,13 @@ export class Game {
         sfx.throw(this.pan(p.x));
         break;
       }
-      case 'hook': {
-        // Egyenesen, mint a lövés: célzás nélkül előre
-        let hx = p.aiming ? ax : p.facing, hy = p.aiming ? ay : 0;
+      case 'hook':
+      case 'grapple': {
+        // Csáklya: egyenesen előre, mint a lövés; mászóhorog: célzás nélkül előre-felfelé (így mászni lehet vele)
+        const climb = p.weapon === 'grapple';
+        let hx = p.aiming ? ax : p.facing, hy = p.aiming ? ay : climb ? -1 : 0;
         const m = Math.hypot(hx, hy); hx /= m; hy /= m;
-        this.hooks.push(new Hook(p, sx + hx * 0.3, sy + hy * 0.3, hx * HOOK.V, hy * HOOK.V));
+        this.hooks.push(new Hook(p, sx + hx * 0.3, sy + hy * 0.3, hx * HOOK.V, hy * HOOK.V, climb));
         p.away = true;
         sfx.throw(this.pan(p.x));
         break;
@@ -644,9 +645,22 @@ export class Game {
       const q = b.p;
       if (!q.alive || q.invuln > 0 || !this.canStrike(p, q)) continue;
       const dx = q.x - hx, top = q.y - q.height;
-      if (Math.abs(dx) < (big ? 0.9 : 0.6) && top < p.y + 0.1 && q.y > p.y - 1.4) {
+      if (big) {
+        // Levegőből lecsapva területi sebzés: középen a legnagyobb, a szélén kisebb; mindenkit kifelé repít
+        const d = Math.hypot(dx, q.y - q.height / 2 - (p.y - 0.5));
+        if (d > HAMMER.BIG_WAVE) continue;
+        const k = d / HAMMER.BIG_WAVE, dir = Math.sign(dx) || f;
         this.credit(q, p, 'hammer');
-        q.hurt(big ? HAMMER.DMG + 10 : HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4);
+        if (q.hurt(Math.round(HAMMER.DMG + 10 - (HAMMER.DMG + 10 - HAMMER.AREA_MIN) * k), dir * HAMMER.VX * (1 - 0.4 * k), -HAMMER.VY * (1 - 0.3 * k), 0.4)) {
+          sfx.swordHit(this.pan(q.x));
+          this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
+          b.src.rumble?.(1, 1, 300);
+        }
+        continue;
+      }
+      if (Math.abs(dx) < 0.6 && top < p.y + 0.1 && q.y > p.y - 1.4) {
+        this.credit(q, p, 'hammer');
+        q.hurt(HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4);
         sfx.swordHit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
         b.src.rumble?.(1, 1, 300);
@@ -834,7 +848,7 @@ export class Game {
     }
     this.peels = this.peels.filter((pe) => !pe.dead);
 
-    // Csáklya: akit eltalál, azt a dobója felé rántja (a húzást a Player intézi)
+    // Csáklya: akit eltalál, azt a dobója felé rántja; mászóhorog: a dobóját húzza a beakadáshoz (mindkét húzást a Player intézi)
     for (const h of this.hooks) {
       const q = h.update(this.world, dt, this.targetsFor(h.owner));
       if (h.hitWall) { sfx.wallHit(this.pan(h.x)); this.effects.push(new Sparks(h.x, h.y, '#d8dce8', 5, 3, 0.2)); }
@@ -847,7 +861,7 @@ export class Game {
         this.effects.push(new Sparks(q.x, q.y - 0.6, '#d8dce8', 8, 5));
         this.slotOf(q).src.rumble?.(0.8, 0.6, 200);
       }
-      if (h.dead && h.owner.weapon === 'hook') h.owner.away = false;
+      if (h.dead && (h.owner.weapon === 'hook' || h.owner.weapon === 'grapple')) h.owner.away = false;
     }
     this.hooks = this.hooks.filter((h) => !h.dead);
   }
@@ -939,8 +953,7 @@ export class Game {
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     this.event = { kind, at: this.time };
     sfx.siren();
-    if (kind === 'wind') this.mods.wind = (Math.random() < 0.5 ? -1 : 1) * WIND;
-    else if (kind === 'moon') Object.assign(this.mods, MOON);
+    if (kind === 'moon') Object.assign(this.mods, MOON);
     else if (kind === 'ice') this.mods.grip = ICE_GRIP;
     else if (kind === 'quake') this.quake();
     else if (kind === 'rain') {
@@ -971,21 +984,6 @@ export class Game {
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${0.65 * a})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     if (since < 0.15) { ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - since / 0.15)})`; ctx.fillRect(0, 0, W, H); }
-    ctx.restore();
-  }
-
-  /** Szél: vízszintes csíkok vonulnak át a képen. */
-  private drawWind(ctx: CanvasRenderingContext2D, ppu: number) {
-    const W = ctx.canvas.width, H = ctx.canvas.height, dir = Math.sign(this.mods.wind);
-    const k = Math.min(1, (this.time - this.event!.at) * 2, (EVENTS.wind.dur - (this.time - this.event!.at)) * 2);
-    ctx.save();
-    ctx.strokeStyle = '#cfe8ff'; ctx.lineWidth = Math.max(1, ppu * 0.025); ctx.lineCap = 'round';
-    for (let i = 0; i < 26; i++) {
-      const y = ((i * 0.618) % 1) * H, len = ppu * (0.6 + (i % 5) * 0.3), speed = ppu * (14 + (i % 7) * 3);
-      const x = (((this.time * speed + i * 397) % (W + len * 2)) - len) * dir + (dir < 0 ? W : 0);
-      ctx.globalAlpha = 0.25 * k * (0.5 + (i % 3) / 4);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dir * len, y + Math.sin(this.time * 3 + i) * ppu * 0.05); ctx.stroke();
-    }
     ctx.restore();
   }
 
@@ -1133,7 +1131,6 @@ export class Game {
     this.lava?.draw(ctx, ppu, this.time);
     for (const e of this.effects) e.draw(ctx, ppu);
     ctx.restore();
-    if (this.event?.kind === 'wind') this.drawWind(ctx, ppu);
     if (this.slow > 0) this.drawSlow(ctx, ppu);
     this.drawHud(ctx, ppu);
   }

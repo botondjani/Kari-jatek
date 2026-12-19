@@ -38,7 +38,7 @@ export const CHAOS: Record<ChaosKind, { name: string; desc: string }> = {
   ice: { name: '🧊 Jég', desc: 'Minden csúszik, nehéz megállni' },
   bighead: { name: '🎈 Óriásfej', desc: 'Hatalmas fej: könnyebb eltalálni' },
   tiny: { name: '🐭 Törpék', desc: 'Mindenki kicsi: nehezebb eltalálni' },
-  events: { name: '🎲 Események', desc: 'Félpercenként valami történik: szél, földrengés, fegyvereső…' },
+  events: { name: '🎲 Események', desc: 'Bő percenként valami történik: földrengés, fegyvereső, holdugrás, jégpálya' },
 };
 export const CHAOS_KINDS = Object.keys(CHAOS) as ChaosKind[];
 /** A Vegyesben sorra kerülő játékok (a gyakorlás nem). */

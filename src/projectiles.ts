@@ -300,7 +300,7 @@ export const HOOK = { V: 30, RANGE: 9, BACK: 36 };
 
 /** Csáklya: a célzás irányába repül; vonalba akad (oda húzza a dobóját), vagy ellenfelet ránt magához. */
 export class Hook {
-  state: 'fly' | 'drag' | 'back' = 'fly';
+  state: 'fly' | 'drag' | 'stuck' | 'back' = 'fly';
   dead = false;
   /** Fal: ebben a lépésben ütközött (hanghoz). */
   hitWall = false;
@@ -308,15 +308,18 @@ export class Hook {
   target: Player | null = null;
   private dist = 0;
 
-  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
+  /** climb: mászóhorog (falba akad és a dobóját húzza, játékost nem talál); különben csáklya (játékost ránt). */
+  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number, readonly climb = false) {}
 
   /** A dobó keze (a kötél vége). */
   get hand() { const o = this.owner; return { x: o.x + o.facing * 0.2 * o.mods.scale, y: o.y - 0.7 * o.mods.scale }; }
 
-  /** Egyenesen repül; falba ütközve visszajön, játékost eltalálva magához rántja (a Game indítja a húzást). */
+  /** Egyenesen repül. Csáklya: falba ütközve visszajön, játékost eltalálva magához rántja (a Game indítja a húzást).
+   *  Mászóhorog: falba akadva a dobóját húzza oda. */
   update(w: World, dt: number, targets: Player[]): Player | null {
     if (!this.owner.alive) { this.dead = true; return null; }
     this.hitWall = false;
+    if (this.state === 'stuck') { if (!this.owner.climb) this.state = 'back'; return null; }
     if (this.state === 'drag') {
       const q = this.target!;
       if (!q.alive || !q.pull) { this.state = 'back'; this.target = null; return null; }
@@ -336,11 +339,15 @@ export class Hook {
       if (t !== null && t < tWall) tWall = t;
     }
     const ex = x0 + (x1 - x0) * tWall, ey = y0 + (y1 - y0) * tWall;
-    const h = firstHit(x0, y0, ex, ey, targets, P.R + 0.15);
+    const h = this.climb ? null : firstHit(x0, y0, ex, ey, targets, P.R + 0.15);
     if (h) { this.x = h.x; this.y = h.y; this.state = 'drag'; this.target = h.q; return h.q; }
     this.x = ex; this.y = ey;
     this.dist += Math.hypot(ex - x0, ey - y0);
-    if (tWall < 1) { this.state = 'back'; this.hitWall = true; }
+    if (tWall < 1) {
+      this.hitWall = true;
+      if (this.climb) { this.state = 'stuck'; this.owner.climb = { x: ex, y: ey, t: P.CLIMB_T }; }
+      else this.state = 'back';
+    }
     else if (this.dist > HOOK.RANGE || ey > w.H + 1 || ex < -1 || ex > w.W + 1) this.state = 'back';
     return null;
   }
@@ -352,7 +359,7 @@ export class Hook {
     ctx.strokeStyle = '#c8a070'; ctx.lineWidth = Math.max(1.5, 0.025 * s);
     ctx.beginPath(); ctx.moveTo(h.x * s, h.y * s); ctx.lineTo(this.x * s, this.y * s); ctx.stroke();
     ctx.translate(this.x * s, this.y * s); ctx.rotate(a);
-    ctx.strokeStyle = ctx.shadowColor = '#d8dce8'; ctx.shadowBlur = 0.1 * s; ctx.lineWidth = Math.max(2, 0.045 * s);
+    ctx.strokeStyle = ctx.shadowColor = this.climb ? '#ffcf5a' : '#d8dce8'; ctx.shadowBlur = 0.1 * s; ctx.lineWidth = Math.max(2, 0.045 * s);
     ctx.beginPath();
     ctx.moveTo(-0.12 * s, 0); ctx.lineTo(0.02 * s, 0);
     for (const k of [-1, 1]) { ctx.moveTo(0.02 * s, 0); ctx.quadraticCurveTo(0.08 * s, k * 0.02 * s, 0.03 * s, k * 0.11 * s); }

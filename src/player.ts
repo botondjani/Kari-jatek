@@ -55,9 +55,11 @@ export const P = {
   /** Csáklya: ekkora sebességgel húzza oda, legfeljebb ennyi ideig. */
   PULL_V: 14,
   PULL_T: 0.9,
+  CLIMB_V: 22,
+  CLIMB_T: 0.7,
 };
 
-/** Káosz-módosítók (a meccs egészére, egy közös objektum): gravitáció, ugrás, tapadás, méret, fej, szél. */
+/** Káosz-módosítók (a meccs egészére, egy közös objektum): gravitáció, ugrás, tapadás, méret, fej. */
 export interface Mods {
   grav: number; jump: number;
   /** Talajon a gyorsulás és fékezés szorzója (jégen kicsi). */
@@ -66,10 +68,8 @@ export interface Mods {
   scale: number;
   /** Óriásfej: ennyivel magasabb a test (a fej fölötte nagyobb), világegységben. */
   head: number;
-  /** Szél: vízszintes gyorsulás. */
-  wind: number;
 }
-export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0, wind: 0 };
+export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0 };
 
 /** A buborékpajzs sugara (a test köré). */
 export const shieldR = (p: Player) => p.height / 2 + 0.3 * p.mods.scale;
@@ -147,6 +147,8 @@ export class Player {
   /** Csáklya húzza ide (a test közepét); t: meddig még. */
   /** Csáklyával ránt valaki: vízszintesen felé húz (a gravitáció hat, így szakadékba is eshet). */
   pull: { by: Player; t: number } | null = null;
+  /** Mászóhorog: egyenesen a beakadás felé húzza a dobóját. */
+  climb: { x: number; y: number; t: number } | null = null;
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
@@ -192,7 +194,7 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0;
-    this.shield = 0; this.pull = null; this.dance = 0;
+    this.shield = 0; this.pull = this.climb = null; this.dance = 0;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
@@ -234,7 +236,7 @@ export class Player {
     this.vx = vx; this.vy = vy;
     this.jolts++;
     this.lock = Math.max(this.lock, stun);
-    this.pull = null;
+    this.pull = this.climb = null;
     this.dance = 0;
     this.grounded = false;
     this.canCut = false;
@@ -261,7 +263,7 @@ export class Player {
       return;
     }
     // Tánc (L1): a földön, ha épp nem csinál mást; a 3 tánc közül véletlenül jön egy
-    const busyNow = this.tackle > 0 || this.down > 0 || this.windup > 0 || this.pound || !!this.pull;
+    const busyNow = this.tackle > 0 || this.down > 0 || this.windup > 0 || this.pound || !!this.pull || !!this.climb;
     if (c.taunt && !this.prevTaunt && this.grounded && !busyNow && this.dance <= 0) {
       this.dance = P.DANCE; this.danceT = 0; this.danceKind = Math.floor(Math.random() * 3); this.danced = true;
     }
@@ -357,13 +359,18 @@ export class Player {
 
     // Gravitáció, falon csúszás (lecsapáskor gyorsabban zuhan)
     this.vy = Math.min(this.vy + P.GRAVITY * m.grav * dt, this.pound ? P.POUND_V : P.MAX_FALL * Math.sqrt(m.grav));
-    if (m.wind) this.vx += m.wind * (this.grounded ? 0.5 : 1) * dt;
     if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
     // Csáklya: a rántó felé húzza; odaérve (vagy ha letelt, vagy a rántó meghalt) elengedi
     if (this.pull) {
       const by = this.pull.by, dx = by.x - this.x;
       if (Math.abs(dx) < 0.9 || !by.alive || (this.pull.t -= dt) <= 0) { this.pull = null; this.vx *= 0.3; }
       else this.vx = Math.sign(dx) * P.PULL_V;
+    }
+    // Mászóhorog: egyenesen a beakadás felé húzza; odaérve (vagy ha letelt) elengedi, a lendület egy része megmarad
+    if (this.climb) {
+      const dx = this.climb.x - this.x, dy = this.climb.y - (this.y - 0.5), d = Math.hypot(dx, dy);
+      if (d < 0.6 || (this.climb.t -= dt) <= 0) { this.climb = null; this.vx *= 0.6; this.vy *= 0.6; }
+      else { this.vx = (dx / d) * P.CLIMB_V; this.vy = (dy / d) * P.CLIMB_V; this.canCut = false; }
     }
 
     // Átesés az átjárható platformon: elég lefelé nyomni

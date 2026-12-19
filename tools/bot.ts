@@ -96,6 +96,8 @@ export class Bot implements InputSource {
       case 'glove': c.fire = d < 1.2; break;
       case 'laser': c.fire = los && d < 18; break;
       case 'hook': c.fire = los && d > 2 && d < 8; break;
+      // Mászóhorog: ha az ellenfél fölötte van, felhúzza magát hozzá
+      case 'grapple': c.fire = enemy.y < p.y - 2 && Math.abs(ex) < 6; break;
       // Banánhéj: célzás nélkül (a futás iránya szerint maga mögé ejti), ha üldözik
       case 'banana': c.fire = d < 5 && Math.random() < 0.3; c.aimX = c.aimY = 0; break;
       case 'hammer': c.fire = d < 1.2 || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && Math.abs(ex) < 2.2) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;

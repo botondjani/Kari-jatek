@@ -188,6 +188,18 @@ function armAngle(p: Player): number | null {
   }
 }
 
+/** A kalapács nyelének iránya: nyugalomban a vállán pihen (feje hátul fent), felemeléskor onnan lendül a feje fölé,
+ *  lecsapás után visszakerül a vállára. Egyébként a karral egy irányba áll. */
+function hammerAngle(p: Player, arm: number): number {
+  const shoulder = p.facing * (Math.PI + 1.05), over = p.facing * (Math.PI + 0.45), strike = p.facing * 0.55;
+  if (p.pound) return arm;
+  if (p.windup > 0) {
+    const k = 1 - p.windup / P.WINDUP;
+    return k < 0.7 ? mix(shoulder, over, easeOut(k / 0.7)) : arm;
+  }
+  return p.swing > 0 ? mix(shoulder, strike, p.swing / P.SWING) : shoulder;
+}
+
 /** Rajzoláshoz simított mozgásállapot játékosonként (a játék logikáját nem befolyásolja). */
 interface Anim {
   t: number; face: number; air: number; fall: number; slide: number; push: number; crouch: number; hurt: number; tilt: number;
@@ -299,10 +311,15 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       line(0.32, 0, 0.4, 0, 0.05, '#ff60ff');
       break;
     case 'hook':
-      line(-0.05, 0, 0.3, 0, 0.045, '#d8dce8');
-      line(0.3, 0, 0.2, -0.1, 0.04, '#d8dce8');
-      line(0.3, 0, 0.2, 0.1, 0.04, '#d8dce8');
+    case 'grapple': {
+      // A mászóhorog arany, három ágú
+      const c = kind === 'grapple' ? '#ffcf5a' : '#d8dce8';
+      line(-0.05, 0, 0.3, 0, 0.045, c);
+      line(0.3, 0, 0.2, -0.1, 0.04, c);
+      line(0.3, 0, 0.2, 0.1, 0.04, c);
+      if (kind === 'grapple') line(0.3, 0, 0.38, 0, 0.04, c);
       break;
+    }
     case 'glove':
       ctx.fillStyle = ctx.shadowColor = '#ff4040';
       ctx.beginPath(); ctx.arc(hx + dx * 0.08 * s, hy + dy * 0.08 * s, 0.11 * s, 0, Math.PI * 2); ctx.fill();
@@ -367,7 +384,8 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   // Fegyver a kézben
   const hand = figureParts(pose).hand;
   const hx = X + hand.x * sc, hy = Y + hand.y * sc;
-  const dx = Math.sin(pose.aimA), dy = Math.cos(pose.aimA);
+  const wa = p.weapon === 'hammer' ? hammerAngle(p, pose.aimA) : pose.aimA;
+  const dx = Math.sin(wa), dy = Math.cos(wa);
   ctx.save();
   // Az utolsó 3 másodpercben villog: mindjárt eltűnik
   const expiring = p.weaponTime < 3 && Math.floor(time * 8) % 2 === 0;

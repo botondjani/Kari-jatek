@@ -69,9 +69,10 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 | Hógolyó | 15 | nem sebez, csak lök és átfagyaszt |
 | Kard | ∞ | 2 találat öl, messzire lök; **suhintás közben visszaüti a lövedékeket** (a lövőt találja el), elüti a gránátot és a bumerángot; két egymás felé suhintó kard összecsendül, és mindkettő hátrarepül |
 | Bumeráng | ∞ | előre repül, visszafordul (falnak ütközve is), és oda-vissza is sebez; vissza kell kapni, addig nincs a kézben |
-| Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. Ugrás közben lefelé csap, földet érve nagyobb a hullám |
+| Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. A vállán viszi. Ugrás közben lefelé csap: földet érve területi sebzés, a közelben mindenkit megsebez és kifelé repít (középen jobban) |
 | Banánhéj | 3 | maga mögé ejti; aki rálép, hanyatt esik (20 mp-ig marad, a vége előtt villog) |
 | Csáklya | 4 | egyenesen lő (célzás nélkül előre); akit eltalál, azt a földön magához rántja: ha szakadék van közöttük, beleesik. Falba ütközve visszajön |
+| Mászóhorog | 4 | arany horog: célzás nélkül előre-felfelé lő, falba vagy platformba akadva odahúz (az átjárható platformra alulról is fel lehet így jutni). Játékost nem talál |
 | Bokszkesztyű | ∞ | rugós ütés: kb. kétszer akkorát lök, mint a sima lökés |
 | Lézer | 5 | **ritka.** Azonnali sugár, a tömör vonalakról (falról, bútorról) háromszor is visszapattan; 2 találat öl. Visszapattanva a lövőt is eltalálhatja |
 
@@ -90,7 +91,7 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Kardpárbaj:** életekkel, mindenkinél kard, ami nem törik el, le sem jár, és eldobni sem lehet; láda nincs. Az utolsó percben itt is szűkül a pálya.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
 - **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
-- **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 20 mp után félpercenként véletlen esemény: szél, földrengés, fegyvereső, pár mp holdugrás vagy jégpálya.
+- **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 30 mp után kb. percenként véletlen esemény: földrengés (6 mp), fegyvereső, 20 mp holdugrás vagy jégpálya.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 
 ## Fejlesztés

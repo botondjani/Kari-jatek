@@ -1,4 +1,4 @@
-export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword' | 'boomerang' | 'hammer' | 'banana' | 'hook' | 'glove' | 'laser';
+export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword' | 'boomerang' | 'hammer' | 'banana' | 'hook' | 'grapple' | 'glove' | 'laser';
 
 /** ammo: ennyi lövés után elfogy (a közelharci fegyverek és a bumeráng nem fogynak, csak lejárnak).
  *  Hógolyócsatában a hógolyó végtelen és nem jár le. */
@@ -13,6 +13,7 @@ export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo:
   hammer: { name: 'Kalapács', cooldown: 0.9, ammo: Infinity },
   banana: { name: 'Banánhéj', cooldown: 0.4, ammo: 3 },
   hook: { name: 'Csáklya', cooldown: 0.5, ammo: 4 },
+  grapple: { name: 'Mászóhorog', cooldown: 0.5, ammo: 4 },
   glove: { name: 'Bokszkesztyű', cooldown: 0.5, ammo: Infinity },
   laser: { name: 'Lézer', cooldown: 0.6, ammo: 5, weight: 0.35 },
 };
