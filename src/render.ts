@@ -1,5 +1,5 @@
 import { LEGENDS } from './legend';
-import { P, type Player, shieldR } from './player';
+import { P, type Player, shieldCY, shieldR } from './player';
 import type { WeaponKind } from './weapons';
 import type { World } from './world';
 
@@ -435,7 +435,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
 /** Buborékpajzs: szivárványosan csillogó kör a test körül; lejárta előtt villog. */
 function drawBubble(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time: number) {
   if (p.shield < 1.5 && Math.floor(time * 10) % 2 === 0) return;
-  const cx = p.x * ppu, cy = (p.y - p.height / 2) * ppu, r = shieldR(p) * ppu * (1 + Math.sin(time * 5) * 0.03);
+  const cx = p.x * ppu, cy = shieldCY(p) * ppu, r = shieldR(p) * ppu * (1 + Math.sin(time * 5) * 0.03);
   ctx.save();
   const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r);
   g.addColorStop(0, 'rgba(120,220,255,0)'); g.addColorStop(1, 'rgba(120,220,255,0.22)');

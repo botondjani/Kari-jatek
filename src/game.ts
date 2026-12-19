@@ -6,7 +6,7 @@ import { type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
-import { type HitHow, type Mods, NO_MODS, P, Player, shieldR } from './player';
+import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, FloatText, Grenade, Hook, HOOK, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
@@ -755,7 +755,7 @@ export class Game {
   private shieldDeflect(dt: number) {
     for (const { p } of this.players) {
       if (!p.alive || p.shield <= 0) continue;
-      const cx = p.x, cy = p.y - p.height / 2, R = shieldR(p);
+      const cx = p.x, cy = shieldCY(p), R = shieldR(p);
       const reflect = (x: number, y: number, vx: number, vy: number) => {
         // A pálya következő lépésben a buborékba ér-e, és befelé tart-e
         if (distPointSeg(cx, cy, x, y, x + vx * dt, y + vy * dt) > R) return null;

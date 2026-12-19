@@ -54,7 +54,8 @@ export class Shot {
     let x1 = x0 + this.vx * dt, y1 = y0 + this.vy * dt;
     let tWall = 1;
     for (const s of w.segs) {
-      if (s.kind !== 'solid') continue;
+      // A hógolyó az átjárható platformon is megáll, ha felülről esik rá
+      if (s.kind !== 'solid' && !(this.kind === 'snowball' && s.kind === 'oneway' && this.vy > 0)) continue;
       const t = crossT(x0, y0, x1, y1, s.ax, s.ay, s.bx, s.by);
       if (t !== null && t < tWall) tWall = t;
     }

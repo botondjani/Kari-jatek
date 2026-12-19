@@ -25,7 +25,8 @@ export const P = {
   WALLJUMP_LOCK: 0.18,
   COYOTE: 0.1,
   BUFFER: 0.12,
-  DROP: 0.25,
+  DROP: 0.1,       // ennyi ideig nem áll meg átjárható platformon (épp átér rajta, az alatta lévőn már megáll)
+  DROP_V: 8,       // átesés kezdősebessége lefelé
   SNAP: 0.3,
   RESPAWN: 1.2,
   INVULN: 3.0,
@@ -72,7 +73,10 @@ export interface Mods {
 export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0 };
 
 /** A buborékpajzs sugara (a test köré). */
-export const shieldR = (p: Player) => p.height / 2 + 0.3 * p.mods.scale;
+/** Buborékpajzs: az álló testhez méretezve, hogy becsúszáskor, eleséskor se zsugorodjon. */
+const standH = (p: Player) => (P.H + p.mods.head) * p.mods.scale;
+export const shieldR = (p: Player) => standH(p) / 2 + 0.3 * p.mods.scale;
+export const shieldCY = (p: Player) => p.y - standH(p) / 2;
 
 export class Player {
   x = 0; y = 0; vx = 0; vy = 0;   // x,y = talppont
@@ -377,7 +381,7 @@ export class Player {
 
     // Átesés az átjárható platformon: elég lefelé nyomni
     if (this.grounded && this.groundOneway && c.moveY > 0.5 && !this.pound && this.windup <= 0) {
-      this.drop = P.DROP; this.buffer = 0; this.grounded = false;
+      this.drop = P.DROP; this.buffer = 0; this.grounded = false; this.vy = P.DROP_V;   // lendülettel le, ne lassan csússzon
     }
     // Ugrás
     let jumped = false;
