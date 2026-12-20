@@ -64,13 +64,19 @@ function setScreen(s: Screen) {
   paused = false;
   replay.stop();
   document.body.classList.remove('paused');
-  if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; }
+  if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
   if (s === 'lobby') lobby.enter();
   if (s === 'levels') { picker.enter(); document.getElementById('levelsGame')!.textContent = lobby.summary(); }
   resetMenuEdges();
 }
 
+/**
+ * A vászon belső felbontása az ablakhoz igazodik. Meccs közben nem: a pálya a kezdéskori méretre épült,
+ * ezért ilyenkor a böngésző nyújtja rá a képet a teljes ablakra (így a vonalak ugyanoda esnek, mint
+ * menüből indítva), és a következő körtől épül az új méretre.
+ */
 function resize() {
+  if (game) return;
   const dpr = devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
@@ -85,7 +91,8 @@ let koAt = -1;
 const REPLAY_BEFORE = 2, REPLAY_AFTER = 1.5;
 
 function startMatch() {
-  game?.dispose();
+  game?.dispose(); game = null;
+  resize();
   replay.reset(canvas.width, canvas.height); koAt = -1;
   game = new Game(new World(level!, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
   setScreen('match');
