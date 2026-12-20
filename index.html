@@ -61,7 +61,7 @@
       <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button></div>
     <h1>Kari-játék</h1>
     <div class="settings">
-      <div><span class="label">Mód</span>
+      <div id="modeRow"><span class="label">Mód</span>
         <button data-mode="ffa">Mindenki mindenki ellen</button> <button data-mode="team">Csapat</button></div>
       <div><span class="label">Játék</span><span id="games"></span></div>
       <div id="gameDesc"></div>
@@ -69,12 +69,14 @@
         <button id="goalDown">−</button><span id="goal" class="val"></span><button id="goalUp">+</button></div>
       <div id="livesRow"><span class="label">Életek</span>
         <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
-      <div><span class="label">Időkorlát</span>
+      <div id="diffRow"><span class="label">Robotok</span>
+        <button id="diffDown">−</button><span id="diff" class="val wide"></span><button id="diffUp">+</button></div>
+      <div id="timeRow"><span class="label">Időkorlát</span>
         <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
       <div id="lavaRow"><span class="label">Láva 🌋</span>
         <button id="lavaDown">−</button><span id="lava" class="val"></span><button id="lavaUp">+</button></div>
       <div id="chaosRow"><span class="label">Káosz</span><span id="chaos"></span></div>
-      <div><span class="label">Lövés talál</span><button id="ff" class="val wide" title="Baráti tűz: a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is"></button></div>
+      <div id="ffRow"><span class="label">Lövés talál</span><button id="ff" class="val wide" title="Baráti tűz: a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is"></button></div>
       <div><span class="label">Hang (M)</span><button id="mute" class="val"></button>
         <span class="label inl">Zene (N)</span><button id="music" class="val"></button>
         <span class="label inl">Karácsony 🎄</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button></div>
@@ -96,6 +98,7 @@
 
   <div id="results" class="overlay">
     <h1 id="resultTitle"></h1>
+    <div id="resultSub"></div>
     <table>
       <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th id="resultScoreHead">Élet</th><th title="Győzelmek ma este">🏆</th></tr></thead>
       <tbody id="resultRows"></tbody>

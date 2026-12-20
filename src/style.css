@@ -77,6 +77,9 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 #roster .empty { color: #777; font-size: 3vh; }
 #games { display: inline-flex; flex-wrap: wrap; gap: 0.7vh; max-width: 92vw; justify-content: center; vertical-align: middle; }
 #games button { padding: 0.6vh 1.1vh; }
+#games .coopLbl { color: #9fe8a0; align-self: center; margin-left: 1.5vh; }
+#resultSub { color: #ffd23b; font-size: 3.2vh; margin: -1vh 0 2vh; }
+#resultSub:empty { display: none; }
 #gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
 [hidden] { display: none !important; }
 #lobbyMsg, #levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }

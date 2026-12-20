@@ -1,14 +1,16 @@
 /**
- * Gépi játékos a kiegyensúlyozáshoz (csak szimuláció, a játékban nincs).
+ * Gépi játékos: a Hordák robotjai és a kiegyensúlyozó szimuláció.
  * Mozgás: néhány lehetséges terv (irány × ugrás) előre-szimulálása a játék saját fizikájával,
- * a legjobb, ami nem visz halálba. Harc: célzás, lövés, lökés.
+ * a legjobb, ami nem visz halálba. Harc: csak rálátással és lőtávon belül lő, reakcióidővel,
+ * rövid sorozatokban, a célzási hibája egy-egy sorozaton belül állandó (nem szór).
  */
-import type { Game } from '../src/game';
-import { type Controls, type InputSource, NO_CONTROLS } from '../src/input';
-import type { Player } from '../src/player';
-import { crossT } from '../src/pointphys';
-import { World } from '../src/world';
-import { ctrl, DT, type Edge, navFor, type Plan, segAt, segBelow, simulate } from '../src/nav';
+import type { Game } from './game';
+import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import type { Player } from './player';
+import type { WeaponKind } from './weapons';
+import { crossT } from './pointphys';
+import { World } from './world';
+import { ctrl, DT, type Edge, navFor, type Plan, segAt, segBelow, simulate } from './nav';
 
 export class Bot implements InputSource {
   game: Game | null = null;
@@ -18,15 +20,37 @@ export class Bot implements InputSource {
   private planT = 0;
   private nextThink = 0;
   goal: [number, number] = [0, 0];
+  /** Akit éppen üldöz (a robotok ebből osztják el egymás között a célpontokat). */
+  target: Player | null = null;
+  /** Mióta látja folyamatosan a célpontot (reakcióidő), a célzási hiba és mikor sorsol újat. */
+  private seenAt = Infinity;
+  private err = 0;
+  private errUntil = 0;
+  /** Sorozat: hány lövés ment el, meddig pihen; a lőszer változásából számolja. */
+  private shots = 0;
+  private restUntil = 0;
+  private lastAmmo = 0;
+  private react: number;
+  /** Célzási hiba a célpontnál, egységben (a távolságtól független, így messzire is lehet találni). */
+  private spread: number;
 
-  constructor(readonly id: string, private skill = 0.8) {}
+  /** skill 0..1; crates: keresi-e a ládákat (a Hordák robotjai nem). */
+  constructor(readonly id: string, private skill = 0.8, private crates = true) {
+    this.react = 0.5 - 0.35 * skill;
+    this.spread = 0.1 + 1.1 * (1 - skill);
+  }
 
   attach(g: Game) { this.game = g; this.p = g.players.find((s) => s.src === this)!.p; }
   active() { return true; }
 
   read(): Controls {
     const g = this.game;
-    if (!g || !this.p.alive) return NO_CONTROLS;
+    if (!g || !this.p.alive) { this.target = null; return NO_CONTROLS; }
+    // Sorozat számolása: elfogyott egy lövés
+    if (this.p.weapon && this.p.ammo < this.lastAmmo && ++this.shots >= (BURST[this.p.weapon] ?? Infinity)) {
+      this.shots = 0; this.restUntil = g.time + (0.35 + Math.random() * 0.5) * (1.4 - this.skill);
+    }
+    this.lastAmmo = this.p.weapon ? this.p.ammo : 0;
     if (g.time >= this.nextThink) { this.think(); this.nextThink = g.time + 0.08 + Math.random() * 0.15 * (1.4 - this.skill); }
     const m = ctrl(this.plan, this.planT, this.p);
     this.planT += DT;
@@ -37,10 +61,8 @@ export class Bot implements InputSource {
     const g = this.game!, p = this.p, w = g.world, c = this.c;
     c.slide = false; c.fire = false; c.aimX = 0; c.aimY = 0;
 
-    const enemies = g.players.map((s) => s.p).filter((q) => q.alive && g.isEnemy(p, q));
     const dist = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) * 1.4);
-    enemies.sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y));
-    const enemy = enemies[0] ?? null;
+    const enemy = this.pickTarget(dist);
 
     // Cél: ellenfél (fegyvertől függő távolságban) vagy láda; gránát elől menekül
     let gx = p.x, gy = p.y;
@@ -57,7 +79,7 @@ export class Bot implements InputSource {
       : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0] ?? null;
     if (obj && !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying)) { gx = obj.x; gy = obj.y; }
     const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
-    if (crate && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
+    if (crate && this.crates && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
     // Láva: a cél a láva fölött legyen
     if (g.lava && gy > g.lava.y - 1.5) [gx, gy] = this.aboveLava(g.lava.y - 1.5);
     const danger = g.grenades.find((n) => Math.hypot(n.x - p.x, n.y - (p.y - 0.5)) < 3.5 && n.fuse < 1.3);
@@ -68,43 +90,82 @@ export class Bot implements InputSource {
     this.goal = [gx, gy];
     this.navigate(gx, gy);
 
-    if (!enemy || enemy.invuln > 0) return;
+    if (!enemy || enemy.invuln > 0) { this.seenAt = Infinity; return; }
     const ex = enemy.x - p.x, ey = (enemy.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
     if (Math.abs(ex) < 1.0 && Math.abs(enemy.y - p.y) < 0.8 && Math.random() < 0.5 * this.skill + 0.2) {
       // Lökéshez az ellenfél felé kell nézni
       if (Math.sign(ex) !== p.facing) this.plan = { ...this.plan, dir: Math.sign(ex) };
-      else if (!p.weapon) c.fire = true;
+      else if (!p.weapon && enemy.shield <= 0) c.fire = true;
     }
     // Becsúszás: közeli, egy szinten lévő ellenfél felé
     if (Math.abs(ex) > 1 && Math.abs(ex) < 3 && Math.abs(enemy.y - p.y) < 0.3 && Math.sign(ex) === p.facing && Math.random() < 0.15 * this.skill) c.slide = true;
-    if (!p.weapon) return;
     const los = clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6);
+    // Reakcióidő: csak akkor lő, ha már egy ideje látja
+    if (!los) this.seenAt = Infinity; else if (this.seenAt === Infinity) this.seenAt = g.time;
+    if (!p.weapon) return;
+    // Célzási hiba: egy darabig ugyanaz (így a sorozat egy irányba megy, nem szór)
+    if (g.time >= this.errUntil) { this.err = (Math.random() - 0.5) * 2 * this.spread; this.errUntil = g.time + 0.6 + Math.random() * 0.6; }
     // Előretartás: hova ér az ellenfél, mire odaér a lövedék
     const lead = p.weapon === 'pistol' ? d / 32 : p.weapon === 'snowball' ? d / 17 : p.weapon === 'boomerang' ? d / 15 : 0;
-    let ax = ex + enemy.vx * lead * this.skill, ay = ey;
+    let ax = ex + enemy.vx * lead * this.skill, ay = ey, reach = true;
     if (p.weapon === 'snowball') ay -= 0.024 * ax * ax;
-    if (p.weapon === 'grenade') [ax, ay] = ballistic(ax, ey, 12, 30);
-    if (p.weapon === 'meteor' || p.weapon === 'storm' || p.weapon === 'hole') [ax, ay] = ballistic(ax, ey, 13, 25);
-    const ang = Math.atan2(ay, ax) + (Math.random() - 0.5) * 0.7 * (1.1 - this.skill);
+    if (p.weapon === 'grenade') [ax, ay, reach] = ballistic(ax, ey, 12, 30);
+    if (p.weapon === 'meteor' || p.weapon === 'storm' || p.weapon === 'hole') [ax, ay, reach] = ballistic(ax, ey, 13, 25);
+    const ang = Math.atan2(ay, ax) + Math.atan(this.err / Math.max(1, d));
     c.aimX = Math.cos(ang); c.aimY = Math.sin(ang);
+    const ready = g.time - this.seenAt >= this.react && g.time >= this.restUntil;
+    // Lövedékkel: ne a pajzsba (visszapattan), és ne a társába
+    const shoot = ready && enemy.shield <= 0 && !this.allyInLine(enemy, d);
     switch (p.weapon) {
-      case 'pistol': c.fire = los && d < 16; break;
-      case 'shotgun': c.fire = los && d < 4.5; break;
+      case 'pistol': c.fire = shoot && d < 14; break;
+      case 'shotgun': c.fire = shoot && d < 4.5; break;
       case 'sword': c.fire = d < 1.3; break;
-      case 'snowball': c.fire = los && d < 10; break;
-      case 'grenade': c.fire = d > 2.5 && d < 10; break;
-      case 'boomerang': c.fire = los && d < 7; break;
+      case 'snowball': c.fire = shoot && d < 10; break;
+      case 'grenade': c.fire = ready && reach && d > 2.5 && d < 10 && !this.allyNear(enemy, 2.6); break;
+      case 'boomerang': c.fire = shoot && d < 7; break;
       case 'glove': c.fire = d < 1.2; break;
-      case 'laser': c.fire = los && d < 18; break;
+      case 'laser': c.fire = shoot && d < 18; break;
       // Különleges fegyver: az ellenfél felé dobja (ő maga nem sérül)
-      case 'meteor': case 'storm': case 'hole': c.fire = d > 3 && d < 10; break;
-      case 'hook': c.fire = los && d > 2 && d < 8; break;
+      case 'meteor': case 'storm': case 'hole': c.fire = ready && reach && d > 3.5 && d < 10; break;
+      case 'hook': c.fire = shoot && d > 2 && d < 8; break;
       // Mászóhorog: ha az ellenfél fölötte van, felhúzza magát hozzá
       case 'grapple': c.fire = enemy.y < p.y - 2 && Math.abs(ex) < 6; break;
-      // Banánhéj: célzás nélkül (a futás iránya szerint maga mögé ejti), ha üldözik
-      case 'banana': c.fire = d < 5 && Math.random() < 0.3; c.aimX = c.aimY = 0; break;
+      // Banánhéj: célzás nélkül maga mögé ejti, ha mögötte, közel üldözi valaki
+      case 'banana': c.fire = d < 3 && Math.sign(ex) === -Math.sign(p.vx) && Math.abs(p.vx) > 2; c.aimX = c.aimY = 0; break;
       case 'hammer': c.fire = d < 1.2 || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && Math.abs(ex) < 2.2) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;
     }
+  }
+
+  /** Célpont: a legközelebbi elérhető ellenfél, de akit már más robot üldöz, az kevésbé vonzó (szétoszlanak);
+   *  a mostanit csak akkor váltja, ha egy másik jóval jobb (ne kapkodjon). */
+  private pickTarget(dist: (x: number, y: number) => number): Player | null {
+    const g = this.game!, p = this.p;
+    const chasers = (q: Player) => g.players.filter((s) => s.src !== this && s.src instanceof Bot && s.src.target === q).length;
+    let best: Player | null = null, bs = Infinity, cur = Infinity;
+    for (const { p: q } of g.players) {
+      if (!q.alive || !g.isEnemy(p, q)) continue;
+      const sc = dist(q.x, q.y) + 3 * chasers(q) + (q.invuln > 0 ? 4 : 0) + (q.shield > 0 ? 3 : 0);
+      if (q === this.target) cur = sc;
+      if (sc < bs) { bs = sc; best = q; }
+    }
+    if (this.target && cur < bs + 2) best = this.target;
+    if (best !== this.target) this.seenAt = Infinity;
+    return (this.target = best);
+  }
+
+  /** Van-e társa a lövés útjában (az ellenfélnél közelebb). */
+  private allyInLine(enemy: Player, d: number) {
+    const p = this.p, x0 = p.x, y0 = p.y - 0.7, dx = enemy.x - x0, dy = enemy.y - 0.6 - y0;
+    return this.game!.players.some(({ p: q }) => {
+      if (q === p || !q.alive || this.game!.isEnemy(p, q)) return false;
+      const t = ((q.x - x0) * dx + (q.y - 0.6 - y0) * dy) / (d * d);
+      return t > 0 && t < 1 && Math.hypot(x0 + dx * t - q.x, y0 + dy * t - (q.y - 0.6)) < 0.6;
+    });
+  }
+
+  /** Van-e társa a célpont közelében (gránátnál). */
+  private allyNear(enemy: Player, r: number) {
+    return this.game!.players.some(({ p: q }) => q !== this.p && q.alive && !this.game!.isEnemy(this.p, q) && Math.hypot(q.x - enemy.x, q.y - enemy.y) < r);
   }
 
   private edge: Edge | null = null;
@@ -169,10 +230,13 @@ function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
   return !w.segs.some((s) => s.kind === 'solid' && crossT(x0, y0, x1, y1, s.ax, s.ay, s.bx, s.by) !== null);
 }
 
-/** Dobási irány adott sebességgel és gravitációval (lapos ív); ha nem éri el, 45°. */
-function ballistic(dx: number, dy: number, v: number, g: number): [number, number] {
+/** Dobási irány adott sebességgel és gravitációval (lapos ív); ha nem éri el, 45° (és false). */
+function ballistic(dx: number, dy: number, v: number, g: number): [number, number, boolean] {
   const x = Math.abs(dx), y = -dy;
   const disc = v ** 4 - g * (g * x * x + 2 * y * v * v);
   const th = disc < 0 ? Math.PI / 4 : Math.atan((v * v - Math.sqrt(disc)) / (g * x || 1e-6));
-  return [Math.sign(dx || 1) * Math.cos(th), -Math.sin(th)];
+  return [Math.sign(dx || 1) * Math.cos(th), -Math.sin(th), disc >= 0];
 }
+
+/** Ennyi lövés után rövid szünetet tart (a többinél nincs szünet). */
+const BURST: Partial<Record<WeaponKind, number>> = { pistol: 3, snowball: 3, laser: 1, shotgun: 1, hook: 1 };

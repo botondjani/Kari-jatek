@@ -6,6 +6,7 @@ import { type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
+import { art, Horde } from './horde';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
@@ -105,7 +106,7 @@ export interface Standing { name: string; color: string; kills: number; deaths: 
 /** Halál: ki, kitől, mivel; fell = kiesett a képből (nem az életereje fogyott el). */
 export interface KillEvent { t: number; victim: Player; killer: Player | null; how: HitHow | null; fell: boolean }
 
-export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string; winners: string[] }
+export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string; winners: string[]; sub?: string }
 
 /** Egy futó meccs: játékosok, interakciók, győzelem. */
 export class Game {
@@ -151,6 +152,8 @@ export class Game {
   hill: Hill | null = null;
   flags: Flag[] = [];
   lava: Lava | null = null;
+  /** Hordák: hullámok, robotok, felélesztés. */
+  horde: Horde | null = null;
   /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
   readonly mods: Mods;
   private baseMods: Mods;
@@ -167,7 +170,7 @@ export class Game {
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
     this.kind = settings.game;
-    this.timeLeft = settings.time && this.kind !== 'practice' ? settings.time * 60 : Infinity;
+    this.timeLeft = settings.time && this.kind !== 'practice' && this.kind !== 'horde' ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);
     this.baseMods = {
@@ -184,7 +187,8 @@ export class Game {
     if (this.kind === 'koth') this.hill = new Hill(world, dry);
     for (const e of roster) {
       // Egyéniben mindenki külön csapat, így a friendly fire szabálya mindkét módra ugyanaz
-      const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, settings.mode === 'team' ? e.team : 10 + e.slot);
+      // Együttműködős játékban mindenki egy csapat (a robotok a másik)
+      const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, this.coop ? 0 : settings.mode === 'team' ? e.team : 10 + e.slot);
       p.mods = this.mods;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
@@ -196,6 +200,7 @@ export class Game {
       this.flags = teams.map((t, i) => new Flag(t, this.teamColor(t), bases[i]));
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
+    if (this.kind === 'horde') this.horde = new Horde(this);
     sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
@@ -208,6 +213,10 @@ export class Game {
 
   /** Életes játék (utolsó túlélő, hógolyó, lökdösődés); a többiben végtelen élet és pontverseny. */
   get usesLives() { return !GAMES[this.kind].goal && this.kind !== 'practice'; }
+  /** Együtt a robotok ellen. */
+  get coop() { return !!GAMES[this.kind].coop; }
+  /** Az emberi játékosok (a robotok nélkül). */
+  get humans() { return this.players.filter((s) => !s.p.robot); }
   /** A gyakorló kör feladatai ezen a pályán. */
   private lessons = LESSONS;
   private practiceDoneAt = Infinity;
@@ -218,7 +227,7 @@ export class Game {
   private addScore(team: number, n: number) { this.scores.set(team, (this.scores.get(team) ?? 0) + n); }
 
   /** Kezdés és újraéledés: lávában a láva fölé, hógolyócsatában hógolyóval. */
-  private spawn(p: Player) {
+  spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
     const base = this.flags.find((f) => f.team === p.team)?.home;
     if (base) {
@@ -257,6 +266,11 @@ export class Game {
   /** A meccs feszültsége 0..1 (a zenéhez): fogyó idő, emelkedő láva, kevés élet, közeli cél, szoros állás. */
   get intensity() {
     if (this.kind === 'practice' || this.countdown > 0 || this.finished) return 0;
+    if (this.horde) {
+      // Hullámról hullámra nő; ha már csak egy játékos maradt, végjáték
+      const h = this.horde, left = this.humans.filter((s) => s.p.alive || s.p.lives > 0).length;
+      return Math.min(1, Math.max(h.pause > 0 ? 0.25 : 0.4 + 0.05 * h.wave, left <= 1 && this.humans.length > 1 ? 0.9 : 0));
+    }
     let k = 0;
     const total = this.settings.time * 60;
     if (this.timeLeft !== Infinity && total > 0) {
@@ -366,6 +380,7 @@ export class Game {
         if (this.kind === 'practice') this.updateLesson(s, dt);
       }
       this.updateModes(dt);
+      this.horde?.update(dt);
       this.updateEvent();
       for (const s of this.players) {
         if (s.p.pushing) this.push(s);
@@ -381,6 +396,8 @@ export class Game {
       this.updateLegend(dt);
       // A lövésektől, ütésektől most meghaltak (még a vége-ellenőrzés előtt, hogy a döntő kiütés is számítson)
       for (const s of this.players) if (s.wasAlive && !s.p.alive) { this.onDeath(s, dt); s.wasAlive = false; }
+      // A kiütött robotok eltűnnek (a darabjaik maradnak)
+      if (this.horde) this.players = this.players.filter((s) => !s.p.robot || s.p.alive);
       this.checkEnd();
       if (this.finished) {
         sfx.fanfare(); this.dispose();
@@ -430,9 +447,10 @@ export class Game {
       this.effects.push(new Sparks(ex, ey, p.color, 30, 14, 0.7, 8), new Ring(ex, ey, p.color));
       this.addShake(0.6);
     }
-    if (p.lives <= 0) {
+    if (p.lives <= 0 && !p.robot) {
       p.outAt = this.time;
       if (this.contenders().size >= 2) sfx.out(this.pan(p.x));
+      this.horde?.down(s);
     }
   }
 
@@ -512,6 +530,10 @@ export class Game {
   }
 
   private checkEnd() {
+    if (this.horde) {
+      if (this.horde.over) { this.finished = true; this.horde.saveBest(); }
+      return;
+    }
     if (this.kind === 'practice') {
       // Ha mindenki kész, kis szünet után vége
       if (this.players.every((s) => s.lesson! >= this.lessons.length)) this.practiceDoneAt = Math.min(this.practiceDoneAt, this.time);
@@ -536,6 +558,12 @@ export class Game {
 
   /** Helyezések: több élet (pontos játékban több pont), később esett ki, több kiütés. Csapatban összesítve. */
   result(): Result {
+    if (this.horde) {
+      const h = this.horde;
+      const rows = this.humans.map(({ p, name }) => ({ name, color: p.color, kills: p.kills, deaths: p.deaths, score: h.revives.get(p) ?? 0, place: 1 }))
+        .sort((a, b) => b.kills - a.kills);
+      return { title: `Elértétek ${art(Math.max(1, h.wave))} ${Math.max(1, h.wave)}. hullámot!`, color: '#9fe8ff', rows, scoreLabel: 'Felélesztés', winners: [], sub: h.resultSub };
+    }
     const pts = (team: number) => Math.floor(this.scores.get(team) ?? 0);
     const key = (ps: Player[]) => [
       this.usesLives ? ps.reduce((a, p) => a + Math.max(0, p.lives), 0) : pts(ps[0].team),
@@ -569,7 +597,7 @@ export class Game {
 
   /** Eltalálhatja-e a lövő a célt. Csapatmódban itt lesz a friendly fire tiltása. */
   /** Sebezheti-e a támadó a célt. Baráti tűzzel (alapból be) a csapattársat és saját magát is. */
-  canHit(attacker: Player, target: Player) { return this.settings.ff ? true : attacker !== target && attacker.team !== target.team; }
+  canHit(attacker: Player, target: Player) { return this.settings.ff && !this.coop ? true : attacker !== target && attacker.team !== target.team; }
   /** Közelharc (lökés, kard, becsúszás…): saját magát sosem. */
   private canStrike(attacker: Player, target: Player) { return attacker !== target && this.canHit(attacker, target); }
   /** Ellenfél-e (a pontokhoz és a botoknak): más csapat. */
@@ -947,14 +975,14 @@ export class Game {
   }
 
   /** Két repülő között ennyi idő (a legrövidebb): több játékosnál sűrűbben. */
-  get planeGap() { return PLANE_BASE * (2 / Math.max(2, this.players.length)) ** 0.75; }
-  private get maxCrates() { return Math.min(8, this.players.length + 1); }
+  get planeGap() { return PLANE_BASE * (2 / Math.max(2, this.humans.length)) ** 0.75; }
+  private get maxCrates() { return Math.min(8, this.humans.length + 1); }
 
   private updateCrates(dt: number) {
     if (this.noCrates) return;
     if ((this.nextPlane -= dt) <= 0 && !this.planes.length && this.crates.length < this.maxCrates && this.world.segs.some((s) => s.walkable)) {
       const z = this.zone ?? [0, this.world.W];
-      const unarmed = this.players.filter((s) => s.p.alive && !s.p.weapon).length;
+      const unarmed = this.humans.filter((s) => s.p.alive && !s.p.weapon).length;
       const xs: number[] = [];
       for (let n = Math.min(Math.max(1, unarmed), this.maxCrates - this.crates.length), i = 0; xs.length < n && i < 40; i++) {
         const t = this.world.randomFloorPoint(), x = t.x;
@@ -979,7 +1007,7 @@ export class Game {
       if (c.landed && !was) sfx.crateLand(this.pan(c.cx));
       if (this.lava && c.y > this.lava.y + 0.3) c.age = Infinity;
       for (const { src, p } of this.players) {
-        if (!p.alive || c.gone || Math.hypot(p.x - c.cx, p.y - 0.5 - c.cy) > 0.65) continue;
+        if (!p.alive || p.robot || c.gone || Math.hypot(p.x - c.cx, p.y - 0.5 - c.cy) > 0.65) continue;
         // A gyakorló körben csak fegyver (a feladat fegyverfelvétel)
         const w = this.kind === 'practice' ? randomWeapon(p.weapon) : randomItem(p.weapon);
         if (w === 'shield') p.shield = P.SHIELD; else p.pickUp(w);
@@ -1025,7 +1053,7 @@ export class Game {
       if (!c.taken && this.lava && c.y > this.lava.y + 0.3) c.taken = true;
       for (const s of this.players) {
         const p = s.p;
-        if (c.taken || !p.alive || Math.hypot(p.x - c.cx, p.y - 0.5 - c.cy) > 0.8) continue;
+        if (c.taken || !p.alive || p.robot || Math.hypot(p.x - c.cx, p.y - 0.5 - c.cy) > 0.8) continue;
         // A kézben lévő fegyver helyére kerül; sokáig nála maradhat, és csak egyszer lehet eldobni
         c.taken = true;
         const kind = LEGEND_KINDS[Math.floor(Math.random() * LEGEND_KINDS.length)];
@@ -1300,7 +1328,7 @@ export class Game {
     const l = t.loot!;
     if (this.lava && t.y > this.lava.y) { t.taken = true; return; }
     for (const { p, src } of this.players) {
-      if (t.taken || !p.alive || p.weapon || t.age < (p === l.from ? REGRAB : GRAB) || Math.abs(p.x - t.x) > 0.45 || t.y < p.y - p.height - 0.2 || t.y > p.y + 0.2) continue;
+      if (t.taken || !p.alive || p.robot || p.weapon || t.age < (p === l.from ? REGRAB : GRAB) || Math.abs(p.x - t.x) > 0.45 || t.y < p.y - p.height - 0.2 || t.y > p.y + 0.2) continue;
       p.pickUp(t.kind); p.ammo = l.ammo; p.weaponTime = Math.max(l.time, 5);
       t.taken = true;
       this.effects.push(new FloatText(p === l.from ? WEAPONS[t.kind].name : 'Ellopta!', p.x, p.y - 1.3, p.color));
@@ -1365,6 +1393,7 @@ export class Game {
     for (const t of this.tossed) t.draw(ctx, ppu);
     for (const pe of this.peels) pe.draw(ctx, ppu);
     for (const h of this.hooks) h.draw(ctx, ppu);
+    this.horde?.draw(ctx, ppu, this.time);
     for (const { p } of this.players) drawPlayer(ctx, p, ppu, this.time);
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
     for (const sh of this.shots) sh.draw(ctx, ppu);
@@ -1499,7 +1528,7 @@ export class Game {
   private drawLives(ctx: CanvasRenderingContext2D, ppu: number, x0: number) {
     const lives = this.settings.lives;
     const r = ppu * 0.1, gap = r * 2.8, group = gap * lives + r * 2.5, y = ppu * 0.34;
-    const order = [...this.players].sort((a, b) => a.p.team - b.p.team);
+    const order = this.humans.sort((a, b) => a.p.team - b.p.team);
     let x = x0 + r * 2;
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1556,6 +1585,7 @@ export class Game {
       ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0;
       ctx.fillStyle = '#bbb';
     }
+    if (this.horde) this.horde.drawHud(ctx, hp, x0, ty);
     if (GAMES[this.kind].goal) {
       ctx.font = `${Math.round(hp * 0.3)}px system-ui, sans-serif`;
       ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, x0, this.timeLeft !== Infinity ? ty + hp * 0.55 : ty);
@@ -1582,6 +1612,7 @@ export class Game {
         if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + bp * (this.lava ? 1.6 : 1.1)); }
       }
     }
+    if (!this.finished) this.horde?.drawBanner(ctx, bp, this.time);
     // Különleges szállítmány és csapás bejelentése
     const lb = this.legendBanner;
     if (lb && this.time - lb.at < 3 && !this.finished) {

@@ -137,7 +137,7 @@ export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: num
 }
 
 /** Pálcikaember rajzolása. (x, y) a talppont eszközpixelben, s = pixel/karaktermagasság. */
-export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true) {
+export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true, robot = false) {
   const { lines, back, head } = figureParts(pose);
   ctx.save();
   if (pose.tilt) {
@@ -154,12 +154,18 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
       ctx.moveTo(x + x1 * s, y + y1 * s); ctx.lineTo(x + x2 * s, y + y2 * s);
     });
     if (!isBack) {
-      const hx = x + head.x * s, hy = y + head.y * s;
-      ctx.moveTo(hx + head.r * s, hy); ctx.arc(hx, hy, head.r * s, 0, Math.PI * 2);
+      const hx = x + head.x * s, hy = y + head.y * s, r = head.r * s;
+      if (robot) {
+        // Robot: szögletes fej antennával és résszemmel
+        ctx.rect(hx - r, hy - r * 0.9, r * 2, r * 1.8);
+        ctx.moveTo(hx, hy - r * 0.9); ctx.lineTo(hx, hy - r * 1.6);
+        ctx.moveTo(hx + r * 0.35, hy - r * 1.6); ctx.arc(hx, hy - r * 1.6, r * 0.35, 0, Math.PI * 2);
+        ctx.moveTo(hx - r * 0.5 + pose.facing * r * 0.2, hy - r * 0.1); ctx.lineTo(hx + r * 0.5 + pose.facing * r * 0.2, hy - r * 0.1);
+      } else { ctx.moveTo(hx + r, hy); ctx.arc(hx, hy, r, 0, Math.PI * 2); }
     }
     ctx.stroke();
   }
-  if (glow && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, x + head.x * s, y + head.y * s, head.r * s, pose.facing); }
+  if (glow && !robot && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, x + head.x * s, y + head.y * s, head.r * s, pose.facing); }
   ctx.restore();
 }
 
@@ -411,7 +417,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     ctx.beginPath(); ctx.moveTo(X - 0.3 * ppu, edge); ctx.lineTo(X + 0.3 * ppu, edge); ctx.stroke();
     ctx.beginPath(); ctx.rect(X - 2 * ppu, top - ppu, 4 * ppu, edge - top + ppu); ctx.clip();
   }
-  drawFigure(ctx, X, Y, sc, color, pose, alpha);
+  drawFigure(ctx, X, Y, sc, color, pose, alpha, true, p.robot);
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
   if (p.frost > 0.1) drawFigure(ctx, X, Y, sc, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
   ctx.restore();

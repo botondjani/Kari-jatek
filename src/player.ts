@@ -93,6 +93,8 @@ export class Player {
   deaths = 0;
   /** Mikor esett ki végleg (játékidő); amíg játékban van, Infinity. */
   outAt = Infinity;
+  /** Gépi ellenfél (Hordák): más a feje, nem vesz fel ládát. */
+  robot = false;
   /** Ki találta el utoljára és mikor (a kiütés jóváírásához). */
   lastHitBy: Player | null = null;
   lastHitAt = -Infinity;

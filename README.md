@@ -94,6 +94,16 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
 - **Kardpárbaj:** életekkel, mindenkinél kard, ami nem törik el, le sem jár, és eldobni sem lehet; láda nincs. Az utolsó percben itt is szűkül a pálya.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
+
+## Együtt a robotok ellen
+- **🤖 Hordák:** mindenki egy csapatban, a robotok ellen (egymást nem lehet eltalálni). A robotok hullámokban érkeznek; ahol jönnek, ott előtte 1 mp-ig fénycsík villog. Minden hullámban többen vannak (a játékosszámhoz igazítva), egyszerre legfeljebb 2 + játékosszám (max. 6) van kint. A fegyveres robotok a nehézségtől függően a 2./3./4. hullámtól jönnek, később erősebb fegyverekkel. Két hullám között 5 mp szünet, ládák jönnek, és aki kiesett, 1 élettel visszatér.
+  - **Felélesztés:** akinek elfogyott az élete, annak a helyén halvány jel marad („Állj mellé!”). Ha egy társa 2,5 mp-ig mellette áll, ott feléled 1 élettel (ha a társ ellép, a kör lassan visszafogy). Ha mindenki kiesett, vége.
+  - **Nehézség** (lobbi, „Robotok”): Könnyű / Közepes / Nehéz – a célzás pontossága, a reakcióidő, a létszám, és hogy mikortól hoznak fegyvert.
+  - **Rekord:** az eredménytábla mutatja, hányadik hullámig jutottatok, és nehézségenként megjegyzi a legjobbat.
+  - A robotok csak akkor lőnek, ha rálátnak a célpontra és lőtávon belül van; reakcióidővel, rövid sorozatokban, a társukon át nem lőnek, a buborékpajzsra sem. Ládát nem vesznek fel, de ha meglököd őket, elejtik a fegyverüket, és felveheted.
+  - A Vegyesben nem szerepel.
+
+## Kiegészítők
 - **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
 - **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 30 mp után kb. percenként véletlen esemény: földrengés (6 mp), fegyvereső, 20 mp holdugrás vagy jégpálya.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
@@ -104,11 +114,12 @@ npm install
 npm run dev     # helyi szerver
 npm run build   # kész változat a dist/ mappába
 ```
-Kiegyensúlyozáshoz gépi játékosokkal szimulált meccsek (csak fejlesztői eszköz, a játékban nincs bot):
+Kiegyensúlyozáshoz gépi játékosokkal szimulált meccsek (ugyanaz a gépi játékos, mint a Hordák robotja):
 ```
 tools/run.sh n=20                  # 4 játékos, mindenki mindenki ellen, 4 tesztpályán
 tools/run.sh n=20 teams=0,0,1,1    # 2v2
 tools/run.sh n=20 teams=0,1 time=3 # 1v1, 3 perc
+tools/run.sh n=10 game=horde teams=0,0 diff=easy  # Hordák két gépi játékossal
 ```
 A `claude/laughing-fermi-n7wtly` branchre pusholva a GitHub Actions automatikusan élesít.
 

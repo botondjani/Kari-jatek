@@ -104,6 +104,7 @@ function showResults() {
   const title = document.getElementById('resultTitle')!;
   title.textContent = r.title;
   title.style.color = r.color;
+  document.getElementById('resultSub')!.textContent = r.sub ?? '';
   document.getElementById('resultRows')!.innerHTML = r.rows.map((x) =>
     `<tr><td>${x.place}.</td><td style="color:${x.color}">${esc(x.name)}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.score}</td><td class="wins">${wins[x.name] ?? 0}</td></tr>`).join('');
   document.getElementById('resultScoreHead')!.textContent = r.scoreLabel;

@@ -3,7 +3,7 @@ import { Game } from '../src/game';
 import type { Entry, GameKind, Settings } from '../src/lobby';
 import { COLORS } from '../src/lobby';
 import { World } from '../src/world';
-import { Bot } from './bot';
+import { Bot } from '../src/bot';
 import { LEVELS } from './levels';
 
 declare const process: { argv: string[] };
@@ -23,7 +23,7 @@ for (const name of levels) {
   let timeouts = 0, lifeTimes: number[] = [];
   for (let m = 0; m < N; m++) {
     const game = (args.game ?? 'survive') as GameKind;
-    const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), lava: +(args.lava ?? -1), ff: args.ff !== '0', chaos: (args.chaos ? args.chaos.split(',') : []) as Settings['chaos'], goals: args.goal ? { [game]: +args.goal } : {} };
+    const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), lava: +(args.lava ?? -1), ff: args.ff !== '0', chaos: (args.chaos ? args.chaos.split(',') : []) as Settings['chaos'], goals: args.goal ? { [game]: +args.goal } : {}, diff: (args.diff ?? 'normal') as Settings['diff'] };
     const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6));
     const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
     const g = new Game(world, settings, roster);
@@ -58,6 +58,7 @@ for (const name of levels) {
     }
     add(misc, 'halál', g.kills.length);
     for (const w of g.result().winners) add(won, w);
+    if (g.horde) { add(misc, 'hullám', g.horde.wave); add(misc, 'felélesztés', [...g.horde.revives.values()].reduce((a, b) => a + b, 0)); }
     if (!g.usesLives) scoreLines.push([...g.scores.values()].map((v) => Math.floor(v)).join('-'));   // csapatsorrendben
   }
   dur.sort((a, b) => a - b);
@@ -69,6 +70,7 @@ for (const name of levels) {
   console.log(`fegyveres idő aránya: ${(100 * Object.values(hold).reduce((a, b) => a + b, 0) / misc['élő']).toFixed(0)}%`);
   console.log('győzelmek:', teams.map((_, i) => `${i + 1}. ${won[`${i + 1}. játékos`] ?? 0}`).join(', '));
   if (scoreLines.length) console.log('végeredmények:', scoreLines.join('  '));
+  if (misc['hullám'] !== undefined) console.log(`elért hullám átlag: ${(misc['hullám'] / N).toFixed(1)}, felélesztés/meccs: ${((misc['felélesztés'] ?? 0) / N).toFixed(1)}`);
   console.log(`ládák: ${misc['láda']}, felvett ${misc['felvett'] ?? 0}, lejárt ${misc['lejárt'] ?? 0}`);
   console.log('rövid életek oka:', Object.entries(short).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));
   console.log('halálok:', Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(100 * v / total).toFixed(0)}%`).join(', '));
