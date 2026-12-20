@@ -1367,7 +1367,7 @@ export class Game {
       this.credit(q, p, 'push');
       const f = 1 + 0.15 * q.frost;   // a fagyott játékost könnyebb lelökni
       q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN);
-      this.disarm(q);
+      if (!p.robot) this.disarm(q);   // a robot lökése nem üti ki a fegyvert (csak a játékosoké)
       b.src.rumble?.(0.7, 0.5, 180);
       hit = true;
     }

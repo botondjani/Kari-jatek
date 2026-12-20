@@ -131,9 +131,10 @@ export class Horde {
       return;
     }
     const alive = g.players.filter((s) => s.p.robot && s.p.alive).length;
-    // Egyszerre kint lévő robotok: Hordákban 2 + játékosszám, védekezésben annyi, ahány játékos (legalább 2; legfeljebb 6)
-    const max = this.defend ? Math.max(2, humans.length) : 2 + humans.length;
-    if (this.toSpawn > 0 && alive + this.pending.length < Math.min(6, max) && g.time >= this.nextSpawn) {
+    // Egyszerre kint lévő robotok: Hordákban 2 + játékosszám, védekezésben annyi, ahány játékos (legalább 2; legfeljebb 6),
+    // de az elején kevesebb: az 1. hullámban 2, utána hullámonként eggyel több
+    const max = Math.min(6, this.defend ? Math.max(2, humans.length) : 2 + humans.length, 1 + this.wave);
+    if (this.toSpawn > 0 && alive + this.pending.length < max && g.time >= this.nextSpawn) {
       this.pending.push({ ...this.spawnPoint(), at: g.time });
       this.toSpawn--;
       this.nextSpawn = g.time + GAP;
@@ -145,8 +146,8 @@ export class Horde {
     this.pause = 0;
     this.wave++;
     const n = this.humans.length;
-    // Védekezésben a robotok folyamatosan jönnek, ezért egy-egy hullám kisebb
-    this.toSpawn = Math.max(2, Math.round((2 + 1.5 * this.wave) * (0.6 + 0.2 * n) * this.d.count * (this.defend ? 0.5 : 1)));
+    // Lassan épül fel (4 játékos, Közepes: 3, 4, 6, 7, 9 … robot); védekezésben folyamatosan jönnek, ezért egy-egy hullám kisebb
+    this.toSpawn = Math.max(2, Math.round((1.5 + 1.2 * this.wave) * (0.5 + 0.15 * n) * this.d.count * (this.defend ? 0.7 : 1)));
     this.nextSpawn = this.g.time;
     this.banner = { text: `${this.wave}. hullám!`, sub: `${this.toSpawn} robot érkezik`, at: this.g.time };
     sfx.siren();
