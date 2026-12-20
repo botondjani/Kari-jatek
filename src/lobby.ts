@@ -2,7 +2,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef';
 export type Diff = 'easy' | 'normal' | 'hard';
 /** A robotok nehézsége (együttműködős játékokban). */
 export const DIFFS: Record<Diff, string> = { easy: 'Könnyű', normal: 'Közepes', hard: 'Nehéz' };
@@ -36,6 +36,8 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   duel: { name: 'Kardpárbaj', desc: 'Mindenkinél kard, ami nem törik el, láda nincs. Akinek utoljára marad élete, nyer.' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
   horde: { name: '🤖 Hordák', desc: 'Együtt a robotok ellen! Hullámokban jönnek, egyre többen. Aki kiesett, azt a társa feléleszti, ha mellé áll. Meddig bírjátok?', coop: true },
+  flagdef: { name: '🚩 Zászlóvédés', desc: 'Védjétek együtt a zászlót a robotoktól, amíg le nem jár az idő! A vivő lassabb: ha leütitek, leesik: érintsétek meg, és hazakerül. Ha háromszor elviszik a kapujukba, vesztettetek.', coop: true },
+  zonedef: { name: '🛡️ Területvédés', desc: 'Tartsátok meg a világító zónát, amíg le nem jár az idő! Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek.', coop: true },
 };
 export const GAME_KINDS = Object.keys(GAMES) as GameKind[];
 
@@ -53,6 +55,8 @@ export const CHAOS_KINDS = Object.keys(CHAOS) as ChaosKind[];
 const MIX_KINDS = GAME_KINDS.filter((k) => k !== 'practice' && !GAMES[k].coop);
 /** Együttműködős játék megy-e (Vegyesben sosem). */
 export const isCoop = (s: Settings) => !s.mix && !!GAMES[s.game].coop;
+/** Védekezős játékban időkorlát nélkül nincs értelme: ilyenkor 3 perc. */
+export const coopTime = (s: Settings) => s.time || 3;
 /** A beállított cél (pontos játékoknál), különben Infinity. */
 export function goalOf(s: Settings) {
   const g = GAMES[s.game].goal;
@@ -303,7 +307,7 @@ export class Lobby {
     const coop = isCoop(s);
     const parts = [s.mix ? '🎲 Vegyes' : GAMES[s.game].name, coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : s.mode === 'team' ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice) parts.push(`${s.lives} élet`);
-    if (!practice && !(coop && s.game === 'horde')) parts.push(s.time ? `${s.time} perc` : 'nincs időkorlát');
+    if (!practice && !(coop && s.game === 'horde')) parts.push(coop ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
     if (!practice && s.lava >= 0) parts.push(`🌋 láva ${lavaText(s.lava)}`);
     if (s.chaos.length) parts.push(s.chaos.map((k) => CHAOS[k].name).join(' '));
     parts.push(`${this.roster.length} játékos`);
@@ -318,14 +322,13 @@ export class Lobby {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
     document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.mix ? 'mix' : s.game)));
     $('gameDesc').textContent = s.mix ? 'Minden kör más játék, véletlen sorrendben. A célok a játékoknál beállítottak.' : GAMES[s.game].desc;
-    const goal = s.mix ? undefined : GAMES[s.game].goal;
+    const goal = s.mix ? undefined : GAMES[s.game].goal, coop = isCoop(s);
     $('livesRow').hidden = !!goal || (!s.mix && s.game === 'practice');
     $('goalRow').hidden = !goal;
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
     $('lives').textContent = String(s.lives);
-    $('time').textContent = s.time ? `${s.time} perc` : 'nincs';
+    $('time').textContent = coop ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs';
     $('lavaRow').hidden = !s.mix && s.game === 'practice';
-    const coop = isCoop(s);
     $('modeRow').hidden = $('ffRow').hidden = coop;
     $('diffRow').hidden = !coop;
     $('diff').textContent = DIFFS[s.diff];

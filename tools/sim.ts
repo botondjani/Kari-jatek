@@ -1,7 +1,7 @@
 import './shim';
 import { Game } from '../src/game';
 import type { Entry, GameKind, Settings } from '../src/lobby';
-import { COLORS } from '../src/lobby';
+import { COLORS, GAMES } from '../src/lobby';
 import { World } from '../src/world';
 import { Bot } from '../src/bot';
 import { LEVELS } from './levels';
@@ -24,7 +24,8 @@ for (const name of levels) {
   for (let m = 0; m < N; m++) {
     const game = (args.game ?? 'survive') as GameKind;
     const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), lava: +(args.lava ?? -1), ff: args.ff !== '0', chaos: (args.chaos ? args.chaos.split(',') : []) as Settings['chaos'], goals: args.goal ? { [game]: +args.goal } : {}, diff: (args.diff ?? 'normal') as Settings['diff'] };
-    const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6));
+    // Együttműködős játékban a gépi játékosok a célért vannak (nem a ládákért futkosnak)
+    const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6, !GAMES[game].coop));
     const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
     const g = new Game(world, settings, roster);
     bots.forEach((b) => b.attach(g));

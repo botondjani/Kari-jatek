@@ -1,8 +1,11 @@
-/** Hordák: együtt a robotok ellen. Hullámok, a kiesett társ felélesztése, rekord. A Game hívja. */
+/** Együtt a robotok ellen: Hordák (hullámok, rekord), Zászlóvédés, Területvédés. Közös: hullámokban érkező robotok,
+ *  a kiesett társ felélesztése. A Game hívja. */
 import { Bot } from './bot';
 import type { Game, Slot } from './game';
 import { DIFFS, type Diff } from './lobby';
-import { navFor } from './nav';
+import { Flag, Hill, pickBases } from './modes';
+import type { Vec } from './geom';
+import { navFor, segAt, segBelow } from './nav';
 import { Player } from './player';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { drawFigure, IDLE, strokeStyle } from './render';
@@ -26,6 +29,13 @@ export const ROBOT_COLOR = '#b8c4d4';
 /** Fegyverek a hullámok szerint (a fegyveres hullámtól számítva 0., 2., 4. hullámtól). */
 const ARMS: WeaponKind[][] = [['pistol', 'snowball', 'sword'], ['boomerang', 'shotgun', 'glove'], ['grenade', 'hammer']];
 const BEST_KEY = 'kari.hordeBest';
+/** Zászlóvédés: ennyi elvitt zászló a vereség; Területvédés: ennyi mp robot-birtoklás. */
+export const STEALS = 3, HOLD = 30;
+const FLAG_COLOR = '#ffd23b';
+/** A zászlót vivő robot ennyiszeres sebességgel fut. */
+const CARRY_SPEED = 0.7;
+/** Elakadt robot: ennyi időnként nézi, ennyi után teleportál ki. */
+const STUCK = { EVERY: 0.5, T: 6 };
 /** Névelő a sorszám elé: „az 1.”, „az 5.”, „a 3.” */
 export const art = (n: number) => (n === 1 || /^5/.test(String(n)) ? 'az' : 'a');
 
@@ -46,13 +56,34 @@ export class Horde {
   readonly best: number;
   newBest = false;
   private seq = 0;
+  /** Robotonként: mióta akadt el (nem jut el se a céljához, se a célpontjához, vagy nem halad), és hol volt legutóbb. */
+  private stuck = new Map<Player, { t: number; x: number; y: number }>();
+  private nextStuck = 0;
   private d: (typeof DIFF)[Diff];
+  /** Zászlóvédés: a robotok kapuja (ide viszik a zászlót), és hányszor vitték el. */
+  portal: Vec | null = null;
+  steals = 0;
+  private readonly defend: boolean;
 
   constructor(private g: Game) {
     this.d = DIFF[g.settings.diff];
     this.best = loadBest()[g.settings.diff] ?? 0;
+    this.defend = g.kind !== 'horde';
+    const dry = g.lava ? g.lava.end - 0.5 : Infinity;
+    if (g.kind === 'flagdef') {
+      const [home, portal] = pickBases(g.world, 2, dry);
+      g.flags = [new Flag(0, FLAG_COLOR, home)];
+      this.portal = portal;
+      for (const { p } of g.players) { g.spawn(p); p.invuln = 0; }   // a zászló közelében kezdenek
+    }
+    if (g.kind === 'zonedef') { g.hill = new Hill(g.world, dry); g.hill.timer = Infinity; }   // a zóna nem ugrik odébb
     navFor(g.world);   // a pályagráf most készüljön el (a visszaszámlálás alatt), ne az első robotnál
   }
+
+  /** Mennyi ideig volt a zóna csak a robotoké (Területvédés). */
+  get held() { return this.g.scores.get(1) ?? 0; }
+  /** A robotok teljesítették a céljukat. */
+  get lost() { return this.steals >= STEALS || this.held >= HOLD; }
 
   private get humans() { return this.g.players.filter((s) => !s.p.robot); }
   get robotsLeft() { return this.toSpawn + this.pending.length + this.g.players.filter((s) => s.p.robot && s.p.alive).length; }
@@ -69,13 +100,27 @@ export class Horde {
         g.effects.push(new FloatText('Felélesztve!', d.x, d.y - 1.8, d.s.p.color));
       }
     }
+    // Zászlóvédés: a zászlót vivő robot lassabb (utol lehet érni); ha elérte a kapuját, elvitte
+    const f = g.flags[0], c = f?.carrier;
+    for (const s of g.players) if (s.p.robot) s.p.speed = s.p === c ? CARRY_SPEED : 1;
+    if (this.portal && c?.robot && Math.abs(c.x - this.portal.x) < 0.8 && Math.abs(c.y - this.portal.y) < 1.2) {
+      this.steals++;
+      g.lastScore = { t: g.time, x: c.x, y: c.y - 0.5 };
+      f.reset();
+      sfx.out(0);
+      g.effects.push(new Ring(c.x, c.y - 0.5, FLAG_COLOR), new Sparks(c.x, c.y - 0.5, FLAG_COLOR, 24, 8));
+      if (!this.lost) this.banner = { text: 'Elvitték a zászlót!', sub: `Még ${STEALS - this.steals} és vesztettetek`, at: g.time };
+    }
+    if (g.time >= this.nextStuck) { this.nextStuck = g.time + STUCK.EVERY; this.unstick(); }
     for (const q of [...this.pending]) if (g.time - q.at >= WARN) { this.pending.splice(this.pending.indexOf(q), 1); this.addBot(q.x, q.y); }
     if (this.pause > 0) {
       if ((this.pause -= dt) <= 0) this.startWave();
       return;
     }
     const alive = g.players.filter((s) => s.p.robot && s.p.alive).length;
-    if (this.toSpawn > 0 && alive + this.pending.length < Math.min(6, 2 + humans.length) && g.time >= this.nextSpawn) {
+    // Egyszerre kint lévő robotok: Hordákban 2 + játékosszám, védekezésben annyi, ahány játékos (legalább 2; legfeljebb 6)
+    const max = this.defend ? Math.max(2, humans.length) : 2 + humans.length;
+    if (this.toSpawn > 0 && alive + this.pending.length < Math.min(6, max) && g.time >= this.nextSpawn) {
       this.pending.push({ ...this.spawnPoint(), at: g.time });
       this.toSpawn--;
       this.nextSpawn = g.time + GAP;
@@ -87,7 +132,8 @@ export class Horde {
     this.pause = 0;
     this.wave++;
     const n = this.humans.length;
-    this.toSpawn = Math.max(2, Math.round((2 + 1.5 * this.wave) * (0.6 + 0.2 * n) * this.d.count));
+    // Védekezésben a robotok folyamatosan jönnek, ezért egy-egy hullám kisebb
+    this.toSpawn = Math.max(2, Math.round((2 + 1.5 * this.wave) * (0.6 + 0.2 * n) * this.d.count * (this.defend ? 0.5 : 1)));
     this.nextSpawn = this.g.time;
     this.banner = { text: `${this.wave}. hullám!`, sub: `${this.toSpawn} robot érkezik`, at: this.g.time };
     sfx.siren();
@@ -96,7 +142,7 @@ export class Horde {
   /** Hullám vége: szünet, a kiesettek visszatérnek, ládák érkeznek. */
   private cleared() {
     const g = this.g;
-    this.pause = BREAK;
+    this.pause = this.defend ? BREAK - 2 : BREAK;
     this.banner = { text: 'Hullám teljesítve!', sub: `Pihenő, aztán jön ${art(this.wave + 1)} ${this.wave + 1}. hullám`, at: g.time };
     sfx.score(0);
     for (const d of [...this.downs]) this.revive(d, false);
@@ -132,17 +178,49 @@ export class Horde {
     this.downs.push({ s, x: best.x, y: best.y, prog: 0 });
   }
 
-  /** Érkezési pont: járható hely, minél messzebb a játékosoktól. */
+  /** Érkezési pont: járható hely, ahonnan el lehet jutni a célig (zászló, zóna, egy játékos), minél messzebb a játékosoktól
+   *  (Zászlóvédésben a kapujuk közelében). */
   private spawnPoint() {
-    const g = this.g, w = g.world, hs = this.humans.filter((s) => s.p.alive).map((s) => s.p);
+    const g = this.g, w = g.world, hs = this.humans.filter((s) => s.p.alive).map((s) => s.p), pt = this.portal;
+    const t = g.flags[0]?.home ?? (g.hill ? { x: g.hill.x, y: g.hill.y } : hs[Math.floor(Math.random() * hs.length)]);
     let best = w.randomFloorPoint(), bs = -Infinity;
     for (let i = 0; i < 16; i++) {
       const q = w.randomFloorPoint();
-      const sc = Math.min(8, ...hs.map((p) => Math.hypot(p.x - q.x, p.y - q.y)))
+      const sc = Math.min(8, ...hs.map((p) => Math.hypot(p.x - q.x, p.y - q.y))) - (pt ? Math.hypot(pt.x - q.x, pt.y - q.y) : 0)
+        - (t && !this.reaches(q, t) ? 50 : 0)
         - (g.lava && q.y > g.lava.y - 1.5 ? 100 : 0) - (this.pending.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 1.5) ? 5 : 0) + Math.random();
       if (sc > bs) { bs = sc; best = q; }
     }
     return best;
+  }
+
+  /** Az elakadt robot (elzárt helyre esett, vagy egy helyben toporog messze a céljától) egy idő után kiteleportál,
+   *  és máshol jön helyette másik (különben a hullám nem érne véget). */
+  private unstick() {
+    const g = this.g;
+    for (const s of [...g.players]) {
+      const p = s.p, bot = s.src as Bot;
+      if (!p.robot || !p.alive) continue;
+      const goal = bot.objective?.(g.flags[0]?.carrier === p) ?? null, t = bot.target?.alive ? bot.target : null;
+      const prev = this.stuck.get(p) ?? { t: 0, x: p.x, y: p.y };
+      const near = (goal && Math.hypot(goal.x - p.x, goal.y - p.y) < 2) || (t && Math.hypot(t.x - p.x, t.y - p.y) < 3);
+      const blocked = p.grounded && !((goal && this.reaches(p, goal)) || (t && this.reaches(p, t)));
+      const idle = Math.hypot(p.x - prev.x, p.y - prev.y) < 0.3 && !near && (goal || t);
+      const n = { t: blocked || idle ? prev.t + STUCK.EVERY : 0, x: p.x, y: p.y };
+      this.stuck.set(p, n);
+      if (n.t < STUCK.T) continue;
+      g.players.splice(g.players.indexOf(s), 1);
+      this.stuck.delete(p);
+      for (const f of g.flags) if (f.carrier === p) f.drop(p.x, p.y - 0.3);
+      this.toSpawn++;
+      g.effects.push(new Ring(p.x, p.y - 0.5, '#9fe8ff'), new Sparks(p.x, p.y - 0.5, '#9fe8ff', 14, 6));
+    }
+  }
+
+  /** Eljut-e a robot a-ból b-be (a pályagráf szerint). */
+  private reaches(a: Vec, b: Vec) {
+    const w = this.g.world, from = segAt(w, a.x, a.y + 0.05), to = segBelow(w, b.x, b.y - 0.1);
+    return from >= 0 && to >= 0 && (from === to || navFor(w).next(from, to, a.x) !== null);
   }
 
   private addBot(x: number, y: number) {
@@ -152,39 +230,74 @@ export class Horde {
     p.robot = true; p.mods = g.mods;
     p.spawn(g.world);
     p.x = x; p.y = y; p.invuln = 0.6;
-    const k = this.wave - d.armedFrom;
+    // Védekezésben a cél a lényeg: a fegyveres robotok két hullámmal később jönnek
+    const k = this.wave - d.armedFrom - (this.defend ? 2 : 0);
     if (k >= 0 && Math.random() < Math.min(0.7, 0.25 + 0.1 * k)) {
       const pool = ARMS.slice(0, Math.min(ARMS.length, 1 + Math.floor(k / 2))).flat();
       p.pickUp(pool[Math.floor(Math.random() * pool.length)]);
       p.weaponTime = Infinity;
     }
+    // Védekezős játékban minden harmadik robot vadász (a játékosokat üldözi), a többi a célért megy
+    if (this.defend) bot.objective = this.seq % 3 === 0 ? () => null : (carrying) => this.goal(carrying);
     g.players.push({ src: bot, p, wasAlive: true, name: 'Robot' });
     bot.attach(g);
     g.effects.push(new Ring(x, y - 0.5, '#9fe8ff'), new Sparks(x, y - 0.5, '#9fe8ff', 14, 6));
     sfx.respawn(((x / g.world.W) * 2 - 1) * 0.8);
   }
 
-  /** Mindenki kiesett: vége (a rekordot is itt menti). */
-  get over() {
+  /** A robot célja: a zászló (ha nála van, a kapu), vagy a zóna. */
+  private goal(carrying: boolean): Vec | null {
+    const g = this.g, f = g.flags[0];
+    if (g.hill) return { x: g.hill.x, y: g.hill.y };
+    if (!f) return null;
+    if (carrying) return this.portal;
+    return f.carrier ? null : { x: f.x, y: f.y };   // ha egy társa viszi, harcol
+  }
+
+  /** Mindenki kiesett.  */
+  get allOut() {
     const h = this.humans;
     return h.length > 0 && h.every(({ p }) => !p.alive && p.lives <= 0);
   }
 
+  /** Vége: mindenki kiesett; védekezésnél a robotok elérték a céljukat, vagy kitartottatok. */
+  get over() { return this.allOut || (this.defend && (this.lost || this.g.timeLeft <= 0)); }
+
+  /** Kitartottak (védekezős játékban). */
+  get won() { return this.defend && !this.allOut && !this.lost && this.g.timeLeft <= 0; }
+
+  /** Az eredménytábla címe, színe, alcíme. */
+  result() {
+    const name = DIFFS[this.g.settings.diff];
+    if (!this.defend) {
+      const w = Math.max(1, this.wave);
+      return { title: `Elértétek ${art(w)} ${w}. hullámot!`, color: '#9fe8ff', sub: this.newBest ? `🏆 Új rekord! (${name})` : this.best ? `Rekord: ${this.best}. hullám (${name})` : name };
+    }
+    const flag = this.g.kind === 'flagdef';
+    if (this.won) return { title: flag ? 'Megvédtétek a zászlót!' : 'Megvédtétek a területet!', color: '#7dff5a', sub: `${name} robotok ellen` };
+    return { title: this.lost ? (flag ? 'A robotok elvitték a zászlót!' : 'A robotok elfoglalták a területet!') : 'Mindenki kiesett!', color: '#ff6a6a', sub: `${name} robotok ellen` };
+  }
+
   saveBest() {
-    if (this.wave <= this.best) return;
+    if (this.defend || this.wave <= this.best) return;
     this.newBest = true;
     const all = loadBest();
     all[this.g.settings.diff] = this.wave;
     localStorage.setItem(BEST_KEY, JSON.stringify(all));
   }
 
-  get resultSub() {
-    const name = DIFFS[this.g.settings.diff];
-    return this.newBest ? `🏆 Új rekord! (${name})` : this.best ? `Rekord: ${this.best}. hullám (${name})` : name;
-  }
-
   /** A pályán: érkező robotok helye, a kiesettek jele a felélesztés állásával. */
   draw(ctx: CanvasRenderingContext2D, ppu: number, time: number) {
+    if (this.portal) {
+      // A robotok kapuja: forgó, villódzó ellipszisek
+      const X = this.portal.x * ppu, Y = (this.portal.y - 0.8) * ppu;
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        strokeStyle(ctx, i === 1 ? '#ff5a5a' : '#9fe8ff', ppu, 0.5 + 0.3 * Math.sin(time * 5 + i * 2));
+        ctx.beginPath(); ctx.ellipse(X, Y, (0.35 + 0.08 * i) * ppu, (0.8 - 0.1 * i) * ppu, Math.sin(time * 1.5 + i) * 0.3, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const q of this.pending) {
       const k = Math.min(1, (time - q.at) / WARN), X = q.x * ppu, Y = q.y * ppu;
       ctx.save();
@@ -218,6 +331,19 @@ export class Horde {
   /** A kijelzőn (az életek alatt): hullám és a hátralévő robotok, szünetben a visszaszámlálás. */
   drawHud(ctx: CanvasRenderingContext2D, hp: number, x0: number, y: number) {
     ctx.save();
+    if (this.defend) {
+      // A veszély: elvitt zászlók vagy a robotok ideje a zónában, csíkkal
+      const k = this.portal ? this.steals / STEALS : this.held / HOLD;
+      const text = this.portal ? `🚩 elvitték: ${this.steals}/${STEALS}` : `🛡️ robotoké: ${Math.floor(this.held)}/${HOLD} mp`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(hp * 0.36)}px system-ui, sans-serif`;
+      ctx.fillStyle = k >= 0.6 ? '#ff6a6a' : '#ffd23b';
+      ctx.fillText(text, x0, y);
+      const bw = hp * 2.6, by = y + hp * 0.28, bh = hp * 0.08;
+      ctx.globalAlpha = 0.25; ctx.fillRect(x0, by, bw, bh);
+      ctx.globalAlpha = 1; ctx.fillRect(x0, by, bw * Math.min(1, k), bh);
+      y += hp * 0.75;
+    }
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = `bold ${Math.round(hp * 0.5)}px system-ui, sans-serif`;
     ctx.fillStyle = '#e8e8e8'; ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = hp * 0.15;

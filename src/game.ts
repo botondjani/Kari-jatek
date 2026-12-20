@@ -3,10 +3,10 @@ import { Debris } from './debris';
 import { closestSegSeg, distPointSeg } from './geom';
 import { crossT } from './pointphys';
 import { type InputSource, NO_CONTROLS } from './input';
-import { CHAOS, COLORS, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
+import { CHAOS, COLORS, coopTime, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
-import { art, Horde } from './horde';
+import { HOLD, Horde, ROBOT_COLOR, STEALS } from './horde';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
@@ -163,14 +163,14 @@ export class Game {
   /** Lassított felvétel: hátralévő valódi idő, és hol történt a kiütés. */
   slow = 0;
   /** Az utolsó pontszerzés helye és ideje (zászló, domb): ha ez dönti el a meccset, arról is van lassítás és visszajátszás. */
-  private lastScore: { t: number; x: number; y: number } | null = null;
+  lastScore: { t: number; x: number; y: number } | null = null;
   /** Megakadás erős találatnál: ennyi (valódi) ideig áll a játék, hogy érezni lehessen az ütést. */
   private hitStop = 0;
   private slowSpot = { x: 0, y: 0 };
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
     this.kind = settings.game;
-    this.timeLeft = settings.time && this.kind !== 'practice' && this.kind !== 'horde' ? settings.time * 60 : Infinity;
+    this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);
     this.baseMods = {
@@ -200,7 +200,7 @@ export class Game {
       this.flags = teams.map((t, i) => new Flag(t, this.teamColor(t), bases[i]));
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
-    if (this.kind === 'horde') this.horde = new Horde(this);
+    if (this.coop) this.horde = new Horde(this);
     sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
@@ -222,14 +222,15 @@ export class Game {
   private practiceDoneAt = Infinity;
 
   /** A csapat (egyéniben a játékos) színe. */
-  teamColor(t: number) { return this.settings.mode === 'team' ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
+  teamColor(t: number) { return this.coop ? (t === 1 ? ROBOT_COLOR : '#7dff5a') : this.settings.mode === 'team' ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
 
   private addScore(team: number, n: number) { this.scores.set(team, (this.scores.get(team) ?? 0) + n); }
 
   /** Kezdés és újraéledés: lávában a láva fölé, hógolyócsatában hógolyóval. */
   spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
-    const base = this.flags.find((f) => f.team === p.team)?.home;
+    // Területvédésben a játékosok a zóna közelében
+    const base = this.flags.find((f) => f.team === p.team)?.home ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
     if (base) {
       // Zászlórablásban a saját bázis közelében (néhány véletlen pont közül a legközelebbi)
       let best = { x: p.x, y: p.y };
@@ -267,9 +268,14 @@ export class Game {
   get intensity() {
     if (this.kind === 'practice' || this.countdown > 0 || this.finished) return 0;
     if (this.horde) {
-      // Hullámról hullámra nő; ha már csak egy játékos maradt, végjáték
+      // Hullámról hullámra nő; védekezésnél az idő és a veszély; ha már csak egy játékos maradt, végjáték
       const h = this.horde, left = this.humans.filter((s) => s.p.alive || s.p.lives > 0).length;
-      return Math.min(1, Math.max(h.pause > 0 ? 0.25 : 0.4 + 0.05 * h.wave, left <= 1 && this.humans.length > 1 ? 0.9 : 0));
+      let k = h.pause > 0 ? 0.25 : 0.4 + 0.05 * h.wave;
+      if (this.timeLeft !== Infinity) {
+        const total = coopTime(this.settings) * 60;
+        k = Math.max(0.4 + 0.4 * (1 - this.timeLeft / total), 0.9 * (h.portal ? h.steals / STEALS : h.held / HOLD), this.timeLeft < 10 ? 0.95 : 0);
+      }
+      return Math.min(1, Math.max(k, left <= 1 && this.humans.length > 1 ? 0.9 : 0));
     }
     let k = 0;
     const total = this.settings.time * 60;
@@ -562,7 +568,7 @@ export class Game {
       const h = this.horde;
       const rows = this.humans.map(({ p, name }) => ({ name, color: p.color, kills: p.kills, deaths: p.deaths, score: h.revives.get(p) ?? 0, place: 1 }))
         .sort((a, b) => b.kills - a.kills);
-      return { title: `Elértétek ${art(Math.max(1, h.wave))} ${Math.max(1, h.wave)}. hullámot!`, color: '#9fe8ff', rows, scoreLabel: 'Felélesztés', winners: [], sub: h.resultSub };
+      return { ...h.result(), rows, scoreLabel: 'Felélesztés', winners: h.won ? this.humans.map((s) => s.name) : [] };
     }
     const pts = (team: number) => Math.floor(this.scores.get(team) ?? 0);
     const key = (ps: Player[]) => [
@@ -1585,7 +1591,7 @@ export class Game {
       ctx.textBaseline = 'alphabetic'; ctx.shadowBlur = 0;
       ctx.fillStyle = '#bbb';
     }
-    if (this.horde) this.horde.drawHud(ctx, hp, x0, ty);
+    if (this.horde) this.horde.drawHud(ctx, hp, x0, this.timeLeft !== Infinity ? ty + hp * 0.62 : ty);
     if (GAMES[this.kind].goal) {
       ctx.font = `${Math.round(hp * 0.3)}px system-ui, sans-serif`;
       ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, x0, this.timeLeft !== Infinity ? ty + hp * 0.55 : ty);
@@ -1656,7 +1662,7 @@ export class Game {
       ctx.font = `bold ${Math.round(bp * 1.6)}px system-ui, sans-serif`;
       ctx.fillStyle = '#fff';
       ctx.shadowColor = '#fff'; ctx.shadowBlur = bp * 0.3;
-      ctx.fillText(this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', W / 2, ctx.canvas.height * 0.4);
+      ctx.fillText(this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', W / 2, ctx.canvas.height * 0.4);
     }
     ctx.restore();
   }

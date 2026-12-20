@@ -95,6 +95,8 @@ export class Player {
   outAt = Infinity;
   /** Gépi ellenfél (Hordák): más a feje, nem vesz fel ládát. */
   robot = false;
+  /** Futási sebesség szorzója (a zászlót vivő robot lassabb). */
+  speed = 1;
   /** Ki találta el utoljára és mikor (a kiütés jóváírásához). */
   lastHitBy: Player | null = null;
   lastHitAt = -Infinity;
@@ -367,7 +369,7 @@ export class Player {
       let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) * m.grip : P.ACC_AIR;
       if (this.lock > 0 || this.pound) acc *= 0.25;
       if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 * m.grip : 0;
-      this.vx = approach(this.vx, c.moveX * P.RUN, acc * dt);
+      this.vx = approach(this.vx, c.moveX * P.RUN * this.speed, acc * dt);
       if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
     }
     if (!this.aiming) { this.aimX = this.facing; this.aimY = 0; }

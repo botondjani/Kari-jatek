@@ -101,7 +101,11 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
   - **Nehézség** (lobbi, „Robotok”): Könnyű / Közepes / Nehéz – a célzás pontossága, a reakcióidő, a létszám, és hogy mikortól hoznak fegyvert.
   - **Rekord:** az eredménytábla mutatja, hányadik hullámig jutottatok, és nehézségenként megjegyzi a legjobbat.
   - A robotok csak akkor lőnek, ha rálátnak a célpontra és lőtávon belül van; reakcióidővel, rövid sorozatokban, a társukon át nem lőnek, a buborékpajzsra sem. Ládát nem vesznek fel, de ha meglököd őket, elejtik a fegyverüket, és felveheted.
-  - A Vegyesben nem szerepel.
+- **🚩 Zászlóvédés:** a ti zászlótok a pályán áll, a robotok el akarják vinni a kapujukba (villódzó ellipszis a pálya másik felén; a robotok is onnan jönnek). A zászlót vivő robot lassabban fut. Ha leütitek vagy meglökitek a vivőt, a zászló leesik: megérintve hazakerül (magától 10 mp után). Ha a robotok háromszor elviszik, vesztettetek; ha kitartotok az idő végéig, nyertetek. A játékosok a zászló közelében élednek újra.
+- **🛡️ Területvédés:** egy világító zónát kell megtartani (nem ugrik odébb). Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek; ha játékos is bent van, nem számít. A játékosok a zóna közelében élednek újra.
+- A két védekezős játékban az időkorlát a lobbiban állítható (ha „nincs”, 3 perc). A robotok itt is hullámokban jönnek, de folyamatosan, és egyszerre annyi, ahány játékos van (legalább 2); minden harmadik robot vadász (a játékosokat üldözi), a többi a célért megy. A felélesztés ugyanúgy működik, és ha mindenki kiesett, vége.
+- Ha egy robot elakad (pl. olyan helyre esett, ahonnan nem jut ki), 6 mp után kiteleportál, és máshol jön helyette másik.
+- Az együttműködős játékok a Vegyesben nem szerepelnek.
 
 ## Kiegészítők
 - **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
