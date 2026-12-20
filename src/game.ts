@@ -106,7 +106,7 @@ export interface Standing { name: string; color: string; kills: number; deaths: 
 /** Halál: ki, kitől, mivel; fell = kiesett a képből (nem az életereje fogyott el). */
 export interface KillEvent { t: number; victim: Player; killer: Player | null; how: HitHow | null; fell: boolean }
 
-export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string; winners: string[]; sub?: string }
+export interface Result { title: string; color: string; rows: Standing[]; scoreLabel: string; winners: string[]; sub?: string; coop?: boolean }
 
 /** Egy futó meccs: játékosok, interakciók, győzelem. */
 export class Game {
@@ -568,7 +568,7 @@ export class Game {
       const h = this.horde;
       const rows = this.humans.map(({ p, name }) => ({ name, color: p.color, kills: p.kills, deaths: p.deaths, score: h.revives.get(p) ?? 0, place: 1 }))
         .sort((a, b) => b.kills - a.kills);
-      return { ...h.result(), rows, scoreLabel: 'Felélesztés', winners: h.won ? this.humans.map((s) => s.name) : [] };
+      return { ...h.result(), rows, scoreLabel: 'Felélesztés', winners: h.won ? this.humans.map((s) => s.name) : [], coop: true };
     }
     const pts = (team: number) => Math.floor(this.scores.get(team) ?? 0);
     const key = (ps: Player[]) => [
@@ -1378,7 +1378,7 @@ export class Game {
     const ppu = this.world.ppu;
     drawWorld(ctx, this.world, showSolid, this.time);
     this.drawZone(ctx, ppu);
-    this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.teamColor(this.hill.holder));
+    this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.coop ? (this.hill.holder ? '#ff4a4a' : '#7dff5a') : this.teamColor(this.hill.holder));
     ctx.save();
     if (this.shake > 0) {
       const m = this.shake * this.shake * 0.25 * ppu;

@@ -49,7 +49,9 @@ export class Horde {
   private nextSpawn = 0;
   pending: { x: number; y: number; at: number }[] = [];
   downs: Down[] = [];
-  banner: { text: string; sub: string; at: number } | null = null;
+  banner: { text: string; sub: string; at: number; alarm?: boolean } | null = null;
+  /** Zászlóvédés: ki vitte a zászlót legutóbb (a felkapás pillanatát jelezzük). */
+  private carrier: Player | null = null;
   /** Ki hányszor élesztett fel valakit (eredménytábla). */
   revives = new Map<Player, number>();
   /** A rekord a meccs előtt, és a meccs végén: új rekord-e. */
@@ -76,7 +78,13 @@ export class Horde {
       this.portal = portal;
       for (const { p } of g.players) { g.spawn(p); p.invuln = 0; }   // a zászló közelében kezdenek
     }
-    if (g.kind === 'zonedef') { g.hill = new Hill(g.world, dry); g.hill.timer = Infinity; }   // a zóna nem ugrik odébb
+    if (g.kind === 'zonedef') {
+      // A zóna nem ugrik odébb, és jól elérhető helyen van: középhez közel, inkább lent (nem egy eldugott sarokpolcon)
+      const w = g.world;
+      g.hill = new Hill(w, dry);
+      g.hill.move((p) => -Math.abs(p.x - w.W / 2) / w.W * 10 - Math.abs(p.y - w.H * 0.75) / w.H * 6 + Math.random());
+      g.hill.timer = Infinity;
+    }
     navFor(g.world);   // a pályagráf most készüljön el (a visszaszámlálás alatt), ne az első robotnál
   }
 
@@ -101,15 +109,20 @@ export class Horde {
       }
     }
     // Zászlóvédés: a zászlót vivő robot lassabb (utol lehet érni); ha elérte a kapuját, elvitte
-    const f = g.flags[0], c = f?.carrier;
+    const f = g.flags[0], c = f?.carrier ?? null;
     for (const s of g.players) if (s.p.robot) s.p.speed = s.p === c ? CARRY_SPEED : 1;
+    if (c?.robot && c !== this.carrier && !(this.banner?.alarm && g.time - this.banner.at < 4)) {
+      this.banner = { text: 'Viszik a zászlót!', sub: 'Kapjátok el, mielőtt a kapuhoz ér!', at: g.time, alarm: true };
+      sfx.siren();
+    }
+    this.carrier = c;
     if (this.portal && c?.robot && Math.abs(c.x - this.portal.x) < 0.8 && Math.abs(c.y - this.portal.y) < 1.2) {
       this.steals++;
       g.lastScore = { t: g.time, x: c.x, y: c.y - 0.5 };
       f.reset();
       sfx.out(0);
       g.effects.push(new Ring(c.x, c.y - 0.5, FLAG_COLOR), new Sparks(c.x, c.y - 0.5, FLAG_COLOR, 24, 8));
-      if (!this.lost) this.banner = { text: 'Elvitték a zászlót!', sub: `Még ${STEALS - this.steals} és vesztettetek`, at: g.time };
+      if (!this.lost) this.banner = { text: 'Elvitték a zászlót!', sub: STEALS - this.steals === 1 ? 'Még egy, és vesztettetek!' : `Még ${STEALS - this.steals}, és vesztettetek`, at: g.time, alarm: true };
     }
     if (g.time >= this.nextStuck) { this.nextStuck = g.time + STUCK.EVERY; this.unstick(); }
     for (const q of [...this.pending]) if (g.time - q.at >= WARN) { this.pending.splice(this.pending.indexOf(q), 1); this.addBot(q.x, q.y); }
@@ -289,13 +302,36 @@ export class Horde {
   /** A pályán: érkező robotok helye, a kiesettek jele a felélesztés állásával. */
   draw(ctx: CanvasRenderingContext2D, ppu: number, time: number) {
     if (this.portal) {
-      // A robotok kapuja: forgó, villódzó ellipszisek
-      const X = this.portal.x * ppu, Y = (this.portal.y - 0.8) * ppu;
+      // A robotok kapuja: forgó, villódzó piros ellipszisek; ha viszik a zászlót, erősebben, és szaggatott nyíl mutatja az utat
+      const X = this.portal.x * ppu, Y = (this.portal.y - 0.8) * ppu, c = this.g.flags[0]?.carrier;
       ctx.save();
+      if (c?.robot) {
+        ctx.save();
+        strokeStyle(ctx, '#ff4a4a', ppu * 0.8, 0.5 + 0.3 * Math.sin(time * 10));
+        ctx.setLineDash([ppu * 0.25, ppu * 0.2]); ctx.lineDashOffset = -time * ppu * 2;
+        const ax = c.x * ppu, ay = (c.y - 0.8) * ppu, ang = Math.atan2(Y - ay, X - ax), L = Math.hypot(X - ax, Y - ay), e = Math.max(0, L - 0.6 * ppu);
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(ang) * e, ay + Math.sin(ang) * e); ctx.stroke();
+        ctx.setLineDash([]);
+        const hx = ax + Math.cos(ang) * e, hy = ay + Math.sin(ang) * e, a = 0.25 * ppu;
+        ctx.beginPath(); ctx.moveTo(hx - Math.cos(ang - 0.5) * a, hy - Math.sin(ang - 0.5) * a); ctx.lineTo(hx, hy);
+        ctx.lineTo(hx - Math.cos(ang + 0.5) * a, hy - Math.sin(ang + 0.5) * a); ctx.stroke();
+        ctx.restore();
+      }
       for (let i = 0; i < 3; i++) {
-        strokeStyle(ctx, i === 1 ? '#ff5a5a' : '#9fe8ff', ppu, 0.5 + 0.3 * Math.sin(time * 5 + i * 2));
+        strokeStyle(ctx, i === 1 ? '#ffd23b' : '#ff4a4a', ppu * (c?.robot ? 1.4 : 1), 0.5 + 0.3 * Math.sin(time * (c?.robot ? 12 : 5) + i * 2));
         ctx.beginPath(); ctx.ellipse(X, Y, (0.35 + 0.08 * i) * ppu, (0.8 - 0.1 * i) * ppu, Math.sin(time * 1.5 + i) * 0.3, 0, Math.PI * 2); ctx.stroke();
       }
+      ctx.restore();
+    }
+    const hill = this.g.hill;
+    if (hill && this.defend && this.held > 0) {
+      const mine = hill.holder === 1, X = hill.x * ppu, Y = (hill.y - 3.4) * ppu;   // a korona fölött
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(ppu * (mine ? 0.42 + 0.05 * Math.sin(time * 12) : 0.34))}px system-ui, sans-serif`;
+      ctx.fillStyle = mine ? '#ff4a4a' : '#ffb0a0'; ctx.globalAlpha = mine ? 1 : 0.6;
+      ctx.shadowColor = '#ff4a4a'; ctx.shadowBlur = mine ? ppu * 0.3 : 0;
+      ctx.fillText(`🤖 ${Math.floor(this.held)} / ${HOLD} mp`, X, Y);
       ctx.restore();
     }
     for (const q of this.pending) {
@@ -322,8 +358,11 @@ export class Horde {
       ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `bold ${Math.round(ppu * 0.22)}px system-ui, sans-serif`;
       ctx.fillText('+', X, Y - 1.6 * ppu);
+      ctx.font = `bold ${Math.round(ppu * 0.3)}px system-ui, sans-serif`;
+      ctx.fillText(d.s.name, X, Y - 2.45 * ppu);
       ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 5);
-      ctx.fillText('Állj mellé!', X, Y - 2.05 * ppu);
+      ctx.font = `bold ${Math.round(ppu * 0.24)}px system-ui, sans-serif`;
+      ctx.fillText(d.prog > 0 ? 'Élesztés…' : 'Állj mellé!', X, Y - 2.05 * ppu);
       ctx.restore();
     }
   }
@@ -336,13 +375,16 @@ export class Horde {
       const k = this.portal ? this.steals / STEALS : this.held / HOLD;
       const text = this.portal ? `🚩 elvitték: ${this.steals}/${STEALS}` : `🛡️ robotoké: ${Math.floor(this.held)}/${HOLD} mp`;
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.font = `bold ${Math.round(hp * 0.36)}px system-ui, sans-serif`;
-      ctx.fillStyle = k >= 0.6 ? '#ff6a6a' : '#ffd23b';
+      const hot = this.portal ? !!this.g.flags[0]?.carrier?.robot : this.g.hill?.holder === 1;
+      ctx.font = `bold ${Math.round(hp * 0.46)}px system-ui, sans-serif`;
+      ctx.fillStyle = k >= 0.6 || hot ? '#ff6a6a' : '#ffd23b';
+      if (hot) { ctx.shadowColor = '#ff4a4a'; ctx.shadowBlur = hp * (0.2 + 0.15 * Math.sin(this.g.time * 10)); }
       ctx.fillText(text, x0, y);
-      const bw = hp * 2.6, by = y + hp * 0.28, bh = hp * 0.08;
+      ctx.shadowBlur = 0;
+      const bw = hp * 3.2, by = y + hp * 0.34, bh = hp * 0.12;
       ctx.globalAlpha = 0.25; ctx.fillRect(x0, by, bw, bh);
       ctx.globalAlpha = 1; ctx.fillRect(x0, by, bw * Math.min(1, k), bh);
-      y += hp * 0.75;
+      y += hp * 0.9;
     }
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = `bold ${Math.round(hp * 0.5)}px system-ui, sans-serif`;
@@ -362,7 +404,7 @@ export class Horde {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.globalAlpha = Math.min(1, (2.5 - t) * 2);
-    ctx.fillStyle = '#9fe8ff'; ctx.shadowColor = '#3fb0ff'; ctx.shadowBlur = bp * 0.35;
+    ctx.fillStyle = b.alarm ? '#ff6a6a' : '#9fe8ff'; ctx.shadowColor = b.alarm ? '#ff2a2a' : '#3fb0ff'; ctx.shadowBlur = bp * 0.35;
     ctx.font = `bold ${Math.round(bp * 1.1 * pop)}px system-ui, sans-serif`;
     ctx.fillText(b.text, W / 2, H * 0.3);
     ctx.font = `bold ${Math.round(bp * 0.45)}px system-ui, sans-serif`; ctx.fillStyle = '#e8f8ff';

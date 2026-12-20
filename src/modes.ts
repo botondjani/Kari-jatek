@@ -19,10 +19,10 @@ export class Hill {
   constructor(private w: World, private maxY = Infinity) { this.move(); }
 
   /** Új hely: felülről nyitott járható ponton, lehetőleg messze az előzőtől (és a láva fölött). */
-  move() {
+  move(pref?: (p: Vec) => number) {
     let best: Vec | null = null;
-    const score = (p: Vec) => Math.abs(p.x - this.x) - (p.y > this.maxY ? 100 + p.y : 0);
-    for (let i = 0; i < 20; i++) {
+    const score = (p: Vec) => (pref ? pref(p) : Math.abs(p.x - this.x)) - (p.y > this.maxY ? 100 + p.y : 0);
+    for (let i = 0; i < (pref ? 40 : 20); i++) {
       const p = this.w.randomFloorPoint();
       if (!best || score(p) > score(best)) best = p;
     }

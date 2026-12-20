@@ -87,6 +87,7 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
 #results td { padding: 0.6vh 2.5vh; font-weight: bold; }
 #results td.wins { color: #ffd23b; }
+#results.coop tr > :first-child { display: none; }
 
 /* ---- Animációk ---- */
 @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
