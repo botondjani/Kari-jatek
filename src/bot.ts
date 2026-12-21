@@ -81,13 +81,16 @@ export class Bot implements InputSource {
     const down = !p.robot && g.horde?.downs.slice().sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0];
     const obj = this.objective ? this.objective(!!carrying)
       : down ? down
+      : g.stars ? g.stars.target
+      : g.potato ? g.potato.goalFor(p)
       : g.hill ? { x: g.hill.x, y: g.hill.y }
       : carrying ? own!.home
       : own && own.carrier ? { x: own.carrier.x, y: own.carrier.y }
       : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0]
       // Csak saját zászló van (Zászlóvédés): őrzi, vagy visszaviszi
       ?? (own ? { x: own.x, y: own.y } : null);
-    if (obj && !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying)) { gx = obj.x; gy = obj.y; }
+    // Forró krumpliban mindig a cél számít (menekülés vagy üldözés), nem a közeli ellenfél
+    if (obj && (g.potato || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
     const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
     if (crate && this.crates && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
     // Láva: a cél a láva fölött legyen

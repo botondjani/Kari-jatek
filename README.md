@@ -29,7 +29,7 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
 4. **Eredmény után:** gombok, vagy OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
    - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
-   - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; hat kör alatt mind sorra kerül.
+   - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; mielőtt egy ismétlődne, mind sorra kerül (az ügyességi játékok is, az együttműködősek nem).
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
 
 ## Irányítás
@@ -94,6 +94,13 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 - **Hógolyócsata:** életekkel, de mindenkinél csak hógolyó van, láda nincs. Minden találat jobban átfagyaszt (kék lesz), és annál messzebb repül a következő találattól és lökéstől. Csak lelökéssel lehet kiesni.
 - **Kardpárbaj:** életekkel, mindenkinél kard, ami nem törik el, le sem jár, és eldobni sem lehet; láda nincs. Az utolsó percben itt is szűkül a pálya.
 - **Lökdösődés:** életekkel, fegyver és láda nélkül: csak lökés és becsúszás. Pereme, polca legyen a pályának, mert csak leeséssel lehet kiesni; az utolsó percben itt is szűkül a pálya.
+
+## Ügyesség
+
+Fegyver és láda nélkül, a futásra, ugrásra, falugrásra épül; lökni (○) és becsúszni (□) itt is lehet.
+
+- **⭐ Csillagvadászat:** egy csillag jelenik meg, inkább magasan és a játékosoktól távol, mindig olyan helyen, ahová el lehet jutni. Aki elsőként megérinti, 1 pontot kap; a következő csillag helye előtte 1 mp-ig villog. Minden 5. csillag arany, 3 pontot ér. Ha 25 mp-ig senki sem éri el, odébb ugrik. Végtelen élet, cél alapból 10 pont; csapatban a csapat pontjai adódnak össze.
+- **🥔 Forró krumpli:** a visszaszámlálás után egy véletlen játékosnál ketyegni kezd a bomba (10–16 mp, a pontos idő nem látszik: a kanóc fogy, a ketyegés gyorsul). Érintéssel adja tovább, de aki átadta, 1 mp-ig nem kaphatja vissza (és az épp újraéledőnek sem adható). A bombás 15%-kal gyorsabban fut. Akinél felrobban, egy életet veszít, a közelieket ellöki a robbanás; 1,5 mp múlva új bomba jön. A leesés itt nem visz el életet (a bomba a leesettnél marad, de amíg visszajön, nem ketyeg). Aki utoljára marad, nyer. Csak egyéniben (a Vegyes csapatban kihagyja).
 
 ## Együtt a robotok ellen
 - **🤖 Hordák:** mindenki egy csapatban, a robotok ellen (egymást nem lehet eltalálni). A robotok hullámokban érkeznek; ahol jönnek, ott előtte 1 mp-ig fénycsík villog. Lassan épül fel: minden hullámban többen vannak (a játékosszámhoz igazítva; 4 játékos, Közepes: 3, 4, 6, 7, 9 …). Egyszerre az 1. hullámban 2 robot lehet kint, utána hullámonként eggyel több, legfeljebb 2 + játékosszám (max. 6). A fegyveres robotok a nehézségtől függően a 2./3./4. hullámtól jönnek, később erősebb fegyverekkel. Két hullám között 5 mp szünet, ládák jönnek, és aki kiesett, 1 élettel visszatér.

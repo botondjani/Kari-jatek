@@ -2,7 +2,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef' | 'stars' | 'potato';
 export type Diff = 'easy' | 'normal' | 'hard';
 /** A robotok nehézsége (együttműködős játékokban). */
 export const DIFFS: Record<Diff, string> = { easy: 'Könnyű', normal: 'Közepes', hard: 'Nehéz' };
@@ -26,7 +26,7 @@ export interface Settings {
 
 /** A játékok: életes (utolsó túlélő) vagy pontos (goal: a cél lehetséges értékei). */
 /** coop: együtt a robotok ellen (mindenki egy csapatban, egymást nem sebzik). */
-export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { values: number[]; def: number; unit: string }; coop?: true }> = {
+export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { values: number[]; def: number; unit: string }; coop?: true; skill?: true; ffaOnly?: true }> = {
   practice: { name: 'Gyakorlás', desc: 'Nem lehet kiesni. A figurád fölött a következő feladat: így megtanuljátok az irányítást.' },
   survive: { name: 'Utolsó túlélő', desc: 'Akinek utoljára marad élete, nyer. Az utolsó percben szűkül a pálya.' },
   kills: { name: 'Kiütésgyűjtés', desc: 'Végtelen élet: aki (vagy akinek a csapata) előbb eléri a kiütéscélt, nyer.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'kiütés' } },
@@ -35,6 +35,8 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról!' },
   duel: { name: 'Kardpárbaj', desc: 'Mindenkinél kard, ami nem törik el, láda nincs. Akinek utoljára marad élete, nyer.' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
+  stars: { name: '⭐ Csillagvadászat', desc: 'Kapd el a csillagot! Aki elsőként megérinti, pontot kap, és máshol jelenik meg egy új (előtte felvillan a helye). Minden 5. arany: 3 pont. Fegyver nincs, lökni és becsúszni lehet.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true },
+  potato: { name: '🥔 Forró krumpli', desc: 'Akinél ketyeg a bomba, érintéssel adja tovább (és gyorsabban fut)! Akinél felrobban, életet veszít; a leesés itt nem számít. Aki utoljára marad, nyer.', skill: true, ffaOnly: true },
   horde: { name: '🤖 Hordák', desc: 'Együtt a robotok ellen! Hullámokban jönnek, egyre többen. Aki kiesett, azt a társa feléleszti, ha mellé áll. Meddig bírjátok?', coop: true },
   flagdef: { name: '🚩 Zászlóvédés', desc: 'Védjétek együtt a zászlót a robotoktól, amíg le nem jár az idő! A vivő lassabb: ha leütitek, leesik: érintsétek meg, és hazakerül. Ha háromszor elviszik a kapujukba, vesztettetek.', coop: true },
   zonedef: { name: '🛡️ Területvédés', desc: 'Tartsátok meg a világító zónát, amíg le nem jár az idő! Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek.', coop: true },
@@ -133,7 +135,8 @@ export class Lobby {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => { this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
     const btn = (k: GameKind) => `<button data-game="${k}">${GAMES[k].name}</button>`;
-    $('games').innerHTML = GAME_KINDS.filter((k) => !GAMES[k].coop).map(btn).join('') + '<button data-game="mix">🎲 Vegyes</button>'
+    $('games').innerHTML = GAME_KINDS.filter((k) => !GAMES[k].coop && !GAMES[k].skill).map(btn).join('') + '<button data-game="mix">🎲 Vegyes</button>'
+      + '<span class="coopLbl">Ügyesség:</span>' + GAME_KINDS.filter((k) => GAMES[k].skill).map(btn).join('')
       + '<span class="coopLbl">Együtt:</span>' + GAME_KINDS.filter((k) => GAMES[k].coop).map(btn).join('');
     document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => {
       this.settings.mix = b.dataset.game === 'mix';
@@ -264,7 +267,7 @@ export class Lobby {
   }
 
   /** Csapatokra oszlanak-e (együttműködős játékban mindenki egy csapat). */
-  private get teams() { return this.settings.mode === 'team' && !isCoop(this.settings); }
+  private get teams() { const s = this.settings; return s.mode === 'team' && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
 
   /** Színek: egyéniben saját szín, csapatban a csapat színének árnyalatai. A fénycsík is ezt kapja. */
   private recolor() {
@@ -282,7 +285,8 @@ export class Lobby {
   nextGame(): GameKind {
     if (!this.settings.mix) return this.settings.game;
     if (!this.bag.length) {
-      this.bag = [...MIX_KINDS].sort(() => Math.random() - 0.5);
+      // Csapatban a csak egyéni játékok kimaradnak
+      this.bag = MIX_KINDS.filter((k) => !(GAMES[k].ffaOnly && this.settings.mode === 'team')).sort(() => Math.random() - 0.5);
       if (this.bag[this.bag.length - 1] === this.lastGame) this.bag.unshift(this.bag.pop()!);
     }
     return (this.lastGame = this.bag.pop()!);
@@ -305,7 +309,7 @@ export class Lobby {
   summary() {
     const s = this.settings, goal = s.mix ? undefined : GAMES[s.game].goal, practice = !s.mix && s.game === 'practice';
     const coop = isCoop(s);
-    const parts = [s.mix ? '🎲 Vegyes' : GAMES[s.game].name, coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : s.mode === 'team' ? 'csapatban' : 'mindenki mindenki ellen'];
+    const parts = [s.mix ? '🎲 Vegyes' : GAMES[s.game].name, coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : this.teams ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice) parts.push(`${s.lives} élet`);
     if (!practice && !(coop && s.game === 'horde')) parts.push(coop ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
     if (!practice && s.lava >= 0) parts.push(`🌋 láva ${lavaText(s.lava)}`);
@@ -329,7 +333,8 @@ export class Lobby {
     $('lives').textContent = String(s.lives);
     $('time').textContent = coop ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs';
     $('lavaRow').hidden = !s.mix && s.game === 'practice';
-    $('modeRow').hidden = $('ffRow').hidden = coop;
+    $('modeRow').hidden = coop || (!s.mix && !!GAMES[s.game].ffaOnly);
+    $('ffRow').hidden = coop || (!s.mix && !!GAMES[s.game].skill);   // fegyver nélkül nincs mit beállítani
     $('diffRow').hidden = !coop;
     $('diff').textContent = DIFFS[s.diff];
     $('timeRow').hidden = coop && s.game === 'horde';
