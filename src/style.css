@@ -170,6 +170,7 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #levelGrid .edit { right: 6vh; }
 #levelGrid .del { right: 1.4vh; }
 #levelGrid .edit:hover, #levelGrid .del:hover { opacity: 1; }
-#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; }
+/* Keskeny (4:3) képen két sorba törik, hogy ne lógjon rá a bal felső lépéssorra */
+#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 62vh); }
 #corner button { font-size: 1.9vh; }
 #corner .clabel { color: #888; font-size: 1.9vh; margin-left: 1vh; }
