@@ -65,7 +65,7 @@ let stickId: number | null = null, ox = 0, oy = 0;
 const capture = (el: HTMLElement, id: number) => { try { el.setPointerCapture(id); } catch { /* már nem aktív érintés */ } };
 const place = (el: HTMLElement, x: number, y: number) => { el.style.left = `${x}px`; el.style.top = `${y}px`; };
 function stickReset() {
-  stickId = null; c.moveX = 0; c.moveY = 0;
+  stickId = null; c.moveX = 0; c.moveY = 0; c.up = false;
   const r = stick.getBoundingClientRect();
   place(base, r.width / 2, r.height / 2); place(knob, r.width / 2, r.height / 2);
   send();
@@ -87,6 +87,7 @@ stick.addEventListener('pointermove', (e) => {
   const vx = dx / rad;
   c.moveX = Math.abs(vx) < 0.2 ? 0 : Math.sign(vx) * Math.min(1, (Math.abs(vx) - 0.2) / 0.55);
   c.moveY = dy / rad > 0.55 && dy > Math.abs(dx) ? 1 : 0;
+  c.up = -dy / rad > 0.55 && -dy > Math.abs(dx);
   send();
 });
 for (const ev of ['pointerup', 'pointercancel'] as const) stick.addEventListener(ev, (e) => { if (e.pointerId === stickId) stickReset(); });

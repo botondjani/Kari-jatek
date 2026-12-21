@@ -21,13 +21,19 @@ A valódi bútorok teteje lesz a pálya.
    - **✓ Kész** (vagy Enter / Esc): név szerint menti, és visszavisz a pályaválasztóba.
 
 ## Menü
-Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya › 3. Harc!); a lépésekre kattintva is lehet ugrani.
-1. **Lobbi** (ezzel indul): mindenki X-szel csatlakozik, egérrel állítod a módot (mindenki/csapat), a játékot, az életeket vagy a célt, az időt és a lávát. OPTIONS vagy Enter: tovább.
+Lépésenként vezet végig; felül látszik, hol tartasz (1. Játékosok › 2. Játék › 3. Beállítások › Csapatok › 4. Pálya), a korábbi lépésekre kattintva vissza lehet ugrani, a bal felső **◀ Vissza** egyet lép vissza.
+
+**Ki lépked?** A menükben csak az **1. játékos** (★ a kártyáján) mozgatja a sárga kijelölést: kar / D-pad (nyomva tartva ismétel), X kiválaszt, ○ vissza, OPTIONS tovább. Így nem kavarnak bele egymásnak. A laptopon a nyilak, az Enter és az Esc ugyanezt teszi, és egérrel is minden kattintható. Szünetet meccs közben bárki kérhet (OPTIONS).
+
+1. **Játékosok** (ezzel indul): mindenki X-szel csatlakozik (telefonnal a QR-kóddal), ○ kilép. **Tovább: mit játsszunk?** vagy **⚡ Mint legutóbb** (OPTIONS): az előző játék és beállítások, egyből a pályaválasztóhoz (csapatban a csapatokhoz). Jobb fent: teljes képernyő, kontroller fények, hang, zene, karácsony.
    - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
    - **×** a kártya sarkában: kirúgja a játékost. Beépítve jár egy **Nappali – kályha és vitrin** pálya (meccs közbeni fotó alapján bemérve; a ✥ Mozgatással finomítható). Ha törlöd, nem jön vissza; új változatnál frissül, a saját módosításod „(régi)” néven megmarad.
-2. **Pályaválasztó:** felül a választott játék, a bal felső **◀ Vissza** a lobbiba visz. A mentett pályák kis képpel. ◀ ▶ választ, X / OPTIONS / Enter indít, ○ / Esc vissza a lobbiba. **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). A generált pályáknak véletlen stílusa (szigetek, teraszok, lépcső, aréna) és magassága van; a bútorokat megtartja, és csak elérhető platformot tesz. Ugyanaz a pálya minden játékhoz jó.
-3. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, lobbi, hang, zene, bútorvonalak, teljes képernyő.
-4. **Eredmény után:** gombok, vagy OPTIONS / Enter új kör ugyanott, □ / L másik pálya, ○ / Esc lobbi.
+2. **Játék:** nagy kártyák három csoportban (Egymás ellen, Ügyesség, Együtt a robotok ellen); alattuk a kijelölt játék leírása.
+3. **Beállítások:** csak ami az adott játékhoz kell: mód (mindenki / csapatban), cél vagy életek, robotok nehézsége (és védekezésnél az idő). ▲ ▼ sort vált, ◀ ▶ értéket. A ritkábbak (idő, láva, baráti tűz, káosz) a **További beállítások ▾** alatt; csukva is kiírja, ami be van kapcsolva.
+4. **Csapatok** (csak csapatban): mindenki a saját kontrollerén ◀ ▶-tel választ csapatot (vagy kattints a kártyára). Legalább két csapat kell.
+5. **Pálya:** felül a választott játék. A mentett pályák kis képpel; a kijelölés négy irányba mozog, X / Enter indít, △ vagy **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). A generált pályáknak véletlen stílusa (szigetek, teraszok, lépcső, aréna) és magassága van; a bútorokat megtartja, és csak elérhető platformot tesz. Ugyanaz a pálya minden játékhoz jó.
+6. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, másik játék, játékosok, hang, zene, bútorvonalak, teljes képernyő. ○ vagy OPTIONS: folytatás.
+7. **Eredmény után:** Új kör ugyanitt (OPTIONS) · Másik pálya (□ / L) · Másik játék · Játékosok (○ / Esc).
    - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; mielőtt egy ismétlődne, mind sorra kerül (az ügyességi játékok is, az együttműködősek nem).
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
@@ -37,13 +43,13 @@ Felül mindig látszik, hol tartasz (1. Játékosok és játék › 2. Pálya �
 |---|---|
 | Bal kar / D-pad | mozgás (lefelé: átesés az átjárható platformon) |
 | Jobb kar | célzás |
-| X | ugrás, falnál falugrás; lobbiban csatlakozás |
+| X | ugrás, falnál falugrás; a Játékosoknál csatlakozás, menüben kiválasztás (1. játékos) |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés. Akit meglöknek, elejti a zászlót és a fegyverét (a megmaradt lövésekkel); 8 mp-ig a földön marad, és bárki felveheti, akinél nincs fegyver, így el is lehet lopni. Aki elejtette, csak kicsit később veheti vissza |
 | □ | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
 | L1 | csúfolódó tánc (3 közül véletlenül jön egy, kb. 1,5 mp; közben bárki eltalálhat). A meccs végén a győztesek maguktól táncolnak |
-| OPTIONS | menüben tovább / indítás, meccs közben menü (szünet) |
-| ○ (menüben) | kilépés / vissza a lobbiba |
+| OPTIONS | menüben tovább / indítás (1. játékos), meccs közben menü (szünet, bárki) |
+| ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést (1. játékos) |
 
 Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás, Q eldobás, R tánc · nyilak, pont, perjel, vessző, pontosvessző · M némítás · Esc menü / vissza.
 
@@ -52,7 +58,7 @@ Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúsz
 - Valódi felvett hangok, szabadon felhasználhatók (lásd lent). A zene a lobbiban nyugodt, meccs közben két szám váltakozik, és a meccs feszültségével fokozódik (gyorsul, hangosodik, erősödik a basszus). A végjátékban (utolsó perc, utolsó élet, szoros állás) magasztos, basszusos végjáték-zene szól. Szünetben elhalkul.
 
 ### Telefon mint kontroller
-Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás, fent a 💃 Tánc. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
+Ha kevés a kontroller, a Játékosok képernyő jobb alsó sarkában lévő QR-kódot kell beolvasni a telefon kamerájával. A megnyíló oldalon bal oldalt joystick (lefelé húzva leesés), jobb oldalt gombok; a Lökés / lövés gombot elhúzva lehet célozni, a □ a becsúszás, fent a 💃 Tánc. Az Ugrás gombbal lehet csatlakozni, a telefon a játékos színét és nevét mutatja, és rezeg, ha találat éri.
 
 - A laptopnak és a telefonnak is internet kell: a kapcsolatot egy ingyenes nyilvános közvetítő (PeerJS) építi fel, utána közvetlen a forgalom. Ugyanazon a wifin a legbiztosabb.
 - Ha a telefon kilép vagy elalszik, magától visszacsatlakozik ugyanahhoz a játékoshoz. A QR-kód újratöltés után is ugyanaz marad.
@@ -82,8 +88,8 @@ Ha kevés a kontroller, a lobbi jobb alsó sarkában lévő QR-kódot kell beolv
 
 - Újraéledés után 3 mp védelem, de aki közben támad, elveszti.
 - **Utolsó perc:** ha van időkorlát, az utolsó percben a kép két széléről piros halálzóna szűkül a pálya közepe felé, és sűrűbben jön a láda. Ha lejár az idő, az életek száma dönt.
-- **Baráti tűz** (lobbi: „Lövés talál”, alapból bekapcsolva): a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is. Kikapcsolva csak az ellenfelet. Csapattárs vagy saját magad kiütéséért nem jár pont.
-- **Karácsony 🎄** (a lobbiban kapcsolható, megjegyzi): mikulássapka a figurákon, halk hóesés a háttérben, a lobbi címe „Boldog karácsonyt!”.
+- **Baráti tűz** (Beállítások › További: „Lövés talál”, alapból bekapcsolva): a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is. Kikapcsolva csak az ellenfelet. Csapattárs vagy saját magad kiütéséért nem jár pont.
+- **Karácsony 🎄** (a Játékosoknál jobb fent kapcsolható, megjegyzi): mikulássapka a figurákon, halk hóesés a háttérben, a lobbi címe „Boldog karácsonyt!”.
 - **Lassított felvétel:** a meccset eldöntő kiütésnél (zászlórablásban a döntő zászlónál, király a dombon a győztes pontnál; az idő lejártakor nincs) másfél másodpercre lelassul a játék, a kép elsötétül, csak a kiütés helye világos, és tompán szól a hang. Utána jön a **visszajátszás**: a kiütés előtti 2 másodperc fél sebességgel, majd a lassított rész még egyszer (OPTIONS / Enter / ○: átugorja), és csak azután az eredménytábla.
 - **Kiütés jóváírása:** a kiütés annak jár, aki az ellenfelet utoljára eltalálta (6 mp-en belül). Ha a találat után az ellenfél már magához tért (1 mp-ig stabilan állt a földön), a későbbi leesése a sajátja: nem jár érte pont.
 
@@ -106,18 +112,18 @@ Fegyver és láda nélkül, a futásra, ugrásra, falugrásra épül; lökni (�
 ## Együtt a robotok ellen
 - **🤖 Hordák:** mindenki egy csapatban, a robotok ellen (egymást nem lehet eltalálni). A robotok hullámokban érkeznek; ahol jönnek, ott előtte 1 mp-ig fénycsík villog. Lassan épül fel: minden hullámban többen vannak (a játékosszámhoz igazítva; 4 játékos, Közepes: 3, 4, 6, 7, 9 …). Egyszerre az 1. hullámban 2 robot lehet kint, utána hullámonként eggyel több, legfeljebb 2 + játékosszám (max. 6). A fegyveres robotok a nehézségtől függően a 2./3./4. hullámtól jönnek, később erősebb fegyverekkel. Két hullám között 5 mp szünet, ládák jönnek, és aki kiesett, 1 élettel visszatér.
   - **Felélesztés:** akinek elfogyott az élete, annak a helyén halvány jel marad („Állj mellé!”). Ha egy társa 2,5 mp-ig mellette áll, ott feléled 1 élettel (ha a társ ellép, a kör lassan visszafogy). Ha mindenki kiesett, vége.
-  - **Nehézség** (lobbi, „Robotok”): Könnyű / Közepes / Nehéz – a célzás pontossága, a reakcióidő, a létszám, és hogy mikortól hoznak fegyvert.
+  - **Nehézség** (Beállítások, „Robotok”): Könnyű / Közepes / Nehéz – a célzás pontossága, a reakcióidő, a létszám, és hogy mikortól hoznak fegyvert.
   - **Rekord:** az eredménytábla mutatja, hányadik hullámig jutottatok, és nehézségenként megjegyzi a legjobbat.
   - A robotok csak akkor lőnek, ha rálátnak a célpontra és lőtávon belül van; reakcióidővel, rövid sorozatokban, a társukon át nem lőnek, a buborékpajzsra sem. Ládát nem vesznek fel, és a lökésük nem üti ki a fegyvert a kezedből; de ha te löksz meg egyet, elejti a fegyverét, és felveheted.
 - **🚩 Zászlóvédés:** a ti zászlótok a pályán áll, a robotok el akarják vinni a kapujukba (villódzó ellipszis a pálya másik felén; a robotok is onnan jönnek). A zászlót vivő robot lassabban fut. Ha leütitek vagy meglökitek a vivőt, a zászló leesik: megérintve hazakerül (magától 10 mp után). Ha a robotok háromszor elviszik, vesztettetek; ha kitartotok az idő végéig, nyertetek. A játékosok a zászló közelében élednek újra.
 - **🛡️ Területvédés:** egy világító zónát kell megtartani (nem ugrik odébb). Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek; ha játékos is bent van, nem számít. A játékosok a zóna közelében élednek újra.
-- A két védekezős játékban az időkorlát a lobbiban állítható (ha „nincs”, 3 perc). A robotok itt is hullámokban jönnek, de folyamatosan, és egyszerre annyi, ahány játékos van (legalább 2; az elején kevesebb, mint a Hordákban); minden harmadik robot vadász (a játékosokat üldözi), a többi a célért megy. A felélesztés ugyanúgy működik, és ha mindenki kiesett, vége.
+- A két védekezős játékban az időkorlát a Beállításoknál állítható (ha „nincs”, 3 perc). A robotok itt is hullámokban jönnek, de folyamatosan, és egyszerre annyi, ahány játékos van (legalább 2; az elején kevesebb, mint a Hordákban); minden harmadik robot vadász (a játékosokat üldözi), a többi a célért megy. A felélesztés ugyanúgy működik, és ha mindenki kiesett, vége.
 - Ha egy robot elakad (pl. olyan helyre esett, ahonnan nem jut ki), 6 mp után kiteleportál, és máshol jön helyette másik.
 - Az együttműködős játékok a Vegyesben nem szerepelnek.
 
 ## Kiegészítők
-- **🌋 Láva** (a lobbiban bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
-- **Káosz-kapcsolók** (a lobbiban, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 30 mp után kb. percenként véletlen esemény: földrengés (6 mp), fegyvereső, 20 mp holdugrás vagy jégpálya.
+- **🌋 Láva** (Beállítások › További; bármelyik játékhoz bekapcsolható, a gyakorlás kivételével): a beállított idő után (rögtön, 1, 2, 3 vagy 5 perc) alulról lassan emelkedik a láva, előtte felirat figyelmeztet. Aki beleér, életet veszít. Életes játékban kb. 100 mp alatt a legfelső platformot is elönti; pontos játékban (kiütés, domb, zászló) a pálya félmagasságáig ér, és ott megáll. A domb és a zászlók bázisa a láva fölött marad, az újraéledés is.
+- **Káosz-kapcsolók** (Beállítások › További, bármelyik játékhoz, többet is lehet): 🌙 **Hold** – kis gravitáció, nagy ugrások; 🧊 **Jég** – csúszós talaj, nehéz megállni; 🎈 **Óriásfej** – nagy fej, nagyobb célpont; 🐭 **Törpék** – mindenki kicsi; 🎲 **Események** – 30 mp után kb. percenként véletlen esemény: földrengés (6 mp), fegyvereső, 20 mp holdugrás vagy jégpálya.
 - Ha lejár az idő, a pontok (vagy életek) döntenek. Az átfagyás a többi játékban is működik a hógolyóval.
 
 ## Fejlesztés

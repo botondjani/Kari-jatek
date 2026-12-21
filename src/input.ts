@@ -9,6 +9,8 @@ export interface Controls {
   start: boolean; back: boolean;
   /** Csúfolódó tánc (L1). */
   taunt: boolean;
+  /** Felfelé (csak a menükben: kijelölés mozgatása). */
+  up?: boolean;
 }
 
 export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, slide: false, fire: false, drop: false, start: false, back: false, taunt: false };
@@ -54,7 +56,8 @@ export class KeyboardSource implements InputSource {
       start: false, back: false,   // billentyűzeten az Enter/Esc a menügomb (main.ts)
     };
   }
-  active() { return Object.values(this.map).some((c) => this.any(c)); }
+  /** Csatlakozás: az ugrás gombbal (a nyilak a menüben lépkednek). */
+  active() { return this.any(this.map.jump); }
 }
 
 export const keyboardSources = (): InputSource[] => [

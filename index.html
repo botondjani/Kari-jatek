@@ -53,39 +53,61 @@
   <!-- Felső sáv a menükben: vissza gomb és hol tartunk -->
   <nav id="topbar">
     <button id="levelsBack" class="back" title="○ vagy Esc">◀ Vissza</button>
-    <div id="steps"><button data-step="lobby">1. Játékosok és játék</button><span class="sep">›</span><button data-step="levels">2. Pálya</button><span class="sep">›</span><span class="last">3. Harc!</span></div>
+    <div id="steps"><button data-step="lobby">1. Játékosok</button><span class="sep">›</span><button data-step="games">2. Játék</button><span class="sep">›</span><button data-step="setup">3. Beállítások</button><span class="sep teamStep">›</span><button data-step="teams" class="teamStep">Csapatok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
   </nav>
 
   <div id="lobby" class="overlay">
     <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
-      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button></div>
+      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
+      <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
+      <span class="clabel">🎵 Zene (N)</span><button id="music" class="val"></button>
+      <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button></div>
     <h1>Kari-játék</h1>
-    <div class="settings">
-      <div id="modeRow"><span class="label">Mód</span>
-        <button data-mode="ffa">Mindenki mindenki ellen</button> <button data-mode="team">Csapat</button></div>
-      <div><span class="label">Játék</span><span id="games"></span></div>
-      <div id="gameDesc"></div>
-      <div id="goalRow"><span class="label">Cél</span>
-        <button id="goalDown">−</button><span id="goal" class="val"></span><button id="goalUp">+</button></div>
-      <div id="livesRow"><span class="label">Életek</span>
-        <button id="livesDown">−</button><span id="lives" class="val"></span><button id="livesUp">+</button></div>
-      <div id="diffRow"><span class="label">Robotok</span>
-        <button id="diffDown">−</button><span id="diff" class="val wide"></span><button id="diffUp">+</button></div>
-      <div id="timeRow"><span class="label">Időkorlát</span>
-        <button id="timeDown">−</button><span id="time" class="val"></span><button id="timeUp">+</button></div>
-      <div id="lavaRow"><span class="label">Láva 🌋</span>
-        <button id="lavaDown">−</button><span id="lava" class="val"></span><button id="lavaUp">+</button></div>
-      <div id="chaosRow"><span class="label">Káosz</span><span id="chaos"></span></div>
-      <div id="ffRow"><span class="label">Lövés talál</span><button id="ff" class="val wide" title="Baráti tűz: a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is"></button></div>
-      <div><span class="label">Hang (M)</span><button id="mute" class="val"></button>
-        <span class="label inl">Zene (N)</span><button id="music" class="val"></button>
-        <span class="label inl">Karácsony 🎄</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button></div>
-    </div>
+    <div class="sub">Ki játszik? Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
     <div id="roster"></div>
-    <div id="lobbyMsg"></div>
-    <button id="lobbyStart" class="primary big">Tovább: pályaválasztás ▶</button>
+    <div class="actions">
+      <button id="lobbyStart" class="primary big" data-nav>Tovább: mit játsszunk? ▶</button>
+      <button id="lobbyQuick" class="big" data-nav>⚡ Mint legutóbb<small id="quickSum"></small></button>
+    </div>
     <div id="lobbyHint" class="hint"></div>
     <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
+  </div>
+
+  <div id="games" class="overlay">
+    <h1>Mit játsszunk?</h1>
+    <div id="gameGrid"></div>
+    <div id="gameDesc"></div>
+    <div class="hint">◀ ▶ ▲ ▼: választás · X: ezt! · ○: vissza</div>
+  </div>
+
+  <div id="setup" class="overlay">
+    <h1 id="setupTitle"></h1>
+    <div id="setupDesc"></div>
+    <div id="setupRows">
+      <div id="modeRow" class="srow" data-nav data-adj><span class="label">Mód</span><span class="opts"><button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapatban</button></span></div>
+      <div id="goalRow" class="srow" data-nav data-adj><span class="label">Cél</span><button class="dn">−</button><span id="goal" class="val"></span><button class="up">+</button></div>
+      <div id="livesRow" class="srow" data-nav data-adj><span class="label">Életek</span><button class="dn">−</button><span id="lives" class="val"></span><button class="up">+</button></div>
+      <div id="diffRow" class="srow" data-nav data-adj><span class="label">Robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
+      <div id="timeRow" class="srow" data-nav data-adj><span class="label">Időkorlát</span><button class="dn">−</button><span id="time" class="val"></span><button class="up">+</button></div>
+      <div id="moreRow" class="srow more" data-nav><span class="label">További beállítások</span><span id="moreSum"></span><span id="moreArrow">▾</span></div>
+      <div id="moreBox" hidden>
+        <div id="lavaRow" class="srow" data-nav data-adj><span class="label">Láva 🌋</span><button class="dn">−</button><span id="lava" class="val"></span><button class="up">+</button></div>
+        <div id="ffRow" class="srow" data-nav data-adj title="Baráti tűz: a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is"><span class="label">Lövés talál</span><span id="ff" class="val wide"></span></div>
+        <div id="chaosRow" class="srow"><span class="label">Káosz</span><span id="chaos"></span></div>
+        <div id="chaosDesc"></div>
+      </div>
+    </div>
+    <button id="setupNext" class="primary big" data-nav>Tovább ▶</button>
+    <div class="hint">▲ ▼: sor · ◀ ▶: érték · X: kiválaszt · OPTIONS: tovább · ○: vissza</div>
+  </div>
+
+  <div id="teams" class="overlay">
+    <h1>Csapatok</h1>
+    <div class="sub">Mindenki a saját kontrollerén ◀ ▶-tel választ csapatot (vagy kattints a kártyára)</div>
+    <div id="teamCols"></div>
+    <div id="teamsMsg"></div>
+    <button id="teamsNext" class="primary big" data-nav>Tovább: pálya ▶</button>
+    <div class="hint">★ X vagy OPTIONS: tovább · ○: vissza</div>
   </div>
 
   <div id="levels" class="overlay">
@@ -104,29 +126,31 @@
       <tbody id="resultRows"></tbody>
     </table>
     <div class="actions">
-      <button id="rAgain" class="primary big">↻ Új kör ugyanitt</button>
-      <button id="rLevels" class="big">Másik pálya</button>
-      <button id="rLobby" class="big">◀ Lobbi</button>
+      <button id="rAgain" class="primary big" data-nav>↻ Új kör ugyanitt</button>
+      <button id="rLevels" class="big" data-nav>Másik pálya</button>
+      <button id="rGames" class="big" data-nav>Másik játék</button>
+      <button id="rLobby" class="big" data-nav>◀ Játékosok</button>
     </div>
-    <div class="hint">OPTIONS vagy Enter: új kör ugyanitt · □ vagy L: másik pálya · ○ vagy Esc: lobbi</div>
+    <div class="hint">◀ ▶ és X: választás · OPTIONS: új kör ugyanitt · □: másik pálya · ○: játékosok</div>
   </div>
 
   <button id="menuBtn" title="Menü (Esc)">⚙</button>
   <div id="pause" class="overlay">
     <h1>Szünet</h1>
     <div class="menu">
-      <button id="pResume" class="primary big">▶ Folytatás</button>
-      <button id="pRestart">↻ Újrakezdés</button>
-      <button id="pLevels">Másik pálya</button>
-      <button id="pLobby">Lobbi: játék és játékosok</button>
+      <button id="pResume" class="primary big" data-nav>▶ Folytatás</button>
+      <button id="pRestart" data-nav>↻ Újrakezdés</button>
+      <button id="pLevels" data-nav>Másik pálya</button>
+      <button id="pGames" data-nav>Másik játék</button>
+      <button id="pLobby" data-nav>◀ Játékosok</button>
     </div>
     <div class="settings">
-      <div><span class="label">Hang (M)</span><button id="pMute" class="val"></button>
-        <span class="label">Zene (N)</span><button id="pMusic" class="val"></button></div>
-      <div><span class="label">Bútorvonalak (L)</span><button id="pLines" class="val"></button>
-        <button data-act="fullscreen">⛶ Teljes képernyő</button></div>
+      <div><span class="label">Hang (M)</span><button id="pMute" class="val" data-nav></button>
+        <span class="label">Zene (N)</span><button id="pMusic" class="val" data-nav></button></div>
+      <div><span class="label">Bútorvonalak (L)</span><button id="pLines" class="val" data-nav></button>
+        <button data-act="fullscreen" data-nav>⛶ Teljes képernyő</button></div>
     </div>
-    <div class="hint">OPTIONS, P vagy Esc: folytatás · ○: lobbi</div>
+    <div class="hint">▲ ▼ és X: választás · OPTIONS vagy ○: folytatás</div>
   </div>
 
   <div id="playHint">X ugrás · ○/R2 lökés (fegyverrel lövés) · □ becsúszás · △ eldobás · L1 tánc · jobb kar: célzás · OPTIONS, Esc vagy ⚙: menü</div>

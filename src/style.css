@@ -25,20 +25,23 @@ body[data-screen="match"] #playHint { display: block; }
 .overlay .hint { color: #888; font-size: 2vh; }
 .overlay button { font-size: 2.4vh; padding: 0.6vh 1.4vh; }
 .overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
-body[data-screen="lobby"] #lobby, body[data-screen="levels"] #levels, body[data-screen="results"] #results { display: flex; }
+body[data-screen="lobby"] #lobby, body[data-screen="games"] #games, body[data-screen="setup"] #setup, body[data-screen="teams"] #teams,
+body[data-screen="levels"] #levels, body[data-screen="results"] #results { display: flex; }
 #results { background: rgba(0, 0, 0, 0.88); }
 #results .actions { display: flex; gap: 2vh; }
 
 /* Felső sáv a menükben */
 #topbar { position: fixed; top: 2vh; left: 2vh; display: none; align-items: center; gap: 3vh; z-index: 2; }
-body[data-screen="lobby"] #topbar, body[data-screen="levels"] #topbar { display: flex; }
+body:is([data-screen="lobby"], [data-screen="games"], [data-screen="setup"], [data-screen="teams"], [data-screen="levels"]) #topbar { display: flex; }
 #topbar .back { font-size: 2.8vh; padding: 0.8vh 2.4vh; }
 body[data-screen="lobby"] #levelsBack { display: none; }
 #steps { display: flex; align-items: center; gap: 1vh; font-size: 2vh; color: #666; }
 #steps button { font-size: 2vh; background: none; border: none; color: #888; padding: 0.4vh 0.8vh; }
 #steps button:hover { color: #fff; }
 #steps .last { padding: 0 0.8vh; }
-body[data-screen="lobby"] #steps [data-step="lobby"], body[data-screen="levels"] #steps [data-step="levels"] { color: #fff; font-weight: bold; border-bottom: 0.3vh solid #5c95ef; border-radius: 0; }
+body[data-screen="lobby"] #steps [data-step="lobby"], body[data-screen="games"] #steps [data-step="games"], body[data-screen="setup"] #steps [data-step="setup"],
+body[data-screen="teams"] #steps [data-step="teams"], body[data-screen="levels"] #steps [data-step="levels"] { color: #fff; font-weight: bold; border-bottom: 0.3vh solid #5c95ef; border-radius: 0; }
+body:not(.teamFlow) #steps .teamStep { display: none; }
 #levelsGame { color: #9fd3ff; font-size: 2.4vh; }
 body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
 #pause .menu { display: flex; flex-direction: column; gap: 1.4vh; min-width: 40vh; }
@@ -51,16 +54,50 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
 #menuBtn:hover { opacity: 1; }
 body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 
-#lobby .settings { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
-#lobby .label { display: inline-block; width: 14vh; text-align: right; margin-right: 1.5vh; color: #aaa; }
-#lobby .val { display: inline-block; min-width: 10vh; font-weight: bold; }
-#lobby #lava { min-width: 14vh; }
-#lobby #ff { min-width: 26vh; }
-#lobby #lava.on { color: #ff9a3c; }
-#roster { display: flex; gap: 6vh; min-height: 18vh; align-items: flex-start; }
-#roster .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
-#roster h3 { margin: 0 0 0.5vh; font-size: 3vh; }
-#roster .card {
+/* Kijelölés (kontroller, nyilak): jól látható sárga keret a vetített képen is */
+.overlay [data-nav].focus, #pause [data-nav].focus { outline: 0.45vh solid #ffd23b; outline-offset: 0.35vh; box-shadow: 0 0 2.2vh rgba(255, 210, 59, 0.7); }
+.overlay .sub { color: #9fd3ff; font-size: 2.6vh; }
+.overlay .actions { display: flex; gap: 2vh; align-items: stretch; }
+
+/* Játékválasztó */
+#gameGrid { display: flex; flex-direction: column; gap: 2.2vh; align-items: center; }
+.ggroup h3 { margin: 0 0 1vh; font-size: 2.4vh; font-weight: normal; color: #aaa; letter-spacing: 0.05em; }
+.ggroup.skill h3 { color: #ffd23b; }
+.ggroup.coop h3 { color: #9fe8a0; }
+.gcards { display: flex; flex-wrap: wrap; gap: 1.4vh; justify-content: center; max-width: 94vw; }
+.overlay button.gcard { width: 17vh; height: 13vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6vh; padding: 0.6vh; border-radius: 1.2vh; background: #15151d; border: 0.25vh solid #444; }
+.gcard .ic { font-size: 5vh; line-height: 1; }
+.gcard .nm { font-size: 2.1vh; font-weight: bold; line-height: 1.15; }
+.ggroup.skill .gcard { border-color: #6b5a1c; }
+.ggroup.coop .gcard { border-color: #2f6b31; }
+.overlay button.gcard.active { background: #1d2f4d; }
+#gameDesc { color: #9fd3ff; font-size: 2.5vh; max-width: 70vw; min-height: 7vh; }
+
+/* Beállítások */
+#setupDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 64vw; }
+#setupRows { display: flex; flex-direction: column; gap: 1vh; min-width: 70vh; }
+.srow { display: flex; align-items: center; gap: 1.2vh; padding: 0.8vh 2vh; border-radius: 1vh; background: #13131a; pointer-events: auto; }
+.srow .label { width: 22vh; text-align: left; color: #aaa; }
+.srow .val { min-width: 14vh; font-weight: bold; text-align: center; }
+.srow .val.wide { min-width: 26vh; }
+.srow .opts { display: flex; gap: 1vh; }
+.srow.more { cursor: pointer; color: #aaa; }
+#moreSum { flex: 1; text-align: left; color: #ffd23b; font-size: 2.1vh; }
+#moreBox { display: flex; flex-direction: column; gap: 1vh; padding-left: 3vh; }
+#chaos { display: flex; gap: 0.8vh; flex-wrap: wrap; }
+#lava.on { color: #ff9a3c; }
+#ffRow { cursor: pointer; }
+
+/* Játékosok és csapatok */
+#roster { display: flex; gap: 3vh; min-height: 10vh; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 80vw; }
+#teamCols { display: flex; gap: 6vh; min-height: 18vh; align-items: flex-start; }
+#teamCols .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
+#teamCols h3 { margin: 0 0 0.5vh; font-size: 3vh; }
+#teamCols .card { pointer-events: auto; cursor: pointer; }
+#teamsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
+.card .lead { color: #ffd23b; }
+#lobbyQuick small { display: block; font-size: 1.9vh; color: #bbb; margin-top: 0.4vh; }
+#roster .card, #teamCols .card {
   border: 0.3vh solid var(--c); color: var(--c); box-shadow: 0 0 1.5vh var(--c);
   border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
 }
@@ -75,14 +112,10 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 }
 #roster .wins { color: #ffd23b; font-size: 2.4vh; }
 #roster .empty { color: #777; font-size: 3vh; }
-#games { display: inline-flex; flex-wrap: wrap; gap: 0.7vh; max-width: 92vw; justify-content: center; vertical-align: middle; }
-#games button { padding: 0.6vh 1.1vh; }
-#games .coopLbl { color: #9fe8a0; align-self: center; margin-left: 1.5vh; }
 #resultSub { color: #ffd23b; font-size: 3.2vh; margin: -1vh 0 2vh; }
 #resultSub:empty { display: none; }
-#gameDesc { color: #9fd3ff; font-size: 2.3vh; max-width: 60vw; min-height: 3vh; }
 [hidden] { display: none !important; }
-#lobbyMsg, #levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
+#levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
 #results table { border-collapse: collapse; font-size: 3vh; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
 #results td { padding: 0.6vh 2.5vh; font-weight: bold; }
@@ -96,7 +129,7 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 #lobby h1 { animation: glow 3s ease-in-out infinite; }
-body[data-screen="lobby"] #lobby .settings, body[data-screen="lobby"] #lobbyStart { animation: rise 0.45s ease-out both; }
+body[data-screen="lobby"] #lobby .actions, body[data-screen="games"] #gameGrid, body[data-screen="setup"] #setupRows, body[data-screen="teams"] #teamCols { animation: rise 0.35s ease-out both; }
 #results { animation: fadeIn 0.4s ease-out both; }
 #resultTitle { animation: pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) both, glow 2s ease-in-out 0.6s infinite; }
 #resultRows tr { animation: rise 0.4s ease-out both; }
@@ -120,7 +153,6 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #phoneBox:not([data-status="ready"]) #qr { opacity: 0.15; }
 #roster .ph.lost { opacity: 0.35; text-decoration: line-through; }
 
-#lobby .label.inl { width: auto; margin-left: 3vh; }
 
 /* Pályaválasztó */
 #levelGrid { display: flex; flex-wrap: wrap; gap: 2.5vh; justify-content: center; max-width: 90vw; max-height: 66vh; overflow-y: auto; padding: 2.5vh; pointer-events: auto; }
@@ -129,7 +161,7 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
   transition: transform 0.12s, border-color 0.2s, box-shadow 0.2s;
 }
 #levelGrid .lv:hover { transform: translateY(-0.3vh); border-color: #777; }
-#levelGrid .lv.sel { border-color: #5c95ef; box-shadow: 0 0 2vh #5c95ef; }
+#levelGrid .lv.focus { border-color: #ffd23b; outline: none; box-shadow: 0 0 2.2vh rgba(255, 210, 59, 0.7); }
 #levelGrid canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0.6vh; }
 #levelGrid .nm { margin-top: 0.8vh; font-size: 2.6vh; font-weight: bold; }
 #levelGrid .new { display: flex; flex-direction: column; justify-content: center; color: #8fd; }
@@ -138,5 +170,6 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #levelGrid .edit { right: 6vh; }
 #levelGrid .del { right: 1.4vh; }
 #levelGrid .edit:hover, #levelGrid .del:hover { opacity: 1; }
-#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; }
+#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; }
 #corner button { font-size: 1.9vh; }
+#corner .clabel { color: #888; font-size: 1.9vh; margin-left: 1vh; }
