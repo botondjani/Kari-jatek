@@ -111,6 +111,10 @@ body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
   width: 16vh; font: inherit; color: var(--c); background: #111; border: none; border-bottom: 0.3vh solid var(--c); outline: none; padding: 0;
 }
 #roster .wins { color: #ffd23b; font-size: 2.4vh; }
+#roster .card.bot { cursor: pointer; border-style: dashed; }
+.card.bot small { font-size: 2vh; color: #ccc; font-weight: normal; }
+#botRow { display: flex; gap: 1.5vh; margin: -1vh 0 1vh; }
+#botRow button { font-size: 2.4vh; padding: 0.6vh 2vh; pointer-events: auto; }
 #roster .empty { color: #777; font-size: 3vh; }
 #resultSub { color: #ffd23b; font-size: 3.2vh; margin: -1vh 0 2vh; }
 #resultSub:empty { display: none; }

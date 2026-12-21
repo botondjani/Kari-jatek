@@ -10,6 +10,8 @@ import { HOLD, Horde, ROBOT_COLOR, STEALS } from './horde';
 import { Stars } from './stars';
 import { Potato } from './potato';
 import { Hoops } from './hoops';
+import { Soccer } from './soccer';
+import { Paint } from './paint';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
@@ -163,6 +165,8 @@ export class Game {
   potato: Potato | null = null;
   /** Kosárlabda. */
   hoops: Hoops | null = null;
+  soccer: Soccer | null = null;
+  paint: Paint | null = null;
   /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
   readonly mods: Mods;
   private baseMods: Mods;
@@ -179,7 +183,7 @@ export class Game {
 
   constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
     this.kind = settings.game;
-    this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
+    this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);
     this.baseMods = {
@@ -190,7 +194,7 @@ export class Game {
       head: ch.has('bighead') ? BIG_HEAD : 0,
     };
     this.mods = { ...this.baseMods };
-    this.goal = goalOf(settings);
+    this.goal = this.kind === 'paint' ? 100 : goalOf(settings);   // Festés: a pont a festett felület %-a
     if (settings.lava >= 0 && this.kind !== 'practice') this.lava = new Lava(world, settings.lava, this.usesLives);
     const dry = this.lava ? this.lava.end - 0.5 : Infinity;
     if (this.kind === 'koth') this.hill = new Hill(world, dry);
@@ -201,7 +205,8 @@ export class Game {
       p.mods = this.mods;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
-      this.players.push({ src: e.src, p, wasAlive: true, name: e.name, lesson: 0, moved: 0 });
+      // A robot-játékos nem gyakorol (ne várjon rá a gyakorlás vége)
+      this.players.push({ src: e.src, p, wasAlive: true, name: e.name, lesson: e.src.id.startsWith('bot') ? this.lessons.length : 0, moved: 0 });
       this.scores.set(p.team, 0);
     }
     if (this.kind === 'ctf') {
@@ -213,6 +218,12 @@ export class Game {
     if (this.kind === 'stars') this.stars = new Stars(this);
     if (this.kind === 'potato') this.potato = new Potato(this);
     if (this.kind === 'hoops') this.hoops = new Hoops(this);
+    if (this.kind === 'paint') this.paint = new Paint(this);
+    if (this.kind === 'soccer') {
+      // Fociban mindenki a saját kapuja előtt kezd
+      this.soccer = new Soccer(this);
+      for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
+    }
     sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
@@ -224,9 +235,9 @@ export class Game {
   }
 
   /** Életes játék (utolsó túlélő, hógolyó, lökdösődés); a többiben végtelen élet és pontverseny. */
-  get usesLives() { return !GAMES[this.kind].goal && this.kind !== 'practice'; }
+  get usesLives() { return !GAMES[this.kind].goal && this.kind !== 'practice' && this.kind !== 'paint'; }
   /** Csapatjáték (a csak egyéni játékokban, pl. Forró krumpli, a csapat beállítás nem számít). */
-  get teamPlay() { return this.settings.mode === 'team' && !this.coop && !GAMES[this.kind].ffaOnly; }
+  get teamPlay() { return (this.settings.mode === 'team' || !!GAMES[this.kind].teamOnly) && !this.coop && !GAMES[this.kind].ffaOnly; }
   /** Együtt a robotok ellen. */
   get coop() { return !!GAMES[this.kind].coop; }
   /** Az emberi játékosok (a robotok nélkül). */
@@ -244,7 +255,7 @@ export class Game {
   spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
     // Területvédésben a játékosok a zóna közelében
-    const base = this.flags.find((f) => f.team === p.team)?.home ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
+    const base = this.flags.find((f) => f.team === p.team)?.home ?? this.soccer?.home(p.team) ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
     if (base) {
       // Zászlórablásban a saját bázis közelében (néhány véletlen pont közül a legközelebbi)
       let best = { x: p.x, y: p.y };
@@ -404,7 +415,7 @@ export class Game {
       this.updateEvent();
       for (const s of this.players) {
         // Kosárlabdában a labdás a lökés gombbal dob
-        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else this.push(s); }
+        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else if (!this.soccer?.kick(s.p)) this.push(s); }
         if (s.p.tackle > 0) this.tackle(s);
         if (s.p.firing) {
           this.fire(s, dt);
@@ -442,6 +453,7 @@ export class Game {
     const p = s.p;
     // Forró krumpliban csak a bomba visz el életet, a leesés nem
     if (this.potato) { if (this.potato.exploding === p) this.potato.exploding = null; else p.lives++; }
+    this.paint?.lost(p);
     this.debris.push(new Debris(p, p.color, dt));
     s.src.rumble?.(1, 1, 350);
     sfx.death(this.pan(p.x));
@@ -497,6 +509,8 @@ export class Game {
     this.stars?.update();
     this.potato?.update(dt);
     this.hoops?.update(dt);
+    this.soccer?.update(dt);
+    this.paint?.update();
     if (this.hill) {
       // Ha a láva elérte a zónát, odébb ugrik
       if (this.lava && this.hill.y > this.lava.y - 0.3) this.hill.move();
@@ -618,7 +632,7 @@ export class Game {
       for (const r of rows) r.score = this.players.find((s) => s.name === r.name)?.lesson ?? 0;
       return { title, color, rows, scoreLabel: 'Feladat', winners };
     }
-    return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : 'Pont', winners };
+    return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : this.paint ? 'Festék %' : this.soccer ? 'Gól' : 'Pont', winners };
   }
 
   /** Eltalálhatja-e a lövő a célt. Csapatmódban itt lesz a friendly fire tiltása. */
@@ -1400,6 +1414,7 @@ export class Game {
     drawWorld(ctx, this.world, showSolid, this.time);
     this.drawZone(ctx, ppu);
     this.stars?.draw(ctx, ppu, this.time);
+    this.paint?.draw(ctx, ppu, this.time);
     this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.coop ? (this.hill.holder ? '#ff4a4a' : '#7dff5a') : this.teamColor(this.hill.holder));
     ctx.save();
     if (this.shake > 0) {
@@ -1425,6 +1440,7 @@ export class Game {
     for (const { p } of this.players) drawPlayer(ctx, p, ppu, this.time);
     this.potato?.draw(ctx, ppu, this.time);
     this.hoops?.draw(ctx, ppu, this.time);
+    this.soccer?.draw(ctx, ppu, this.time);
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
     for (const sh of this.shots) sh.draw(ctx, ppu);
     for (const b of this.booms) b.draw(ctx, ppu);
@@ -1513,7 +1529,7 @@ export class Game {
       ctx.globalAlpha = 1;
       ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = ppu * 0.15;
       ctx.font = `bold ${Math.round(ppu * 0.5)}px system-ui, sans-serif`;
-      ctx.save(); ctx.translate(cx, y); ctx.scale(pop, pop); ctx.fillText(String(v), 0, 0); ctx.restore();
+      ctx.save(); ctx.translate(cx, y); ctx.scale(pop, pop); ctx.fillText(this.paint ? `${v}%` : String(v), 0, 0); ctx.restore();
       // Csík a célig
       const bw = colW * 0.7, by = y + ppu * 0.34, bh = ppu * 0.09, k = Math.min(1, v / this.goal);
       ctx.shadowBlur = 0;

@@ -29,6 +29,9 @@ export class Nav {
 
   /** Ha nincs (látható) kijelölés: a megadottra, különben az elsőre. */
   ensure(pref?: HTMLElement | null) {
+    // Újrarajzolt elem (data-key): a kijelölés az új példányra kerül
+    const key = this.el?.dataset.key;
+    if (key && !this.el!.isConnected) this.focus(this.root.querySelector<HTMLElement>(`[data-key="${key}"]`), false);
     const items = this.items();
     if (!this.el || !items.includes(this.el)) this.focus(pref && items.includes(pref) ? pref : items[0] ?? null);
   }

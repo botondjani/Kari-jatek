@@ -38,11 +38,22 @@ export class Bot implements InputSource {
 
   /** skill 0..1; crates: keresi-e a ládákat (a Hordák robotjai nem). */
   constructor(readonly id: string, private skill = 0.8, private crates = true) {
+    this.react = this.spread = 0;
+    this.setSkill(skill);
+  }
+
+  setSkill(skill: number) {
+    this.skill = skill;
     this.react = 0.5 - 0.35 * skill;
     this.spread = 0.1 + 1.1 * (1 - skill);
   }
 
-  attach(g: Game) { this.game = g; this.p = g.players.find((s) => s.src === this)!.p; }
+  /** Új meccshez kapcsolódik (a menüben felvett robot-játékos minden körben újra): az előző kör állapota törlődik. */
+  attach(g: Game) {
+    this.game = g; this.p = g.players.find((s) => s.src === this)!.p;
+    this.c = { ...NO_CONTROLS }; this.plan = { dir: 0, jump: false, commit: false, drop: false }; this.planT = 0; this.nextThink = 0;
+    this.target = null; this.seenAt = Infinity; this.errUntil = 0; this.shots = 0; this.restUntil = 0; this.lastAmmo = 0; this.edge = null;
+  }
   active() { return true; }
 
   read(): Controls {
@@ -84,14 +95,16 @@ export class Bot implements InputSource {
       : g.stars ? g.stars.target
       : g.potato ? g.potato.goalFor(p)
       : g.hoops ? g.hoops.goalFor(p)
+      : g.soccer ? g.soccer.goalFor(p)
+      : g.paint ? g.paint.goalFor(p)
       : g.hill ? { x: g.hill.x, y: g.hill.y }
       : carrying ? own!.home
       : own && own.carrier ? { x: own.carrier.x, y: own.carrier.y }
       : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0]
       // Csak saját zászló van (Zászlóvédés): őrzi, vagy visszaviszi
       ?? (own ? { x: own.x, y: own.y } : null);
-    // Forró krumpliban mindig a cél számít (menekülés vagy üldözés), nem a közeli ellenfél
-    if (obj && (g.potato || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
+    // Forró krumpliban, fociban és festésben mindig a cél számít, nem a közeli ellenfél
+    if (obj && (g.potato || g.soccer || g.paint || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
     const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
     if (crate && this.crates && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
     // Láva: a cél a láva fölött legyen
@@ -105,6 +118,8 @@ export class Bot implements InputSource {
     this.navigate(gx, gy);
     // Kosárlabda: a palánk közelében dob
     if (g.hoops?.holder === p) c.fire = g.hoops.shotFor(p);
+    // Foci: rúgás, ha a labda előtte van, és a kapu felé néz
+    if (g.soccer?.shotFor(p)) { c.fire = true; return; }
 
     if (!enemy || enemy.invuln > 0) { this.seenAt = Infinity; return; }
     const ex = enemy.x - p.x, ey = (enemy.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
@@ -243,7 +258,7 @@ export class Bot implements InputSource {
       if (o.dead) { if (o.t > bestDeath) { bestDeath = o.t; fallback = pl; } continue; }
       if (walkOnly && o.seg !== wantSeg) continue;
       let s = (wantSeg >= 0 && o.seg === wantSeg ? -3 : 0) + Math.abs(o.x - gx) + 1.5 * Math.abs(o.y - gy) + (o.grounded ? 0 : 3) + (pl.jump ? 0.15 : 0) + o.t * 0.3;
-      if (pl.dir === this.plan.dir && pl.jump === this.plan.jump) s -= 0.25;   // ne kapkodjon
+      if (pl.dir && pl.dir === this.plan.dir && pl.jump === this.plan.jump) s -= 0.25;   // ne kapkodjon (de egy helyben állni ne ragadjon)
       if (s < bestScore) { bestScore = s; best = pl; }
     }
     if (bestScore === Infinity) best = fallback;

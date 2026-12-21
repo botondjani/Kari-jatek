@@ -1,3 +1,4 @@
+import { Bot } from './bot';
 import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
@@ -122,6 +123,7 @@ function startMatch() {
   resize();
   replay.reset(canvas.width, canvas.height); koAt = -1;
   game = new Game(new World(level!, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
+  for (const e of lobby.roster) if (e.src instanceof Bot) e.src.attach(game);
   setScreen('match');
 }
 
@@ -308,7 +310,7 @@ function draw() {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (isXmas()) drawSnow(ctx, canvas.width, canvas.height, performance.now() / 1000);
-  if (STEPS.includes(screen)) lobby.render();
+  if (STEPS.includes(screen)) { lobby.render(); navs[screen]?.ensure(); }
   if (screen === 'lobby') drawRunners();
   if (replay.playing) replay.draw(ctx, performance.now() / 1000);
   else if (game) game.draw(ctx, showSolid);
