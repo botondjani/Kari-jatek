@@ -9,6 +9,7 @@ import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { HOLD, Horde, ROBOT_COLOR, STEALS } from './horde';
 import { Stars } from './stars';
 import { Potato } from './potato';
+import { Hoops } from './hoops';
 import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
@@ -160,6 +161,8 @@ export class Game {
   stars: Stars | null = null;
   /** Forró krumpli. */
   potato: Potato | null = null;
+  /** Kosárlabda. */
+  hoops: Hoops | null = null;
   /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
   readonly mods: Mods;
   private baseMods: Mods;
@@ -209,6 +212,7 @@ export class Game {
     if (this.coop) this.horde = new Horde(this);
     if (this.kind === 'stars') this.stars = new Stars(this);
     if (this.kind === 'potato') this.potato = new Potato(this);
+    if (this.kind === 'hoops') this.hoops = new Hoops(this);
     sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
@@ -399,7 +403,8 @@ export class Game {
       this.horde?.update(dt);
       this.updateEvent();
       for (const s of this.players) {
-        if (s.p.pushing) this.push(s);
+        // Kosárlabdában a labdás a lökés gombbal dob
+        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else this.push(s); }
         if (s.p.tackle > 0) this.tackle(s);
         if (s.p.firing) {
           this.fire(s, dt);
@@ -491,6 +496,7 @@ export class Game {
   private updateModes(dt: number) {
     this.stars?.update();
     this.potato?.update(dt);
+    this.hoops?.update(dt);
     if (this.hill) {
       // Ha a láva elérte a zónát, odébb ugrik
       if (this.lava && this.hill.y > this.lava.y - 0.3) this.hill.move();
@@ -1330,6 +1336,7 @@ export class Game {
 
   /** Lökés: a meglökött elejti a zászlót és a fegyvert; bárki felveheti (az ellenfél is), ő maga csak kicsit később. */
   private disarm(q: Player) {
+    this.hoops?.drop(q);
     for (const f of this.flags) {
       if (f.carrier !== q) continue;
       f.drop(q.x, q.y - 0.3, q);
@@ -1417,6 +1424,7 @@ export class Game {
     this.horde?.draw(ctx, ppu, this.time);
     for (const { p } of this.players) drawPlayer(ctx, p, ppu, this.time);
     this.potato?.draw(ctx, ppu, this.time);
+    this.hoops?.draw(ctx, ppu, this.time);
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
     for (const sh of this.shots) sh.draw(ctx, ppu);
     for (const b of this.booms) b.draw(ctx, ppu);

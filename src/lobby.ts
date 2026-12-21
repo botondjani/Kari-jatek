@@ -2,7 +2,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef' | 'stars' | 'potato';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef' | 'stars' | 'potato' | 'hoops';
 export type Diff = 'easy' | 'normal' | 'hard';
 /** A robotok nehézsége (együttműködős játékokban). */
 export const DIFFS: Record<Diff, string> = { easy: 'Könnyű', normal: 'Közepes', hard: 'Nehéz' };
@@ -37,6 +37,7 @@ export const GAMES: Record<GameKind, { name: string; desc: string; goal?: { valu
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!' },
   stars: { name: '⭐ Csillagvadászat', desc: 'Kapd el a csillagot! Aki elsőként megérinti, pontot kap, és máshol jelenik meg egy új (előtte felvillan a helye). Minden 5. arany: 3 pont. Fegyver nincs, lökni és becsúszni lehet.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true },
   potato: { name: '🥔 Forró krumpli', desc: 'Akinél ketyeg a bomba, érintéssel adja tovább (és gyorsabban fut)! Akinél felrobban, életet veszít; a leesés itt nem számít. Aki utoljára marad, nyer.', skill: true, ffaOnly: true },
+  hoops: { name: '🏀 Kosárlabda', desc: 'Kapd fel a labdát, és dobd a palánkba (○: dobás, jobb karral célozva, különben a palánk felé)! Kosár 1, zsákolás (felülről beleugrani) 2 pont. Meglökve vagy elgáncsolva elejted. Csapatban mindkét csapatnak saját palánkja van.', goal: { values: [3, 5, 7, 10, 15], def: 7, unit: 'pont' }, skill: true },
   horde: { name: '🤖 Hordák', desc: 'Együtt a robotok ellen! Hullámokban jönnek, egyre többen. Aki kiesett, azt a társa feléleszti, ha mellé áll. Meddig bírjátok?', coop: true },
   flagdef: { name: '🚩 Zászlóvédés', desc: 'Védjétek együtt a zászlót a robotoktól, amíg le nem jár az idő! A vivő lassabb: ha leütitek, leesik: érintsétek meg, és hazakerül. Ha háromszor elviszik a kapujukba, vesztettetek.', coop: true },
   zonedef: { name: '🛡️ Területvédés', desc: 'Tartsátok meg a világító zónát, amíg le nem jár az idő! Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek.', coop: true },

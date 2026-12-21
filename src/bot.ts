@@ -83,6 +83,7 @@ export class Bot implements InputSource {
       : down ? down
       : g.stars ? g.stars.target
       : g.potato ? g.potato.goalFor(p)
+      : g.hoops ? g.hoops.goalFor(p)
       : g.hill ? { x: g.hill.x, y: g.hill.y }
       : carrying ? own!.home
       : own && own.carrier ? { x: own.carrier.x, y: own.carrier.y }
@@ -102,6 +103,8 @@ export class Bot implements InputSource {
 
     this.goal = [gx, gy];
     this.navigate(gx, gy);
+    // Kosárlabda: a palánk közelében dob
+    if (g.hoops?.holder === p) c.fire = g.hoops.shotFor(p);
 
     if (!enemy || enemy.invuln > 0) { this.seenAt = Infinity; return; }
     const ex = enemy.x - p.x, ey = (enemy.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
@@ -109,7 +112,7 @@ export class Bot implements InputSource {
       // Lökéshez az ellenfél felé kell nézni (ha pont egy helyen állnak, a mostani irányba lök)
       const to = Math.abs(ex) < 0.1 ? p.facing : Math.sign(ex);
       if (to !== p.facing) this.plan = { ...this.plan, dir: to };
-      else if (!p.weapon && enemy.shield <= 0) c.fire = true;
+      else if (!p.weapon && enemy.shield <= 0 && g.hoops?.holder !== p) c.fire = true;
     }
     // Becsúszás: közeli, egy szinten lévő ellenfél felé
     if (Math.abs(ex) > 1 && Math.abs(ex) < 3 && Math.abs(enemy.y - p.y) < 0.3 && Math.sign(ex) === p.facing && Math.random() < 0.15 * this.skill) c.slide = true;
