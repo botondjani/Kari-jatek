@@ -6,7 +6,7 @@ import { isMuted, muffledUntil } from './sfx';
  * A meccs feszültségével (intensity 0..1) fokozódik: gyorsul, hangosodik, erősödik a basszus, kitisztul a hang;
  * a végjátékban (FINALE_K fölött) átvált egy magasztos, basszusos számra.
  */
-export type Mood = 'off' | 'lobby' | 'match' | 'pause';
+export type Mood = 'off' | 'lobby' | 'match' | 'pause' | 'replay';
 
 const BASE = 0.45;
 /** Ekkora feszültségtől szól a végjáték-zene (az utolsó perc, szoros állás, kevés élet). */
@@ -93,7 +93,8 @@ export function setMood(m: Mood, intensity = 0) {
     k = 0;
     switchTo(nextMatch);
     nextMatch = nextMatch === 'match1' ? 'match2' : 'match1';   // következő meccsen a másik szám kezd
-  } else if (m === 'off') switchTo(null);
+  } else if (m === 'replay') switchTo('finale');
+  else if (m === 'off') switchTo(null);
 }
 
 // Áttűnés és lejátszás-vezérlés (lassan közelít a célhangerőhöz és -hangszínhez)
@@ -103,7 +104,7 @@ setInterval(() => {
   for (const [t, a] of els) {
     const match = t === 'match1' || t === 'match2', fin = t === 'finale';
     const lift = match ? 0.85 + 0.35 * k : fin ? 1 + 0.25 * Math.max(0, (k - FINALE_K) / (1 - FINALE_K)) : 1;
-    const target = t === current && on && !isMuted() ? Math.min(1, BASE * TRACKS[t].gain * lift * (mood === 'pause' ? 0.3 : 1)) : 0;
+    const target = t === current && on && !isMuted() ? Math.min(1, BASE * TRACKS[t].gain * lift * (mood === 'pause' ? 0.3 : mood === 'replay' ? 0.6 : 1)) : 0;
     a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(Math.abs(target - a.volume), xf ? 0.005 : 0.03)));
     // Gyorsulás (a hangmagasság nem változik, csak a tempó)
     a.playbackRate = match ? 1 + 0.1 * k : fin ? 1 + 0.06 * Math.max(0, (k - FINALE_K) / (1 - FINALE_K)) : 1;

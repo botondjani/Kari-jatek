@@ -12,7 +12,7 @@ import { PhoneHost } from './phonehost';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
-import { Replay } from './replay';
+import { isHighlights, Replay, toggleHighlights } from './replay';
 import { World } from './world';
 import { type Level, migrateCurrent, seedPresets, setLastLevelName } from './level';
 import { LevelPicker } from './levels';
@@ -88,7 +88,7 @@ function setScreen(s: Screen) {
   editor.enabled = s === 'edit';
   paused = false;
   replay.stop();
-  document.body.classList.remove('paused');
+  document.body.classList.remove('paused', 'replay');
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
   if (s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
   if (s === 'levels') { picker.enter(); $('levelsGame').textContent = lobby.summary(); }
@@ -112,19 +112,16 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-/** Visszajátszás a döntő kiütésről; koAt: mikor kezdődött a lassított felvétel (valódi idő, mp), -1: még nem. */
+/** Visszajátszás a meccs végén: a legjobb jelenetek és a döntő pillanat. */
 const replay = new Replay();
-let koAt = -1;
-/** A kiütés előtt és után ennyi másodpercet játszik vissza (utána a lassított felvétel tartama). */
-const REPLAY_BEFORE = 2, REPLAY_AFTER = 1.5;
 
 function startMatch() {
   game?.dispose(); game = null;
   resize();
-  replay.reset(canvas.width, canvas.height); koAt = -1;
   game = new Game(new World(level!, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
   for (const e of lobby.roster) if (e.src instanceof Bot) e.src.attach(game);
   setScreen('match');
+  replay.reset(game);
 }
 
 function showResults() {
@@ -220,7 +217,8 @@ function step(dt: number) {
     case 'match':
       if (!game) return;
       if (replay.playing) {
-        if (m.anyStart || m.back || replay.update(dt)) { replay.stop(); showResults(); }
+        if (m.ok) replay.next();
+        if (m.anyStart || m.back || replay.update(dt)) showResults();
         return;
       }
       if (paused) {
@@ -230,8 +228,7 @@ function step(dt: number) {
       }
       if (m.anyStart) { togglePause(); return; }
       game.step(dt);
-      if (game.slow > 0 && koAt < 0) koAt = performance.now() / 1000;
-      if (game.readyForResults && !(koAt >= 0 && replay.start(koAt - REPLAY_BEFORE, koAt + REPLAY_AFTER, koAt))) showResults();
+      if (game.readyForResults) { if (replay.start()) document.body.classList.add('replay'); else showResults(); }
   }
 }
 
@@ -270,6 +267,10 @@ const xmasBtn = document.getElementById('xmas')!, title = $('hello');
 const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
 updateXmas();
 xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
+const hlBtns = [$('highlights'), $('pHighlights')];
+const updateHl = () => { for (const b of hlBtns) b.textContent = isHighlights() ? 'Be' : 'Ki'; };
+updateHl();
+for (const b of hlBtns) b.onclick = () => { b.blur(); toggleHighlights(); updateHl(); };
 
 document.querySelectorAll<HTMLButtonElement>('[data-act="fullscreen"]').forEach((b) => { b.onclick = () => { b.blur(); fullscreen(); }; });
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -277,6 +278,7 @@ addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   // A menükben (és szünetben) a nyilak a kijelölést mozgatják, az Enter kiválaszt
   // (a nyilakat a billentyűzetes játékos kezelője már lefoglalja, azért itt nem nézzük a defaultPrevented-et)
+  if (replay.playing && ['Enter', 'Escape', 'KeyP'].includes(e.code)) { showResults(); return; }
   const nav = screen === 'match' ? (paused ? pauseNav : undefined) : navs[screen];
   if (nav && ARROWS[e.code]) { nav.move(...ARROWS[e.code]); return; }
   if (e.defaultPrevented) return;
@@ -319,8 +321,8 @@ function draw() {
   if (isXmas()) drawSnow(ctx, canvas.width, canvas.height, performance.now() / 1000);
   if (STEPS.includes(screen)) { lobby.render(); navs[screen]?.ensure(); }
   if (screen === 'lobby') drawRunners();
-  if (replay.playing) replay.draw(ctx, performance.now() / 1000);
-  else if (game) game.draw(ctx, showSolid);
+  if (replay.playing) replay.render(ctx, performance.now() / 1000);
+  else if (game) replay.draw(ctx, game, showSolid);
 }
 
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
@@ -328,6 +330,7 @@ function currentMood() {
   if (screen !== 'match') return 'lobby';   // menük, szerkesztő, eredmény
   if (!game) return 'off';
   if (paused) return 'pause';
+  if (replay.playing) return 'replay';
   if (game.countdown > 0 || game.finished) return 'off';
   return 'match';
 }
@@ -355,17 +358,13 @@ function frame(t: number) {
   while (acc >= DT) { step(DT); acc -= DT; stepped = true; }
   setMood(currentMood(), game?.intensity ?? 0);
   // 60-nál gyorsabb kijelzőn nincs mit újrarajzolni, ha nem lépett a játék
-  if (stepped) {
-    draw();
-    // A kép eltárolása a visszajátszáshoz (a lassított felvétel végéig)
-    if (screen === 'match' && game && !paused && !replay.playing && (koAt < 0 || t / 1000 < koAt + REPLAY_AFTER)) replay.capture(canvas, t / 1000);
-  }
+  if (stepped) draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
-(window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; }, get lowFx() { return lowFx; } };
+(window as any).kari = { editor, lobby, Player, World, Game, replay, get game() { return game; }, get screen() { return screen; }, get lowFx() { return lowFx; } };
 setScreen('games');
 
 // Offline működés (csak a kész, élesített változatban)

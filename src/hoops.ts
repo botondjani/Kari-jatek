@@ -7,6 +7,7 @@ import type { Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
 import type { Player } from './player';
 import { collidePoint, type Pt } from './pointphys';
+import { ballPlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 import { World, type WSeg } from './world';
@@ -28,6 +29,8 @@ export class Hoops {
   /** A labda (null: kosár után, amíg nem jön új). */
   ball: (Pt & { holder: Player | null; from: Player | null; at: number }) | null = null;
   private nextAt = 3;
+  /** Az utolsó dobás helye és ideje (a visszajátszáshoz). */
+  private shot = { t: 0, x: 0, y: 0 };
   /** A palánkok és a gyűrű végei mint vonalak (a labda ütközéséhez). */
   private segs: { segs: WSeg[] };
 
@@ -124,6 +127,7 @@ export class Hoops {
     else { vx = p.facing * 8; vy = -9; }
     const dt = 1 / 60;
     b.holder = null; b.from = p; b.at = g.time;
+    this.shot = { t: g.time, x: b.x, y: b.y };
     b.px = b.x - (vx + p.vx * 0.2) * dt; b.py = b.y - vy * dt;
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
   }
@@ -148,6 +152,8 @@ export class Hoops {
     const g = this.g, x = o.x, y = o.y + 0.3;
     g.addScore(team, n);
     g.lastScore = { t: g.time, x, y };
+    const far = Math.abs(this.shot.x - x) > 6;
+    g.plays.push(dunk ? ballPlay(g, 'Zsákolás', 6, x, y, by) : ballPlay(g, far ? 'Távoli kosár' : 'Kosár', far ? 3.4 : 2.8, x, y, by, this.shot));
     const c = g.teamColor(team);
     g.effects.push(new Sparks(x, y, c, dunk ? 50 : 30, dunk ? 12 : 8, 0.6), new Ring(x, y, c), new Ring(x, y - 0.4, ORANGE),
       new FloatText(dunk ? `Zsákolás! +${n}` : `Kosár! +${n}`, x, y - 1.6, by?.color ?? c));

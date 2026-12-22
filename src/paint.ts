@@ -6,6 +6,7 @@ import type { Vec } from './geom';
 import type { Player } from './player';
 import { navFor, segAt } from './nav';
 import { crossT } from './pointphys';
+import { modePlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 
@@ -57,6 +58,7 @@ export class Paint {
       if (!p.alive || Math.abs(p.x - b.x) > 0.55 || b.y < p.y - p.height - 0.3 || b.y > p.y + 0.3) continue;
       const n = this.paintAround(b.x, b.y, BOMB_R, p, null);
       g.effects.push(new Sparks(b.x, b.y, p.color, 60, 12, 0.7), new Ring(b.x, b.y, p.color), new FloatText(`Festékbomba! +${n}`, b.x, b.y - 1.4, p.color));
+      g.plays.push(modePlay(g, 'paint', b.x, b.y, p));
       sfx.slam(this.pan(b.x), true);
       src.rumble?.(0.7, 0.7, 250);
       this.bomb = null; this.bombAt = g.time + BOMB_GAP;

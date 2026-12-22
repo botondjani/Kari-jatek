@@ -8,7 +8,7 @@ const COUNTS = {
   snowHit: 4, hit: 4, wallHit: 2, death: 4, pickup: 1, crateLand: 3, respawn: 2, join: 4, leave: 2, blip: 3, pauseOn: 1,
   pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, engine: 1,
 };
-type Name = keyof typeof COUNTS;
+export type Name = keyof typeof COUNTS;
 
 let ac: AudioContext | null = null;
 let master: GainNode;
@@ -67,9 +67,15 @@ export function toggleMute() {
   return muted;
 }
 
-interface PlayOpts { pan?: number; vol?: number; rate?: number; jitter?: number; delay?: number }
+export interface PlayOpts { pan?: number; vol?: number; rate?: number; jitter?: number; delay?: number }
+/** A meccs hangjait a visszajátszás is megjegyzi (ha figyel). */
+let listener: ((name: Name, o: PlayOpts) => void) | null = null;
+export const listenSfx = (f: typeof listener) => { listener = f; };
+
 /** Egy változat lejátszása (nem ugyanaz, mint legutóbb). */
-function play(name: Name, { pan = 0, vol = 1, rate = 1, jitter = 0.06, delay = 0 }: PlayOpts = {}) {
+export function play(name: Name, o: PlayOpts = {}) {
+  const { pan = 0, vol = 1, rate = 1, jitter = 0.06, delay = 0 } = o;
+  listener?.(name, o);
   const list = buffers[name];
   if (!ac || muted || !list?.length) return;
   let i = Math.floor(Math.random() * list.length);

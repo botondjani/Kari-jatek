@@ -14,6 +14,8 @@ import { Soccer } from './soccer';
 import { Paint } from './paint';
 import { CLAPS, DANCES, DUO_T, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR, VICTORY } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
+import { killPlay, modePlay, type Hit, type Play } from './plays';
+import type { Frame, Recorder } from './recorder';
 import { crown, drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
 import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
@@ -185,6 +187,10 @@ export class Game {
   private nextEvent = COUNTDOWN + EVENT_FIRST;
   /** Lassított felvétel: hátralévő valódi idő, és hol történt a kiütés. */
   slow = 0;
+  /** Az eddigi jelenetek (kiütések, gólok…) pontszámmal: ezekből válogat a visszajátszás. */
+  plays: Play[] = [];
+  /** A legutóbbi találatok körülményei (ki honnan, ugrásból-e), a jelenetek pontozásához. */
+  private hits = new Map<Player, Hit>();
   /** Az utolsó pontszerzés helye és ideje (zászló, domb): ha ez dönti el a meccset, arról is van lassítás és visszajátszás. */
   lastScore: { t: number; x: number; y: number } | null = null;
   /** Megakadás erős találatnál: ennyi (valódi) ideig áll a játék, hogy érezni lehessen az ütést. */
@@ -456,6 +462,10 @@ export class Game {
           : sc && this.time - sc.t < 0.1 && this.timeLeft > 0 ? sc : null;
         if (spot && this.kind !== 'practice') {
           this.slow = SLOW.T;
+          // A döntő jelenet mindig bekerül a visszajátszásba
+          const pl = this.plays.at(-1);
+          if (pl && this.time - pl.end < 0.1) pl.final = true;
+          else this.plays.push({ ...modePlay(this, 'point', spot.x, spot.y, null), final: true });
           this.slowSpot = { x: Math.max(0, Math.min(this.world.W, spot.x)), y: Math.max(0, Math.min(this.world.H, spot.y)) };
           muffle(SLOW.T);
         }
@@ -554,6 +564,7 @@ export class Game {
   private onDeath(s: Slot, dt: number) {
     const p = s.p;
     // Forró krumpliban csak a bomba visz el életet, a leesés nem
+    const boom = this.potato?.exploding === p;
     if (this.potato) { if (this.potato.exploding === p) this.potato.exploding = null; else p.lives++; }
     this.paint?.lost(p);
     this.throwHat(p, dt);
@@ -579,6 +590,7 @@ export class Game {
       this.effects.push(new FloatText(STREAK_TEXT[Math.min(n, STREAK_TEXT.length - 1)], k.x, k.y - 1.6 - 0.5 * (n - 1), k.color));
       if (n >= 2) sfx.streak(n, this.pan(k.x));
     }
+    if (this.kind !== 'practice') this.plays.push(boom ? modePlay(this, 'potato', p.x, p.y - 0.8, p, 0.8 * this.players.filter((q) => q.p !== p && q.p.alive && Math.hypot(q.p.x - p.x, q.p.y - p.y) < 2.5).length) : killPlay(this, p, k, this.hits));
     if (fell) {
       // Kiesés: fényes robbanás ott, ahol elhagyta a képet (vagy belépett a halálzónába)
       const ex = Math.max(0.2, Math.min(this.world.W - 0.2, p.x)), ey = Math.max(0.2, Math.min(this.world.H - 0.2, p.y - 0.5));
@@ -598,6 +610,7 @@ export class Game {
     const prev = target.lastHitBy;
     if (!this.isEnemy(by, target) && prev && this.isEnemy(prev, target) && this.time - target.lastHitAt < CREDIT_TIME) return;
     target.lastHitBy = by; target.lastHitAt = this.time; target.lastHitHow = how; target.steady = 0;
+    this.hits.set(target, { t: this.time, by, how, x: target.x, y: target.y, bx: by.x, by_: by.y, air: !by.grounded || by.slammed === 2, big: by.slammed === 2, dance: target.dance > 0 || !!target.duo, crown: target.crown });
   }
 
   /** Versenyzők: egyéniben a játékosok, csapatban a csapatok. */
@@ -647,6 +660,7 @@ export class Game {
       const c = f.carrier, own = c && this.flags.find((o) => o.team === c.team);
       if (c && own?.atHome && own.touches(c)) {
         this.addScore(c.team, 1);
+        this.plays.push(modePlay(this, 'flag', c.x, c.y - 0.5, c));
         this.lastScore = { t: this.time, x: c.x, y: c.y - 0.5 };
         f.reset();
         sfx.score(this.pan(c.x));
@@ -1512,18 +1526,27 @@ export class Game {
     if (hit) a.src.rumble?.(0, 0.4, 80);
   }
 
-  draw(ctx: CanvasRenderingContext2D, showSolid: boolean) {
-    const ppu = this.world.ppu;
-    drawWorld(ctx, this.world, showSolid, this.time);
+  /** rec: ha van, a pályát és a játékot (a kijelzők nélkül) ebbe a képkockába fel is veszi a visszajátszáshoz. */
+  draw(screen: CanvasRenderingContext2D, showSolid: boolean, rec?: { r: Recorder; f: Frame }) {
+    const ppu = this.world.ppu, r = rec?.r, ctx = rec ? rec.r.begin(screen, rec.f, this.time) : screen;
+    if (rec) {
+      // Közelítve a kép már nem esik a valódi bútorokra, ezért a felvételen a vonalaik mindig látszanak
+      drawWorld(screen, this.world, showSolid, this.time);
+      rec.r.mark('world'); rec.r.hidden(true); drawWorld(ctx, this.world, true, this.time); rec.r.hidden(false);
+      this.focus(rec.f);
+      rec.r.mark('modes');
+    } else drawWorld(ctx, this.world, showSolid, this.time);
     this.drawZone(ctx, ppu);
     this.stars?.draw(ctx, ppu, this.time);
     this.paint?.draw(ctx, ppu, this.time);
     this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.coop ? (this.hill.holder ? '#ff4a4a' : '#7dff5a') : this.teamColor(this.hill.holder));
+    r?.mark('shake');
     ctx.save();
     if (this.shake > 0) {
       const m = this.shake * this.shake * 0.25 * ppu;
       ctx.translate((Math.random() - 0.5) * 2 * m, (Math.random() - 0.5) * 2 * m);
     }
+    r?.mark('things');
     for (const pw of this.powers) {
       if (pw.kind === 'hole') drawHole(ctx, ppu, pw.x, pw.y - HOLE.LIFT, HOLE.SIZE, this.time, this.holeFade(pw));
       if (pw.kind === 'meteor') drawMeteorZone(ctx, ppu, pw.x - METEOR.HALF, pw.x + METEOR.HALF, this.time, Math.min(1, (LEGENDS.meteor.dur - (this.time - pw.at)) * 2));
@@ -1534,28 +1557,39 @@ export class Game {
       if (!this.heli.crate.taken) this.heli.crate.draw(ctx, ppu, this.time);
       if (!this.heli.gone(this.world)) this.heli.draw(ctx, ppu, this.time);
     }
-    for (const d of this.debris) d.draw(ctx, ppu);
-    for (const g of this.grenades) g.draw(ctx, ppu, this.time);
-    for (const t of this.tossed) t.draw(ctx, ppu);
-    for (const pe of this.peels) pe.draw(ctx, ppu);
-    for (const h of this.hooks) h.draw(ctx, ppu);
+    for (const d of this.debris) { r?.mark(d); d.draw(ctx, ppu); }
+    for (const g of this.grenades) { r?.mark(g); g.draw(ctx, ppu, this.time); }
+    for (const t of this.tossed) { r?.mark(t); t.draw(ctx, ppu); }
+    for (const pe of this.peels) { r?.mark(pe); pe.draw(ctx, ppu); }
+    for (const h of this.hooks) { r?.mark(h); h.draw(ctx, ppu); }
+    r?.mark('horde');
     this.horde?.draw(ctx, ppu, this.time);
-    for (const { p } of this.players) drawPlayer(ctx, p, ppu, this.time);
+    for (const { p } of this.players) { r?.mark(p); drawPlayer(ctx, p, ppu, this.time); }
+    r?.mark('balls');
     this.potato?.draw(ctx, ppu, this.time);
     this.hoops?.draw(ctx, ppu, this.time);
     this.soccer?.draw(ctx, ppu, this.time);
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
-    for (const sh of this.shots) sh.draw(ctx, ppu);
-    for (const b of this.booms) b.draw(ctx, ppu);
-    for (const m of this.meteors) m.draw(ctx, ppu);
+    for (const sh of this.shots) { r?.mark(sh); sh.draw(ctx, ppu); }
+    for (const b of this.booms) { r?.mark(b); b.draw(ctx, ppu); }
+    for (const m of this.meteors) { r?.mark(m); m.draw(ctx, ppu); }
+    r?.mark('sky');
     for (const b of this.beacons) b.draw(ctx, ppu, this.time);
     for (const b of this.bolts) drawBoltWarning(ctx, ppu, b, firstLineBelowTop(this.world, b.x), this.time);
     this.lava?.draw(ctx, ppu, this.time);
-    for (const e of this.effects) e.draw(ctx, ppu);
+    for (const e of this.effects) { r?.mark(e); e.draw(ctx, ppu); }
+    r?.mark('crowns');
     for (const c of this.crowns) if (c.k < 1) crown(ctx, c.x * ppu, c.y * ppu, 0.14 * ppu, '#ffd23b');
     ctx.restore();
-    if (this.slow > 0) this.drawSlow(ctx, ppu);
-    this.drawHud(ctx, ppu);
+    if (this.slow > 0) this.drawSlow(screen, ppu);
+    this.drawHud(screen, ppu);
+  }
+
+  /** A kamerának: hol vannak most a játékosok és a labda. */
+  private focus(f: Frame) {
+    for (const { p } of this.players) if (p.alive) { f.who.push(p); f.pos.push(p.x, p.y - p.height * 0.55); }
+    const b = this.hoops?.ball ?? this.soccer?.ball;
+    if (b) { f.who.push('ball'); f.pos.push(b.x, b.y); }
   }
 
   /** Halálzónák: piros sávok a két szélen, lüktető belső éllel. */

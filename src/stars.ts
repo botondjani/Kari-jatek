@@ -3,6 +3,7 @@
 import type { Game } from './game';
 import type { Vec } from './geom';
 import { navFor, segAt, segBelow } from './nav';
+import { modePlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { strokeStyle } from './render';
 import { sfx } from './sfx';
@@ -41,6 +42,7 @@ export class Stars {
       const n = s.gold ? 3 : 1;
       g.addScore(p.team, n);
       g.lastScore = { t: g.time, x: s.x, y: s.y };
+      if (s.gold) g.plays.push(modePlay(g, 'gold', s.x, s.y, p));
       this.count++;
       this.star = null;
       const c = s.gold ? GOLD : COLOR;

@@ -7,6 +7,7 @@ import { TEAM_NAMES } from './lobby';
 import type { Player } from './player';
 import { collidePoint, crossT, type Pt } from './pointphys';
 import { navFor, segAt } from './nav';
+import { ballPlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 import { World, type WSeg } from './world';
@@ -27,6 +28,8 @@ export class Soccer {
   ball: (Pt & { from: Player | null; at: number }) | null = null;
   private nextAt = 3;
   private touched = new Map<Player, number>();
+  /** Az utolsó érintés helye és ideje (a visszajátszáshoz). */
+  private lastTouch = { t: 0, x: 0, y: 0 };
   /** Kapufák és háló mint vonalak (a labda ütközéséhez). */
   private segs: { segs: WSeg[] };
 
@@ -132,6 +135,7 @@ export class Soccer {
       // Csak a sebessége változik (ha a helyét tolnánk, falnak álló játékosnál a falon túlra kerülhetne)
       b.px = b.x - nvx * dt; b.py = b.y - nvy * dt;
       b.from = p; b.at = g.time;
+      this.lastTouch = { t: g.time, x: b.x, y: b.y };
     }
   }
 
@@ -151,6 +155,7 @@ export class Soccer {
     const dt = 1 / 60;
     b.px = b.x - (vx + p.vx * 0.3) * dt; b.py = b.y - vy * dt;
     b.from = p; b.at = g.time;
+    this.lastTouch = { t: g.time, x: b.x, y: b.y };
     this.touched.set(p, g.time + 0.15);
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
     return true;
@@ -202,6 +207,8 @@ export class Soccer {
     const g = this.g, x = o.x + o.side * GOAL.D * 0.5, y = o.y - GOAL.H * 0.5, by = this.ball?.from;
     g.addScore(team, 1);
     g.lastScore = { t: g.time, x, y };
+    const own = !!by && by.team !== team, k = this.lastTouch, far = Math.abs(k.x - x) > 8;
+    g.plays.push(ballPlay(g, own ? 'Öngól' : far ? 'Távoli gól' : 'Gól', 4.2, x, y, by ?? null, k));
     const c = g.teamColor(team);
     g.effects.push(new Sparks(x, y, c, 45, 11, 0.6), new Ring(x, y, c), new Ring(x, y, '#ffffff'),
       new FloatText(by && by.team !== team ? 'Öngól! +1' : 'GÓL! +1', x - o.side * 1.2, y - 1.6, by?.color ?? c));

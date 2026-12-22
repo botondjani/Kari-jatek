@@ -53,6 +53,7 @@ body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
 }
 #menuBtn:hover { opacity: 1; }
 body[data-screen="match"]:not(.paused) #menuBtn { display: block; }
+body.replay #menuBtn, body.replay #playHint { display: none !important; }
 
 /* Kijelölés (kontroller, nyilak): jól látható sárga keret a vetített képen is */
 .overlay [data-nav].focus, #pause [data-nav].focus { outline: 0.45vh solid #ffd23b; outline-offset: 0.35vh; box-shadow: 0 0 2.2vh rgba(255, 210, 59, 0.7); }
