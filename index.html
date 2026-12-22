@@ -21,6 +21,7 @@
       <button data-tool="spawn" title="3">Kezdőpont</button>
       <button data-tool="erase" title="4">Törlés</button>
       <button data-tool="move" title="6">✥ Mozgatás</button>
+      <button data-tool="fit" title="7">🎯 Behangolás</button>
       <span class="sep"></span>
       <span>Karakterméret</span>
       <button id="sizeDown" title="-">−</button>
@@ -42,6 +43,9 @@
       <span class="sep"></span>
       <button data-act="fullscreen" title="F">Teljes képernyő</button>
       <button id="done" class="primary" title="Enter">✓ Kész</button>
+    </div>
+    <div class="help" id="fitHelp">
+      <b>🎯 Behangolás:</b> 1. Húzd egy vonal végét a valódi bútor sarkára: az egész pálya vele megy. 2. Húzz a helyére egy távoli sarkot is: a méret is beáll. 3. Ha még nem pontos, húzz a helyére még 2–3 sarkot, egymástól minél távolabb: ami már a helyén van (zöld karika), ott marad. Ha jó: <b>✓ Kész</b>. (Ctrl+Z: előző lépés)
     </div>
     <div class="help">
       Két kattintás = egy vonal. A meredek tömör vonal fal. Majdnem vízszintes/függőleges vonal magától beugrik (zöld); Alt: szabad kézzel, Shift: mindig egyenes.
@@ -66,11 +70,11 @@
       <button id="lobbyStart" class="primary big" data-nav>Tovább ▶</button>
     </div>
     <div id="lobbyHint" class="hint"></div>
-    <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
   </div>
 
   <div id="games" class="overlay">
     <div id="corner"><button id="gift" title="Ajándékbontás és bemutató elölről">🎁 Ajándék</button>
+      <button id="tune" title="A pálya igazítása a bútorokhoz, ha odébb került a vetítő">🎯 Behangolás</button>
       <button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
       <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
       <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
@@ -117,7 +121,7 @@
   </div>
 
   <div id="levels" class="overlay">
-    <h1>Melyik pályán?</h1>
+    <h1 id="levelsTitle"></h1>
     <div id="levelsGame"></div>
     <div id="levelGrid"></div>
     <div id="levelsMsg"></div>
@@ -138,6 +142,15 @@
       <button id="rLobby" class="big" data-nav>◀ Játékosok</button>
     </div>
     <div class="hint">◀ ▶ és X: választás · OPTIONS: új kör ugyanitt · □: másik pálya · ○: játékosok</div>
+  </div>
+
+  <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
+
+  <!-- Ajándékbontás előtt, csatlakozás közben -->
+  <div id="introBar">
+    <button id="introTune">🎯 Behangolás</button>
+    <button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
+    <button id="introGo" class="primary" title="Enter vagy OPTIONS">Kezdés ▶</button>
   </div>
 
   <div id="cup" class="overlay">

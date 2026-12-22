@@ -13,6 +13,7 @@ A valódi bútorok teteje lesz a pálya.
 5. **Pálya** (pályaválasztó → + Új pálya vagy ✎): két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
    - **✥ Mozgatás** (6): húzd meg a vonalat, a végpontját vagy a kezdőpontot. A hozzá kapcsolódó vonalak vége vele megy, a végpont beugrik egy másik végpontra vagy vízszintesre (Alt: szabadon). Üres helyen megfogva (vagy a nyilakkal, Shift: nagyobbat) az **egész pálya** eltolható, ha a kivetítő elmozdult. Egy húzás egy Ctrl+Z.
+   - **🎯 Behangolás** (7; a játékválasztóról és az ajándékbontás elejéről egy gombbal): ha máshová került a vetítő, húzd egy vonal végét a valódi bútor sarkára, és az egész pálya vele megy. A második (távoli) sarokkal a méret, 4–5 sarokkal a ferde vetítés torzítása is beáll; ami már a helyén van (zöld karika), ott marad.
    - A **− / +** gombbal a minta-pálcikaembert a bútorokhoz illő méretűre állítod.
    - A majdnem vízszintes vagy függőleges vonal (7°-on belül) magától beugrik: ilyenkor zöld, és kiírja: „vízszintes ✓” / „függőleges ✓”. Különben a szögét látod. **Alt:** szabad kézzel, **Shift:** mindig egyenes.
    - **Pálya-ellenőrzés:** piros jelzés mutatja, hova nem lehet feljutni, vagy honnan nem lehet visszajutni a pálya többi részére (a játék saját ugrásfizikájával számolva; a falugrást nem veszi figyelembe). Segít egy köztes polc, vagy a nagyobb karakter, mert az nagyobbat ugrik.
@@ -21,9 +22,14 @@ A valódi bútorok teteje lesz a pálya.
    - **✓ Kész** (vagy Enter / Esc): név szerint menti, és visszavisz a pályaválasztóba.
 
 ## Ajándékbontás
-Az első induláskor egy becsomagolt doboz várja a testvéreket: **mindenki nyomkodja a gombokat** (kontroller, Enter vagy kattintás), és 24 nyomásra kirobban belőle a négy figura: **Julcsi, Domi, Sári, Barni**. Rövid bemutató film mutatja meg, mi ez a játék (OPTIONS / Enter: ugrás a végére), a végén a **Ki kicsoda?** sorban kéri mindenkitől az X-et, így a kontrollerek rögtön a megfelelő névhez kerülnek. Telefonnal később, a Játékosoknál lehet csatlakozni.
+Az első induláskor (később a játékválasztón a **🎁 Ajándék** gombbal, akár kipróbálás után is elölről):
 
-Esc bármikor kilép. A játékválasztón a **🎁 Ajándék** gombbal bármikor elölről lejátszható (kipróbálás után is). A film nem videó: a játék saját motorja játssza le a jeleneteket (`src/intro.ts`, `src/stage.ts`).
+0. **🎯 Behangolás** (bal alul, még a vendégek előtt): pályaválasztás, igazítás a bútorokhoz, **✓ Kész**, és vissza ide. A behangolt pályán indul majd a gyakorlás.
+1. **Csatlakozás:** mindenki X-et nyom, sorban kapják a neveket: **Julcsi, Domi, Sári, Barni** (a telefonos QR-kód is itt van). Újabb X-re a saját névkártya ugrik, így látszik, kié melyik kontroller: ha nem stimmel a név, cseréljetek kontrollert. ○: kilépés. Ha mindenki megvan: OPTIONS, Enter vagy **Kezdés ▶**.
+2. **A doboz:** mindenki nyomkodja a gombokat, 24 nyomásra kirobban belőle a négy figura, és rövid film mutatja meg, mi ez a játék (OPTIONS / Enter: ugrás a végére).
+3. **Mindenki X-et nyom**, és rögtön indul a **Gyakorlás**; utána a játékválasztó jön.
+
+Esc bármikor kilép. A film nem videó: a játék saját motorja játssza le a jeleneteket (`src/intro.ts`, `src/stage.ts`).
 
 ## Menü
 Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Beállítások › 3. Játékosok › Csapatok › 4. Pálya), a korábbi lépésekre kattintva vissza lehet ugrani, a bal felső **◀ Vissza** egyet lép vissza.
@@ -41,7 +47,7 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Be�
 5. **Pálya:** felül a választott játék. A mentett pályák kis képpel; a kijelölés négy irányba mozog, X / Enter indít, △ vagy **✎** szerkeszti, **🗑** törli, **+ Új pálya** a szerkesztőt nyitja, **🎲 Véletlen pálya** egy kész, generált pályát (a szerkesztőben még újrakérhető vagy alakítható). A generált pályáknak véletlen stílusa (szigetek, teraszok, lépcső, aréna) és magassága van; a bútorokat megtartja, és csak elérhető platformot tesz. Ugyanaz a pálya minden játékhoz jó.
 6. **Meccs közben:** a jobb felső **⚙** (vagy Esc, OPTIONS, P) menüt nyit: folytatás, újrakezdés, másik pálya, másik játék, játékosok, hang, zene, bútorvonalak, teljes képernyő. ○ vagy OPTIONS: folytatás.
 7. **Eredmény után:** Új kör ugyanitt (OPTIONS) · Másik pálya (□ / L) · Másik játék · Játékosok (○ / Esc).
-   - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
+   - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Felül egy kis figura folyamatosan mutatja azt a feladatot, ahol a leglassabb játékos tart, mellette a megfelelő gomb villan fel (`src/teach.ts`). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; mielőtt egy ismétlődne, mind sorra kerül (az ügyességi játékok is, az együttműködősek nem).
    - **🏆 Kari-kupa:** 3, 5 vagy 7 rövid kör, mindig más játék (felváltva harcos és ügyességi, a döntő mindig Utolsó túlélő). Helyezésenként 5, 3, 2, 1 pont jár, a **döntő duplán számít**. A Foci csapatban megy: az első az utolsóval, a két középső együtt; a győztesek 4, a vesztesek 1 pontot kapnak, döntetlennél mindenki 2-t. Két kör között látszik az állás és a következő játék; lehet pályát váltani, és új játékos is beszállhat (0 pontról). Szünetben az Újrakezdés és a Másik pálya ugyanazt a kört játssza újra. A végén dobogó, és mindenki kap egy **díjat** (Kenguru, Parkett ördöge, Mesterkivédő…) aszerint, miben emelkedett ki. Legalább két játékos kell (robot is lehet).
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).

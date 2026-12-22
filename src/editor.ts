@@ -5,7 +5,7 @@ import { type ReachProblem, reachProblems } from './reach';
 import { drawFigure, drawSpring, IDLE, ONEWAY_COLOR, SPRING_COLOR } from './render';
 import { WALK_NY, World } from './world';
 
-type Tool = SegKind | 'spawn' | 'erase' | 'move';
+type Tool = SegKind | 'spawn' | 'erase' | 'move' | 'fit';
 type Hit = { kind: 'seg' | 'spawn'; index: number } | null;
 /** Mozgatás: a megfogott pontok (a pálya saját pontjai), és hol voltak a fogás pillanatában. */
 type Drag = { pts: Vec[]; orig: Vec[]; grab: Vec; end: boolean; anchor: Vec | null; moved: boolean; all?: boolean };
@@ -19,6 +19,66 @@ const REACH_TEXT: Record<ReachProblem, string> = {
   trapped: 'innen nem lehet visszajutni',
   isolated: 'ez a hely el van zárva',
 };
+/** Behangolás: a pálya a húzás előtt, és a már helyre húzott pontok (a pontok sorszáma és új helye). */
+interface Fit { base: Level; pins: { i: number; to: Vec }[]; drag: number }
+const points = (l: Level) => [...l.segs.flatMap((g) => [g.a, g.b]), ...l.spawns];
+
+/** Lineáris egyenletrendszer (Gauss-kiküszöbölés); a mátrix utolsó oszlopa a jobb oldal. */
+function solve(M: number[][]) {
+  const n = M.length;
+  for (let c = 0; c < n; c++) {
+    let k = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[k][c])) k = r;
+    [M[c], M[k]] = [M[k], M[c]];
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let j = c; j <= n; j++) M[r][j] -= f * M[c][j]; }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+const FIT_RIDGE = 0.01;
+
+/**
+ * A pálya úgy igazítva, hogy a megfogott pontok pontosan a helyükre kerüljenek: először eltolás, nagyítás és forgatás
+ * (ennyit változik, ha odébb áll a vetítő), aztán perspektíva, végül a maradék eltérés a közeli pontok szerint.
+ */
+export function fitLevel(base: Level, pins: { i: number; to: Vec }[], W: number, H: number): Level {
+  const l = parseLevel(JSON.stringify(base)), pts = points(l), n = pins.length;
+  const src = pins.map((p) => ({ x: pts[p.i].x * W, y: pts[p.i].y * H })), dst = pins.map((p) => ({ x: p.to.x * W, y: p.to.y * H }));
+  const mid = (ps: Vec[]) => ({ x: ps.reduce((a, p) => a + p.x, 0) / n, y: ps.reduce((a, p) => a + p.y, 0) / n }), cs = mid(src), cd = mid(dst);
+  let a = 1, b = 0, sxx = 0, sxy = 0, syy = 0, dot = 0, cross = 0;
+  src.forEach((s, i) => {
+    const x = s.x - cs.x, y = s.y - cs.y, u = dst[i].x - cd.x, v = dst[i].y - cd.y;
+    sxx += x * x; sxy += x * y; syy += y * y; dot += x * u + y * v; cross += x * v - y * u;
+  });
+  // Közeli pontokból a méretet nem lehet jól becsülni: olyankor csak eltolás
+  const sum = sxx + syy, far = sum > (0.08 * W) ** 2;
+  if (far) { a = dot / sum; b = cross / sum; }
+  const sim = (p: Vec) => { const x = p.x - cs.x, y = p.y - cs.y; return { x: cd.x + a * x - b * y, y: cd.y + b * x + a * y }; };
+  // Dőlés: a ferdén álló vetítő torzítása (perspektíva), a maradék eltérésre illesztve. A fék (FIT_RIDGE) miatt
+  // kevés vagy egy vonalba eső pontnál se szalad el.
+  const R = Math.sqrt(sum / n) || 1, nx = (p: Vec) => (p.x - cd.x) / R, ny = (p: Vec) => (p.y - cd.y) / R;
+  const M = Array.from({ length: 8 }, (_, r) => Array.from({ length: 9 }, (_, c) => (r === c ? FIT_RIDGE : 0)));
+  if (far && n > 2) src.forEach((s, i) => {
+    const q = sim(s), x = nx(q), y = ny(q), u = nx(dst[i]), v = ny(dst[i]);
+    for (const row of [[x, y, 1, 0, 0, 0, -x * u, -y * u, u - x], [0, 0, 0, x, y, 1, -x * v, -y * v, v - y]])
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) M[r][c] += row[r] * row[c];
+  });
+  const m = solve(M);
+  const aff = (p: Vec) => {
+    const q = sim(p), x = nx(q), y = ny(q), w = Math.max(0.3, 1 + m[6] * x + m[7] * y);
+    return { x: cd.x + (R * (x + m[0] * x + m[1] * y + m[2])) / w, y: cd.y + (R * (y + m[3] * x + m[4] * y + m[5])) / w };
+  };
+  const rest = src.map((s, i) => { const q = aff(s); return { x: dst[i].x - q.x, y: dst[i].y - q.y }; });
+  for (const p of pts) {
+    const o = { x: p.x * W, y: p.y * H }, q = aff(o);
+    let wx = 0, wy = 0, ws = 0;
+    src.forEach((s, i) => { const w = 1 / ((s.x - o.x) ** 2 + (s.y - o.y) ** 2 + 1e-6); wx += w * rest[i].x; wy += w * rest[i].y; ws += w; });
+    p.x = (q.x + wx / ws) / W; p.y = (q.y + wy / ws) / H;
+  }
+  for (const g of l.segs) if (g.kind === 'spring') g.a.y = g.b.y = (g.a.y + g.b.y) / 2;   // az ugródeszka vízszintes marad
+  l.charSize = Math.min(0.3, Math.max(0.02, l.charSize * Math.hypot(a, b)));
+  return l;
+}
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Pályaszerkesztő: egérrel, közvetlenül a kivetített képen. Minden változás azonnal mentődik (piszkozatként). */
@@ -40,6 +100,7 @@ export class Editor {
   private alt = false;
   private undoStack: string[] = [];
   private drag: Drag | null = null;
+  private fit: Fit | null = null;
   /** Pálya-ellenőrzés: a pálya minden változása után kis késéssel újraszámolva. */
   private reach: Map<number, ReachProblem> | null = null;
   private reachKey = '';
@@ -49,6 +110,7 @@ export class Editor {
     canvas.addEventListener('mousemove', (e) => {
       this.mouse = this.norm(e); this.shift = e.shiftKey; this.alt = e.altKey;
       if (this.drag) this.dragTo();
+      if (this.fit && this.fit.drag >= 0) { this.fit.pins[this.fit.drag].to = this.mouse; this.level = fitLevel(this.fit.base, this.fit.pins, innerWidth, innerHeight); }
     });
     addEventListener('mouseup', () => this.endDrag());
     canvas.addEventListener('mouseleave', () => { this.mouse = null; });
@@ -167,7 +229,25 @@ export class Editor {
     }
   }
 
+  /** Behangolás: a kurzorhoz legközelebbi pont sorszáma, vagy -1. */
+  private fitAt() {
+    let best = SNAP_PX * 2, at = -1;
+    if (this.mouse) points(this.level).forEach((p, i) => { const d = this.pxDist(p, this.mouse!); if (d < best) { best = d; at = i; } });
+    return at;
+  }
+
+  private grabFit() {
+    const i = this.fitAt();
+    if (i < 0) return;
+    this.undoStack.push(JSON.stringify(this.level));
+    this.fit ??= { base: parseLevel(JSON.stringify(this.level)), pins: [], drag: -1 };
+    // Ugyanoda eső pontok (két vonal közös sarka) egy pontnak számítanak
+    const all = points(this.fit.base), k = this.fit.pins.findIndex((p) => this.pxDist(all[p.i], all[i]) < 1);
+    this.fit.drag = k >= 0 ? k : this.fit.pins.push({ i, to: { ...points(this.level)[i] } }) - 1;
+  }
+
   private endDrag() {
+    if (this.fit && this.fit.drag >= 0) { this.fit.drag = -1; saveCurrent(this.level); }
     if (!this.drag) return;
     if (this.drag.moved) saveCurrent(this.level);
     this.drag = null;
@@ -185,6 +265,7 @@ export class Editor {
     const s = this.undoStack.pop();
     if (!s) return;
     this.level = parseLevel(s);
+    this.fit = null;
     this.pending = null;
     this.drag = null;
     saveCurrent(this.level);
@@ -214,6 +295,7 @@ export class Editor {
     switch (this.tool) {
       case 'erase': this.erase(); break;
       case 'move': this.drag = this.grabAt(true); break;
+      case 'fit': this.grabFit(); break;
       case 'spawn': this.change(() => this.level.spawns.push(p)); break;
       default:
         if (!this.pending) { this.pending = p; break; }
@@ -226,13 +308,13 @@ export class Editor {
   }
 
   private resize(f: number) {
-    this.change(() => { this.level.charSize = Math.min(0.3, Math.max(0.02, this.level.charSize * f)); });
+    this.change(() => { this.level.charSize = Math.min(0.3, Math.max(0.02, this.level.charSize * f)); if (this.fit) this.fit.base.charSize *= f; });
   }
 
   private onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'Shift') this.shift = true;
-    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring', Digit6: 'move' };
+    const tools: Record<string, Tool> = { Digit1: 'solid', Digit2: 'oneway', Digit3: 'spawn', Digit4: 'erase', Digit5: 'spring', Digit6: 'move', Digit7: 'fit' };
     if (tools[e.code]) this.setTool(tools[e.code]);
     else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.undo(); }
     else if (e.code === 'Escape' && this.pending) { this.pending = null; e.preventDefault(); }   // a félkész vonalat dobja el, nem lép ki
@@ -255,6 +337,8 @@ export class Editor {
     this.tool = t;
     this.pending = null;
     this.endDrag();
+    this.fit = null;
+    document.body.classList.toggle('fitting', t === 'fit');
     document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
   }
 
@@ -265,7 +349,8 @@ export class Editor {
   }
 
   /** Mentett pálya megnyitása, vagy új (üres) pálya. */
-  open(name: string | null) {
+  open(name: string | null, fit = false) {
+    this.setTool(fit ? 'fit' : 'solid');
     const l = name ? loadNamed(name) : null;
     this.name = l ? name : null;
     this.level = l ?? { ...emptyLevel(), charSize: this.level.charSize };
@@ -417,9 +502,16 @@ export class Editor {
       drawFigure(ctx, p.x * cw, p.y * ch, s, hi ? '#ff3030' : '#3bff6a', idle, 0.8);
     });
 
+    if (this.tool === 'fit') {
+      // A már helyre húzott pontok zöld karikával, a megfogható sárgával
+      const all = points(this.level), at = this.fit && this.fit.drag >= 0 ? this.fit.pins[this.fit.drag].i : this.fitAt();
+      const ring = (p: Vec, c: string, r: number) => { ctx.strokeStyle = c; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(...X(p), r * dpr, 0, Math.PI * 2); ctx.stroke(); };
+      for (const p of this.fit?.pins ?? []) ring(all[p.i], '#7dff5a', 11);
+      if (at >= 0) ring(all[at], '#ffd400', 16);
+    }
     const sp = this.snapped();
     if (!sp) return;
-    if (this.tool === 'move') {
+    if (this.tool === 'move' || this.tool === 'fit') {
       const [mx, my] = X(this.mouse!), r = 9 * dpr;
       ctx.strokeStyle = '#ffd400';
       ctx.lineWidth = 2 * dpr;

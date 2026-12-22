@@ -73,7 +73,12 @@ let listener: ((name: Name, o: PlayOpts) => void) | null = null;
 export const listenSfx = (f: typeof listener) => { listener = f; };
 
 /** Egy változat lejátszása (nem ugyanaz, mint legutóbb). */
+let quiet = false;
+/** Amit közben a játék lejátszana, az néma marad (a gyakorlás kis bemutatója). */
+export function silently(fn: () => void) { quiet = true; try { fn(); } finally { quiet = false; } }
+
 export function play(name: Name, o: PlayOpts = {}) {
+  if (quiet) return;
   const { pan = 0, vol = 1, rate = 1, jitter = 0.06, delay = 0 } = o;
   listener?.(name, o);
   const list = buffers[name];

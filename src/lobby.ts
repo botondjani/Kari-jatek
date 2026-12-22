@@ -307,9 +307,11 @@ export class Lobby {
     }
   }
 
-  /** Az intró végén: ez a kontroller lesz ez a játékos. */
-  claim(src: InputSource, slot: number) { this.join(src, slot); }
-  /** Üres névsor (az intró végi bemutatkozás előtt). */
+  /** Ajándékbontás és az utána jövő gyakorlás: mindenki a saját színében, csapatok nélkül. */
+  plain = false;
+  /** Csatlakozás a következő szabad névhez. */
+  claim(src: InputSource) { if (this.roster.length < MAX_PLAYERS) this.join(src); }
+  /** Üres névsor (az ajándékbontás előtt). */
   clear() { this.roster = []; this.botDiffs.clear(); this.recolor(); }
 
   /** Csapatok lépés: mindenki a saját ◀ ▶-jével vált csapatot. */
@@ -348,7 +350,7 @@ export class Lobby {
   }
 
   /** Csapatokra oszlanak-e (együttműködős játékban mindenki egy csapat). */
-  get teams() { const s = this.settings; return !s.cup && (s.mode === 'team' || this.teamOnly) && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
+  get teams() { const s = this.settings; return !this.plain && !s.cup && (s.mode === 'team' || this.teamOnly) && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
   get cupRounds() { return this.settings.cupRounds ?? CUP_ROUNDS[1]; }
   /** Csak két csapattal játszható játék (Foci). */
   private get teamOnly() { return !this.settings.mix && !!GAMES[this.settings.game].teamOnly; }

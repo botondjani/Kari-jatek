@@ -12,6 +12,7 @@ const KIND_COLOR = { solid: '#ffffff', oneway: ONEWAY_COLOR, spring: SPRING_COLO
  */
 export class LevelPicker {
   private names: string[] = [];
+  private tuning = false;
   private sel = 0;
 
   constructor(
@@ -34,7 +35,10 @@ export class LevelPicker {
     });
   }
 
-  enter() {
+  /** Behangoláshoz választunk (nem játékhoz): a kattintás a szerkesztőt nyitja. */
+  enter(tuning = false) {
+    this.tuning = tuning;
+    $('levelsTitle').textContent = tuning ? '🎯 Melyik pályát hangoljuk be?' : 'Melyik pályán?';
     this.names = listSaved();
     const last = lastLevelName();
     this.sel = Math.max(0, last ? this.names.indexOf(last) : 0);
@@ -75,7 +79,7 @@ export class LevelPicker {
       const l = loadNamed(this.names[i]);
       if (l) drawThumb(cv, l);
     });
-    $('levelsHint').textContent = this.names.length
+    $('levelsHint').textContent = this.tuning ? '◀ ▶ ▲ ▼: választás · X vagy kattintás: behangolás · ○ vagy Esc: vissza' : this.names.length
       ? '◀ ▶ ▲ ▼: választás · X vagy kattintás: indítás · △ vagy ✎: szerkesztés · ○ vagy Esc: vissza'
       : 'Még nincs pálya: rajzolj egyet a falon lévő bútorokra, vagy kérj egy véletlent (🎲)!';
   }

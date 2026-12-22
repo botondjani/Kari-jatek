@@ -102,18 +102,19 @@ const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD =
 export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
 
 /** Gyakorló kör feladatai sorban; need: csak ha a pályán van hozzá való (fal, átjárható platform, ugródeszka). */
-interface Lesson { text: string; done: (s: Slot) => boolean; need?: (w: World) => boolean }
+export type LessonId = 'run' | 'jump' | 'drop' | 'wall' | 'spring' | 'push' | 'slide' | 'crate' | 'shoot' | 'throw';
+interface Lesson { id: LessonId; text: string; done: (s: Slot) => boolean; need?: (w: World) => boolean }
 const LESSONS: Lesson[] = [
-  { text: 'Fuss jobbra-balra: bal kar', done: (s) => (s.moved ?? 0) > 5 },
-  { text: 'Ugorj: X (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
-  { text: 'Ess át az átjárható platformon: bal kar lefelé', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
-  { text: 'Falugrás: ugorj a falnak, és nyomd újra az X-et', done: (s) => s.p.jumped === 2, need: (w) => w.segs.some((g) => g.kind === 'solid' && !g.walkable) },
-  { text: 'Ugorj rá az ugródeszkára!', done: (s) => !!s.p.bounced, need: (w) => w.segs.some((g) => g.kind === 'spring') },
-  { text: 'Lökj: ○ (fegyver nélkül)', done: (s) => s.p.pushing },
-  { text: 'Csússz be: □ (futás közben)', done: (s) => s.p.tackled },
-  { text: 'Vegyél fel egy ládát: állj oda, ahová leesik', done: (s) => !!s.p.weapon },
-  { text: 'Lőj: ○ vagy R2 (a jobb karral célzol)', done: (s) => s.p.firing },
-  { text: 'Dobd el a fegyvert: △', done: (s) => !!s.hadWeapon && !s.p.weapon && s.p.alive },
+  { id: 'run', text: 'Fuss jobbra-balra: bal kar', done: (s) => (s.moved ?? 0) > 5 },
+  { id: 'jump', text: 'Ugorj: X (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
+  { id: 'drop', text: 'Ess át az átjárható platformon: bal kar lefelé', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
+  { id: 'wall', text: 'Falugrás: ugorj a falnak, és nyomd újra az X-et', done: (s) => s.p.jumped === 2, need: (w) => w.segs.some((g) => g.kind === 'solid' && !g.walkable) },
+  { id: 'spring', text: 'Ugorj rá az ugródeszkára!', done: (s) => !!s.p.bounced, need: (w) => w.segs.some((g) => g.kind === 'spring') },
+  { id: 'push', text: 'Lökj: ○ (fegyver nélkül)', done: (s) => s.p.pushing },
+  { id: 'slide', text: 'Csússz be: □ (futás közben)', done: (s) => s.p.tackled },
+  { id: 'crate', text: 'Vegyél fel egy ládát: állj oda, ahová leesik', done: (s) => !!s.p.weapon },
+  { id: 'shoot', text: 'Lőj: ○ vagy R2 (a jobb karral célzol)', done: (s) => s.p.firing },
+  { id: 'throw', text: 'Dobd el a fegyvert: △', done: (s) => !!s.hadWeapon && !s.p.weapon && s.p.alive },
 ];
 
 /** score: életes játékban a megmaradt élet, pontosban a (csapat)pont. */
@@ -264,6 +265,9 @@ export class Game {
   get humans() { return this.players.filter((s) => !s.p.robot); }
   /** A gyakorló kör feladatai ezen a pályán. */
   private lessons = LESSONS;
+  /** Gyakorlás: hol tart a játékos, és hol tart a leglassabb (ezt mutatja a bemutató, teach.ts). */
+  lessonOf(s: Slot): Lesson | null { return this.lessons[s.lesson!] ?? null; }
+  get lessonNow(): Lesson | null { return this.kind === 'practice' && this.countdown <= 0 ? this.lessons[Math.min(...this.players.map((s) => s.lesson!))] ?? null : null; }
   private practiceDoneAt = Infinity;
 
   /** A csapat (egyéniben a játékos) színe. */

@@ -17,9 +17,10 @@ import { isMusicOn, setMood, toggleMusic } from './music';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
 import { isHighlights, Replay, toggleHighlights } from './replay';
 import { World } from './world';
-import { type Level, migrateCurrent, seedPresets, setLastLevelName } from './level';
+import { lastLevelName, type Level, listSaved, loadNamed, migrateCurrent, seedPresets, setLastLevelName } from './level';
 import { LevelPicker } from './levels';
 import { type MenuPress, Nav, Pad } from './menu';
+import { Teach } from './teach';
 
 const DT = 1 / 60;
 
@@ -41,16 +42,21 @@ let paused = false;
 let cup: Cup | null = null;
 let podium: Podium | null = null;
 let intro: Intro | null = null;
+/** Az ajándékbontás utáni első gyakorlás (utána a játékválasztó jön); a gyakorlás kis bemutatója. */
+let first = false;
+let teach: Teach | null = null;
+/** Behangolás: pályaválasztás és szerkesztés után ide tér vissza. */
+let tuning: Screen | null = null;
 /** Mikor léptünk a képernyőre (a meccs végén nyomkodott gomb ne lépjen rögtön tovább). */
 let enteredAt = 0;
 const justEntered = () => performance.now() - enteredAt < 1200;
 let showSolid = true;
 const lobby = new Lobby(sources);
 const picker = new LevelPicker(
-  (name, l) => { level = l; setLastLevelName(name); if (lobby.settings.cup) openCup(); else startMatch(); },
+  (name, l) => { if (tuning) { editor.open(name, true); setScreen('edit'); return; } level = l; setLastLevelName(name); if (lobby.settings.cup) openCup(); else startMatch(); },
   (name) => { editor.open(name); setScreen('edit'); },
   () => { editor.open(null); editor.generate(); setScreen('edit'); },
-  () => (!lobby.roster.length ? 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'
+  () => (tuning ? null : !lobby.roster.length ? 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'
     : lobby.settings.cup && lobby.roster.length < 2 ? 'A kupához legalább két játékos kell (robot is lehet)!' : null));
 const $ = (id: string) => document.getElementById(id)!;
 /** Kijelölés képernyőnként; a játékleírás a kijelölt kártyát követi. */
@@ -72,11 +78,12 @@ function afterTeams() {
   setScreen('levels');
 }
 function back() {
+  if (tuning && screen === 'levels') { setScreen(tuning); return; }
   const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', teams: 'lobby', levels: lobby.teams ? 'teams' : 'lobby', results: 'lobby', cup: 'levels', podium: 'games' };
   if (to[screen]) setScreen(to[screen]!);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { cup = null; lobby.pick(b.dataset.game as Pick); setScreen('setup'); }));
-editor.onDone = () => setScreen('levels');
+editor.onDone = (name) => { if (tuning && name) setLastLevelName(name); setScreen(tuning ?? 'levels'); };
 editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
 const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); });
@@ -101,13 +108,19 @@ function setScreen(s: Screen) {
   paused = false;
   replay.stop();
   document.body.classList.remove('paused', 'replay');
+  if (s !== 'levels' && s !== 'edit') tuning = null;
+  document.body.classList.toggle('tuning', !!tuning);
+  if (s !== 'match') first = false;
+  lobby.plain = s === 'intro' || first;
+  teach?.dispose(); teach = null;
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
   podium?.dispose(); podium = null; intro?.dispose(); intro = null;
   if (s === 'podium') podium = new Podium(canvas, cup!);
   if (s === 'intro') intro = new Intro(canvas, sources, lobby);
+  document.body.classList.toggle('joining', !!intro);
   enteredAt = performance.now();
-  if (s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
-  if (s === 'levels') { picker.enter(); $('levelsGame').textContent = lobby.summary(); }
+  if (s === 'intro' || s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
+  if (s === 'levels') { picker.enter(!!tuning); $('levelsGame').textContent = tuning ? 'Utána a szerkesztőben a bútorok sarkaihoz húzhatod.' : lobby.summary(); }
   lobby.render();
   const nav = navs[s];
   if (nav) { nav.focus(null); nav.ensure(firstFocus[s]?.()); }
@@ -135,10 +148,19 @@ function startMatch() {
   game?.dispose(); game = null;
   resize();
   const world = new World(level!, canvas.width, canvas.height);
-  game = cup ? new Game(world, cup.settings(lobby.settings), cup.roster(lobby.roster)) : new Game(world, { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
+  game = first ? new Game(world, { ...lobby.settings, game: 'practice', mode: 'ffa', mix: false, cup: false, chaos: [] }, lobby.roster) : cup ? new Game(world, cup.settings(lobby.settings), cup.roster(lobby.roster)) : new Game(world, { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
   for (const e of lobby.roster) if (e.src instanceof Bot) e.src.attach(game);
   setScreen('match');
   replay.reset(game);
+}
+
+/** Ajándékbontás után rögtön gyakorlás a behangolt (legutóbbi) pályán. */
+function startPractice() {
+  const name = lastLevelName();
+  level = (name ? loadNamed(name) : null) ?? loadNamed(listSaved()[0] ?? '');
+  if (!lobby.roster.length || !level) { setScreen('games'); return; }
+  cup = null; first = true;
+  startMatch();
 }
 
 /** A kupa állása és a következő kör (új kupánál az első). */
@@ -170,6 +192,7 @@ function openPodium() {
 
 function showResults() {
   const r = game!.result();
+  if (first) { setScreen('games'); return; }
   addWins(r.winners);
   if (cup) { cup.finish(game!); if (cup.over) openPodium(); else openCup(); return; }
   const title = document.getElementById('resultTitle')!;
@@ -212,7 +235,11 @@ click('cupLevel', () => setScreen('levels'));
 click('cupPlayers', () => setScreen('lobby'));
 click('podAgain', () => { if (podium?.ready) { cup = null; openCup(); } });
 click('podGames', () => { if (podium?.ready) { cup = null; setScreen('games'); } });
-click('gift', () => setScreen('intro'));
+click('gift', () => { lobby.clear(); setScreen('intro'); });
+click('introGo', () => intro?.begin());
+const tune = () => { tuning = screen; setScreen('levels'); };
+click('tune', tune);
+click('introTune', tune);
 addEventListener('pointerdown', () => intro?.poke());
 // Menülépések
 click('lobbyStart', afterPlayers);
@@ -280,7 +307,7 @@ function step(dt: number) {
       if (m.ok) nav!.activate();
       return;
     case 'intro':
-      if (intro!.update(dt)) setScreen('games');
+      if (intro!.update(dt)) startPractice(); else document.body.classList.toggle('joining', intro!.joining);
       return;
     case 'match':
       if (!game) return;
@@ -297,6 +324,7 @@ function step(dt: number) {
       if (m.anyStart) { togglePause(); return; }
       game.step(dt);
       cup?.watch(game, dt);
+      if (game.kind === 'practice') (teach ??= new Teach()).update(game);
       if (game.readyForResults) { if (replay.start()) document.body.classList.add('replay'); else showResults(); }
   }
 }
@@ -351,7 +379,7 @@ addEventListener('keydown', (e) => {
   const nav = screen === 'match' ? (paused ? pauseNav : undefined) : navs[screen];
   if (nav && ARROWS[e.code]) { nav.move(...ARROWS[e.code]); return; }
   if (e.defaultPrevented) return;
-  if (intro && !e.repeat && e.code === 'Enter') { intro.poke(); return; }
+  if (intro && !e.repeat && e.code === 'Enter') { if (intro.joining) intro.begin(); else intro.poke(); return; }
   if (intro && e.code === 'Escape') { setScreen('games'); return; }
   if (e.code === 'KeyF' && screen !== 'match') fullscreen();
   else if (e.code === 'Enter') {
@@ -396,7 +424,7 @@ function draw() {
   podium?.draw(ctx);
   intro?.draw(ctx, performance.now() / 1000);
   if (replay.playing) replay.render(ctx, performance.now() / 1000);
-  else if (game) replay.draw(ctx, game, showSolid);
+  else if (game) { replay.draw(ctx, game, showSolid); teach?.draw(ctx, game); }
 }
 
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */

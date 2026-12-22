@@ -1,5 +1,5 @@
-/** Ajándékbontás és bemutató: a négyen együtt gombnyomásokkal kibontanak egy dobozt, kiugrik belőle a négy figura, rövid
- *  film mutatja meg, mi ez a játék, a végén pedig mindenki X-szel jelentkezik a saját figurájáért. */
+/** Ajándékbontás és bemutató: mindenki X-szel csatlakozik (sorban kapják a neveket), együtt gombnyomásokkal kibontanak egy
+ *  dobozt, kiugrik belőle a négy figura, rövid film mutatja meg, mi ez a játék, és X után jön a gyakorlás (main.ts). */
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
@@ -133,10 +133,10 @@ const FILM: Scene[] = [
   },
 ];
 
-type Phase = 'gift' | 'names' | 'film' | 'title' | 'join';
+type Phase = 'join' | 'gift' | 'names' | 'film' | 'title' | 'ready';
 
 export class Intro {
-  private phase: Phase = 'gift';
+  private phase: Phase = 'join';
   private stage: Stage;
   /** A jelenet (vagy szakasz) kezdete óta eltelt képkockák; hányadik filmjelenet. */
   private n = 0;
@@ -147,8 +147,10 @@ export class Intro {
   private side = 1;
   private prev = new Map<InputSource, Controls>();
   private lid: { x: number; y: number; vx: number; vy: number; a: number } | null = null;
-  /** A végén: melyik figuráért ki jelentkezett. */
-  private claimed: (InputSource | null)[] = [null, null, null, null];
+  /** Csatlakozásnál: mióta ugrott a játékos kártyája (X-re ugrik, így látszik, kié melyik kontroller). */
+  private hop = [9, 9, 9, 9];
+  /** A végén: ki nyomott már X-et. */
+  private ready = new Set<InputSource>();
   private doneAt = Infinity;
 
   constructor(private cv: HTMLCanvasElement, private sources: InputSource[], private lobby: Lobby) {
@@ -159,24 +161,35 @@ export class Intro {
   /** A zenéhez: a film alatt pörgős. */
   get mood() { return this.phase === 'gift' ? 'off' : this.phase === 'film' ? 'match' : 'lobby'; }
 
-  /** Laptopról (Enter, Szóköz, kattintás): bontás közben egy ütés, film közben ugrás a végére, a végén tovább. */
-  poke() { if (this.phase === 'gift') this.hit(); else this.skip(); }
-  private skip() { if (this.phase === 'join') this.doneAt = Math.min(this.doneAt, this.n); else if (this.phase !== 'title') this.title(); }
+  /** Csatlakozás közben látszanak a gombok (behangolás, kezdés) és a telefonos QR-kód. */
+  get joining() { return this.phase === 'join'; }
+  /** Laptopról (Enter, kattintás): bontás közben egy ütés, film közben ugrás a végére, a végén tovább. */
+  poke() { if (this.phase === 'gift') this.hit(); else if (this.phase !== 'join') this.skip(); }
+  /** Mindenki csatlakozott: jöhet a doboz. */
+  begin() { if (this.phase === 'join') { this.phase = 'gift'; this.n = 0; } }
+  private skip() { if (this.phase === 'ready') this.doneAt = Math.min(this.doneAt, this.n); else if (this.phase !== 'title') this.title(); }
+  private slotOf(s: InputSource) { return this.lobby.roster.find((e) => e.src === s)?.slot; }
 
   /** Egy lépés; true: vége. */
   update(dt: number): boolean {
-    this.n++; this.jolt += dt;
+    this.n++; this.jolt += dt; this.hop = this.hop.map((t) => t + dt);
+    if (this.phase === 'join') this.lobby.updateJoin();
     for (const s of this.sources) {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
       this.prev.set(s, c);
-      if (this.phase === 'gift') {
+      if (this.phase === 'join') {
+        const slot = this.slotOf(s);
+        if (slot === undefined) continue;
+        if (c.jump && !p.jump) { this.hop[slot] = 0; sfx.join(slot); s.rumble?.(0.3, 0.4, 120); }
+        if (c.start && !p.start) { this.begin(); break; }
+      } else if (this.phase === 'gift') {
         for (const k of ['jump', 'slide', 'fire', 'drop', 'taunt', 'start'] as const) if (c[k] && !p[k]) { this.hit(); s.rumble?.(0.4, 0.5, 90); break; }
       } else if (c.start && !p.start) this.skip();
-      if (this.phase === 'join' && c.jump && !p.jump && !this.claimed.includes(s)) this.claim(s);
+      if (this.phase === 'ready' && c.jump && !p.jump && !this.ready.has(s)) this.setReady(s);
     }
     const s = this.stage;
     if (this.lid) { const l = this.lid; l.vy += 20 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 7 * dt; }
-    if (this.phase === 'gift') return false;
+    if (this.phase === 'join' || this.phase === 'gift') return false;
     if (this.phase === 'names') {
       for (let i = 0; i < 4; i++) s.hold(i, { taunt: this.n === 110 + i * 22 });
       if (this.n > 330) this.film(0);
@@ -185,11 +198,11 @@ export class Intro {
       f.run(s, this.n);
       if (this.n >= f.frames) { if (this.scene + 1 < FILM.length) this.film(this.scene + 1); else this.title(); }
     } else {
-      for (let i = 0; i < 4; i++) s.hold(i, { taunt: this.phase === 'title' ? this.n === 50 + i * 12 : !!this.claimed[i] && this.n % 110 === i * 9 });
-      if (this.phase === 'title' && this.n > 330) { this.phase = 'join'; this.n = 0; this.lobby.clear(); }
+      for (let i = 0; i < 4; i++) s.hold(i, { taunt: this.phase === 'title' ? this.n === 50 + i * 12 : this.isReady(i) && this.n % 110 === i * 9 });
+      if (this.phase === 'title' && this.n > 330) { this.phase = 'ready'; this.n = 0; }
     }
     this.stage.g.step(dt);
-    if (this.phase === 'join' && this.n >= this.doneAt) { localStorage.setItem(LS, '1'); return true; }
+    if (this.phase === 'ready' && this.n >= this.doneAt) { localStorage.setItem(LS, '1'); return true; }
     return false;
   }
 
@@ -230,14 +243,18 @@ export class Intro {
     sfx.fanfare();
   }
 
-  private claim(src: InputSource) {
-    const i = this.claimed.indexOf(null);
-    if (i < 0) return;
-    this.claimed[i] = src;
-    this.lobby.claim(src, i);
+  private isReady(slot: number) { return this.lobby.roster.some((e) => e.slot === slot && this.ready.has(e.src)); }
+
+  private setReady(src: InputSource) {
+    // Aki az elején kimaradt, itt még beszállhat
+    if (this.slotOf(src) === undefined) this.lobby.claim(src);
+    const i = this.slotOf(src);
+    if (i === undefined) return;
+    this.ready.add(src);
+    sfx.join(i);
     const p = this.stage.p[i];
     this.stage.g.effects.push(new Ring(p.x, p.y - 0.5, p.color), new Confetti(p.x, p.y - 1, 30, 9, 3));
-    if (i === 3) this.doneAt = this.n + 130;
+    this.doneAt = this.lobby.roster.every((e) => this.ready.has(e.src)) ? this.n + 110 : Infinity;
   }
 
   draw(ctx: CanvasRenderingContext2D, time: number) {
@@ -245,6 +262,7 @@ export class Intro {
     if (this.phase !== 'film') drawSnow(ctx, W, H, time);
     const f = FILM[this.scene], near = this.phase === 'names' ? smooth((this.n - 70) / 60) : 1;
     const cam = this.phase === 'film' ? f.cam(s, this.n) : { x: 0, y: WIDE.y + (NEAR.y - WIDE.y) * near, z: 1 + (NEAR.z - 1) * near };
+    if (this.phase === 'join') { this.drawJoin(ctx, time); return; }
     if (this.phase === 'gift') {
       this.drawBox(ctx, time);
       for (const e of s.g.effects) e.draw(ctx, s.g.world.ppu);
@@ -275,15 +293,39 @@ export class Intro {
       glowText(ctx, '🎄 Boldog karácsonyt! 🎄', W / 2, 42 * u, 6.5, '#ffffff', (this.n - 50) / 25);
       for (let i = 0; i < 4; i++) tag(i, (this.n - 90) / 20);
     } else {
-      const next = this.claimed.indexOf(null);
-      glowText(ctx, next < 0 ? 'Kezdődjön a játék!' : 'Ki kicsoda?', W / 2, 16 * u, 10, '#ffd23b');
-      if (next >= 0) glowText(ctx, `${nameOf(next)}, nyomj X-et a kontrollereden!`, W / 2, 32 * u, 6, COLORS[next], 0.75 + 0.25 * Math.sin(time * 6));
+      const all = this.doneAt < Infinity;
+      glowText(ctx, all ? 'Kezdődjön!' : 'Gyakoroljunk egyet!', W / 2, 16 * u, 10, '#ffd23b');
+      if (!all) glowText(ctx, 'Mindenki nyomjon X-et!', W / 2, 32 * u, 6, '#ffffff', 0.75 + 0.25 * Math.sin(time * 6));
       for (let i = 0; i < 4; i++) {
-        tag(i, i === next || this.claimed[i] ? 1 : 0.35, i === next ? 5.4 : 4);
-        const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 2.6 - (i === next ? 0.15 * Math.sin(time * 6) : 0), cam);
-        if (i === next || this.claimed[i]) glowText(ctx, i === next ? '▼' : '✓', X, Y, 4, COLORS[i]);
+        const here = this.lobby.roster.some((e) => e.slot === i), ok = this.isReady(i);
+        tag(i, here ? 1 : 0.35);
+        const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 2.6 - (ok ? 0 : 0.15 * Math.sin(time * 6)), cam);
+        if (here) glowText(ctx, ok ? '✓' : 'X', X, Y, 4, COLORS[i], ok ? 1 : 0.7);
       }
-      glowText(ctx, 'OPTIONS / Enter: tovább a játékokhoz (telefonnal később, a Játékosoknál lehet csatlakozni)', W / 2, 97 * u, 2, '#888');
+    }
+  }
+
+  /** Csatlakozás: négy névkártya; akié a kontroller, annak a kártyája X-re ugrik. */
+  private drawJoin(ctx: CanvasRenderingContext2D, time: number) {
+    const W = ctx.canvas.width, u = ctx.canvas.height / 100, w = Math.min(36 * u, (W - 8 * u) / 4), h = 22 * u, y0 = 37 * u;
+    const roster = this.lobby.roster, next = [0, 1, 2, 3].find((i) => !roster.some((e) => e.slot === i));
+    glowText(ctx, 'Csatlakozzatok!', W / 2, 13 * u, 9, '#ffffff');
+    glowText(ctx, 'Nyomjatok X-et a kontrolleren!', W / 2, 25 * u, 4.4, '#9fd3ff', 0.7 + 0.3 * Math.sin(time * 5));
+    for (let i = 0; i < 4; i++) {
+      const e = roster.find((r) => r.slot === i), t = this.hop[i], x = W / 2 + (i - 1.5) * w, y = y0 - (e ? Math.abs(Math.sin(t * 9)) * Math.exp(-t * 5) * 9 * u : 0);
+      ctx.save();
+      ctx.strokeStyle = COLORS[i]; ctx.lineWidth = 0.5 * u; ctx.globalAlpha = e ? 1 : i === next ? 0.6 : 0.25;
+      if (e) { ctx.shadowColor = COLORS[i]; ctx.shadowBlur = (2 + 5 * Math.exp(-t * 4)) * u; } else ctx.setLineDash([2 * u, 1.5 * u]);
+      ctx.fillStyle = '#101018';
+      ctx.beginPath(); ctx.roundRect(x - w / 2 + 1.2 * u, y, w - 2.4 * u, h, 2 * u); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      glowText(ctx, nameOf(i), x, y + 8.5 * u, 6.4, COLORS[i], e ? 1 : i === next ? 0.6 : 0.3);
+      const id = e?.src.id ?? '';
+      glowText(ctx, e ? `${id.startsWith('kb') ? '⌨️' : id.startsWith('gp') ? '🎮' : '📱'} csatlakozott` : i === next ? 'nyomj X-et!' : '…', x, y + 16.5 * u, 2.6, e ? '#ffffff' : '#aaaaaa');
+    }
+    if (roster.length) {
+      glowText(ctx, 'Nyomj újra X-et: a te kártyád ugrik. Nem a te neved? Cseréljetek kontrollert!', W / 2, 67 * u, Math.min(3, (W / u) * 0.0235), '#ffffff');
+      glowText(ctx, 'Ha mindenki megvan: OPTIONS', W / 2, 75 * u, 4, '#ffd23b', 0.7 + 0.3 * Math.sin(time * 5));
     }
   }
 
