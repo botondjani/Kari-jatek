@@ -78,10 +78,12 @@ export class Teach {
     ctx.restore();
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.25 * u; ctx.strokeRect(x, y, w, h);
     this.drawIcon(ctx, d.icon, this.s.c[0], x - 9 * u, y + h / 2, 6 * u);
-    glowText(ctx, lesson.text, ctx.canvas.width / 2, y + h + 3.4 * u, 3.4, '#ffd23b');
+    // Vezetett gyakorláson nagyobb felirat, és ha mindenkinek megvan, dicséret
+    const ok = !!g.guide && g.guide.okAt < Infinity;
+    glowText(ctx, ok ? 'Szuper! ✓' : lesson.text, ctx.canvas.width / 2, y + h + 3.4 * u, g.guide ? 4.4 : 3.4, ok ? '#7dff5a' : '#ffd23b');
     // Kik tartanak ennél a feladatnál
     const who = g.players.filter((s) => g.lessonOf(s) === lesson && !s.src.id.startsWith('bot'));
-    who.forEach((s, i) => glowText(ctx, s.name, ctx.canvas.width / 2 + (i - (who.length - 1) / 2) * 13 * u, y + h + 7.6 * u, 2.6, s.p.color));
+    who.forEach((s, i) => glowText(ctx, s.name, ctx.canvas.width / 2 + (i - (who.length - 1) / 2) * 13 * u, y + h + (g.guide ? 8.4 : 7.6) * u, 2.6, s.p.color));
   }
 
   private drawIcon(ctx: CanvasRenderingContext2D, icon: Icon, c: Controls, x: number, y: number, r: number) {

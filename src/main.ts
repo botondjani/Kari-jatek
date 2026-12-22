@@ -149,6 +149,7 @@ function startMatch() {
   resize();
   const world = new World(level!, canvas.width, canvas.height);
   game = first ? new Game(world, { ...lobby.settings, game: 'practice', mode: 'ffa', mix: false, cup: false, chaos: [] }, lobby.roster) : cup ? new Game(world, cup.settings(lobby.settings), cup.roster(lobby.roster)) : new Game(world, { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
+  if (first) game.guide = { at: 0, since: 0, okAt: Infinity };
   for (const e of lobby.roster) if (e.src instanceof Bot) e.src.attach(game);
   setScreen('match');
   replay.reset(game);

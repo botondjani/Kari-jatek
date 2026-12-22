@@ -96,6 +96,8 @@ const HOLE = { V: 10, R: 8, CORE: 1.1, TICK: 0.3, DMG: 15, SIZE: 0.55, LIFT: 1.4
 const LEGEND_HOLD = 30;
 /** Egy épp tartó csapás: hol, ki dobta, mikor kezdődött; acc/tick: meteor-adagoló, sebzés-időzítő. */
 interface Power { kind: LegendKind; owner: Player; x: number; y: number; at: number; acc: number; tick: number; next: number }
+/** Vezetett gyakorlás (mp): dicséret két feladat között, egy feladat legalább / legfeljebb ennyi ideig tart, HOLD: a repülő visszatartása. */
+const GUIDE = { PRAISE: 1.5, MIN: 5, MAX: 45, HOLD: 1000 };
 const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD = 0.26;
 
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
@@ -267,8 +269,11 @@ export class Game {
   private lessons = LESSONS;
   /** Gyakorlás: hol tart a játékos, és hol tart a leglassabb (ezt mutatja a bemutató, teach.ts). */
   lessonOf(s: Slot): Lesson | null { return this.lessons[s.lesson!] ?? null; }
-  get lessonNow(): Lesson | null { return this.kind === 'practice' && this.countdown <= 0 ? this.lessons[Math.min(...this.players.map((s) => s.lesson!))] ?? null : null; }
+  get lessonNow(): Lesson | null { return this.kind === 'practice' && this.countdown <= 0 ? this.lessons[this.guide?.at ?? Math.min(...this.players.map((s) => s.lesson!))] ?? null : null; }
   private practiceDoneAt = Infinity;
+  /** Vezetett gyakorlás (ajándékbontás után): mindenki együtt halad, a következő feladat akkor jön, ha már mindenkinek
+   *  sikerült (vagy túl régóta várnak valakire). at: hányadiknál tartanak, since: mióta, okAt: mióta van kész mindenki. */
+  guide: { at: number; since: number; okAt: number } | null = null;
 
   /** A csapat (egyéniben a játékos) színe. */
   teamColor(t: number) { return this.coop ? (t === 1 ? ROBOT_COLOR : '#7dff5a') : this.teamPlay ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
@@ -446,7 +451,7 @@ export class Game {
         if (p.landed > 6) this.effects.push(new Dust(p.x, p.y, Math.round(4 + p.landed / 3), Math.min(5, p.landed / 3.5)));
         if (p.landed > 9) sfx.land(this.pan(p.x));
         if (p.tackled) { sfx.slide(this.pan(p.x)); this.effects.push(new Dust(p.x, p.y, 6, 3)); }
-        if (p.danced) { sfx.taunt(this.pan(p.x)); this.effects.push(new FloatText(['♪', '♫ ♪', '😝', '🐔', '♫', '🤖', '🌀'][p.danceKind], p.x, p.y - 1.5, p.color)); }
+        if (p.danced && !this.demo) { sfx.taunt(this.pan(p.x)); this.effects.push(new FloatText(['♪', '♫ ♪', '😝', '🐔', '♫', '🤖', '🌀'][p.danceKind], p.x, p.y - 1.5, p.color)); }
         if (p.lostWeapon) this.weaponGone(p);
         if (p.tossed && !this.fixedWeapon) this.toss(p, p.tossed);
         if (p.slammed) this.slam(s, p.slammed === 2);
@@ -706,7 +711,7 @@ export class Game {
   /** Gyakorlás: ha a játékos megcsinálta az aktuális feladatot, jön a következő. */
   private updateLesson(s: Slot, dt: number) {
     const { p } = s;
-    if (!p.alive || s.lesson! >= this.lessons.length) return;
+    if (!p.alive || s.lesson! >= this.lessons.length || (this.guide && s.lesson! > this.guide.at)) return;
     s.moved! += Math.abs(p.vx) * dt;
     if (p.weapon) s.hadWeapon = true;
     if (!this.lessons[s.lesson!].done(s)) return;
@@ -718,6 +723,16 @@ export class Game {
     s.src.rumble?.(0.2, 0.4, 90);
   }
 
+  /** Vezetett gyakorlás: ha mindenki kész, rövid dicséret után jön a következő feladat. */
+  private updateGuide(g: { at: number; since: number; okAt: number }) {
+    if (g.at >= this.lessons.length) return;
+    // Láda csak akkor jön, amikor már kell (addig ne kerüljön fegyver senkihez), de akkor rögtön
+    if (this.lessons[g.at].id === 'crate') { if (this.nextPlane > GUIDE.HOLD) this.nextPlane = 0; } else if (this.lessons.findIndex((l) => l.id === 'crate') > g.at) this.nextPlane = 2 * GUIDE.HOLD;
+    if (this.time - g.since > GUIDE.MAX) for (const s of this.players) s.lesson = Math.max(s.lesson!, g.at + 1);
+    if (g.okAt === Infinity && this.players.every((s) => s.lesson! > g.at)) g.okAt = this.time;
+    if (this.time > g.okAt + GUIDE.PRAISE && this.time > g.since + GUIDE.MIN) Object.assign(g, { at: g.at + 1, since: this.time, okAt: Infinity });
+  }
+
   private checkEnd() {
     if (this.horde) {
       if (this.horde.over) { this.finished = true; this.horde.saveBest(); }
@@ -725,6 +740,7 @@ export class Game {
     }
     if (this.kind === 'practice') {
       // Ha mindenki kész, kis szünet után vége
+      if (this.guide && this.countdown <= 0) this.updateGuide(this.guide);
       if (this.players.every((s) => s.lesson! >= this.lessons.length)) this.practiceDoneAt = Math.min(this.practiceDoneAt, this.time);
       if (this.time - this.practiceDoneAt > 2.5) this.finished = true;
       return;
@@ -1739,7 +1755,8 @@ export class Game {
       const { p } = s;
       if (!p.alive) continue;
       const done = s.lesson! >= n;
-      const text = done ? 'Kész! ✓' : `${s.lesson! + 1}/${n}  ${this.lessons[s.lesson!].text}`;
+      // Vezetett gyakorláson a feladat felül látszik, itt csak a név, és hogy megvan-e
+      const text = this.guide && !done ? s.name + (s.lesson! > this.guide.at ? ' ✓' : '') : done ? 'Kész! ✓' : `${s.lesson! + 1}/${n}  ${this.lessons[s.lesson!].text}`;
       const half = ctx.measureText(text).width / 2 + ppu * 0.1;
       const x = Math.max(half, Math.min(ctx.canvas.width - half, p.x * ppu));
       // Ha egy másik felirattal ütközne, fölé kerül
@@ -1891,7 +1908,7 @@ export class Game {
       ctx.fillStyle = '#fff';
       ctx.globalAlpha = n > 0 ? 0.4 + k * 0.6 : 1 + this.countdown / 0.6;
       ctx.shadowColor = '#fff'; ctx.shadowBlur = bp * 0.3;
-      ctx.fillText(n > 0 ? String(n) : 'Harc!', W / 2, ctx.canvas.height * 0.46);
+      ctx.fillText(n > 0 ? String(n) : this.kind === 'practice' ? 'Hajrá!' : 'Harc!', W / 2, ctx.canvas.height * 0.46);
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
       if (n > 0) {

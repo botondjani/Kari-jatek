@@ -1,6 +1,6 @@
 import { LEGENDS } from './legend';
 import { drawHat, isXmas } from './xmas';
-import { CLAPS, DUO_T, P, type Player, shieldCY, shieldR } from './player';
+import { CLAPS, DUO_T, P, type Player, POINT, shieldCY, shieldR } from './player';
 import { type WeaponKind, WEAPONS } from './weapons';
 import type { World } from './world';
 
@@ -23,7 +23,8 @@ export interface Pose {
   /** A fej sugara (alapból 0,11; óriásfejnél nagyobb). */
   headR?: number;
   /** Csúfolódó tánc (szemből): melyik (0 diszkó, 1 terpeszugrás, 2 csúfolódás, 3 csirketánc, 4 floss, 5 robottánc, 6 fejenpörgés;
-   *  ketten: 7 pacsi, 8 kánkán; győzelmi póz: 9 bicepsz, 10 meghajlás, 11 magasba emelt karok) és mióta; side: merre van a párja. */
+   *  ketten: 7 pacsi, 8 kánkán; győzelmi póz: 9 bicepsz, 10 meghajlás, 11 magasba emelt karok; bemutatkozás: 12 piruett,
+   *  13 léggitár, 14 hula, 15 kozáktánc, 16 oldalra mutat) és mióta; side: merre van a párja, vagy merre mutat. */
   dance?: { kind: number; t: number; side?: number };
   /** Tétlenkedés: melyik (0 nyújtózik, 1 toporog, 2 nézelődik, 3 fejet vakar), mennyire (0..1) és mióta. */
   idle?: { kind: number; k: number; t: number };
@@ -99,13 +100,20 @@ export function figureParts(p: Pose): Parts {
   // Kánkán: ütemenként másik láb rúg; meghajlás: lassan le, vissza
   const kickN = dk === 8 ? Math.floor(dn!.t * 2.5) : 0, kick = dk === 8 ? Math.sin((dn!.t * 2.5 - kickN) * Math.PI) : 0;
   const bow = dk === 10 ? Math.min(1, Math.max(0, 1.4 * Math.sin(dn!.t * 2.6 - 0.3))) : 0, hop = Math.abs(Math.sin(beat * 0.75));
+  // Bemutatkozó táncok: a végén (up) piruettnél és kitárt karoknál „tádá”, a hulánál és a kozáknál nagy ugrás
+  const dt = dn?.t ?? 0, tada = dk === 12 && (dt < 0.35 || dt > 1.85), turn = dk === 12 && !tada ? Math.cos((dt - 0.35) * Math.PI * 4) : 1;
+  const up = dk === 14 || dk === 15 ? Math.sin(Math.PI * Math.min(1, Math.max(0, (dt - 1.75) / 0.6))) : 0;
+  const hula = Math.max(-1, Math.min(1, 2.5 * Math.sin(dt * Math.PI * 1.7))), kz = Math.sin(dt * Math.PI * 3.4), pt = dk === 16 ? dn!.side ?? 1 : 0;
   const id = p.idle, ik = id ? id.k : 0;
-  const dSway = dk === 0 ? 0.06 * Math.sin(beat / 2) : dk === 2 ? 0.05 * Math.sin(beat * 2) : dk === 4 ? -0.09 * Math.sin(beat * 1.2) : 0;
+  const dSway = dk === 0 ? 0.06 * Math.sin(beat / 2) : dk === 2 ? 0.05 * Math.sin(beat * 2) : dk === 4 ? -0.09 * Math.sin(beat * 1.2)
+    : dk === 13 ? 0.04 * Math.sin(beat / 2) : dk === 14 ? -0.1 * hula * (1 - up) : pt ? -0.03 * pt + 0.015 * Math.sin(beat * 0.6) : 0;
   const dBob = dk === 1 ? -0.12 * jack : dk === 3 ? 0.07 * Math.abs(Math.sin(beat)) : dk === 5 ? 0.03 * (step % 2)
-    : dk === 7 ? -0.16 * dbl + 0.05 * lo : dk === 8 ? 0.03 * (1 - kick) : dk === 9 ? 0.05 + 0.03 * Math.sin(beat) : dk === 10 ? 0 : dk === 11 ? -0.12 * hop : dk >= 0 ? 0.04 * Math.abs(Math.sin(beat)) : 0;
+    : dk === 7 ? -0.16 * dbl + 0.05 * lo : dk === 8 ? 0.03 * (1 - kick) : dk === 9 ? 0.05 + 0.03 * Math.sin(beat) : dk === 10 ? 0 : dk === 11 ? -0.12 * hop
+    : dk === 12 ? (tada ? 0.02 : -0.02) : dk === 13 ? 0.05 + 0.03 * Math.abs(Math.sin(beat)) : dk === 14 ? 0.06 - 0.45 * up : dk === 15 ? 0.19 - 0.02 * Math.abs(kz) - 0.6 * up
+    : pt ? 0.02 + 0.03 * Math.abs(Math.sin(beat * 0.6)) : dk >= 0 ? 0.04 * Math.abs(Math.sin(beat)) : 0;
   // Fej: csirke bólogat, robot rángatja, csúfolódva billeg
   const headD = dk === 3 ? { x: 0.05 * Math.sin(beat * 2), y: -0.02 * Math.abs(Math.cos(beat * 2)) } : dk === 5 ? { x: 0.035 * ((step % 3) - 1), y: 0 }
-    : dk === 2 ? { x: 0.04 * Math.sin(beat * 2), y: 0 } : { x: 0, y: 0 };
+    : dk === 2 ? { x: 0.04 * Math.sin(beat * 2), y: 0 } : dk === 13 ? { x: 0.03, y: 0.05 * Math.abs(Math.sin(beat)) } : pt ? { x: 0.03 * pt, y: 0 } : { x: 0, y: 0 };
   const pk = p.punch ?? 0, tk = p.tackle ? p.tackle.k : 0, tkind = p.tackle ? p.tackle.kind : -1;
   const hip = { x: dSway, y: -0.455 + bob + dBob + p.crouch * 0.17 + p.push * [0.05, 0.04, -0.06, 0][pk] + breath * 0.5 };
   const tuck = p.tuck ?? 0, flail = p.flail ?? 0;
@@ -155,6 +163,12 @@ export function figureParts(p: Pose): Parts {
       else if (dk === 9) foot = { x: sgn * 0.17, y: 0 };
       else if (dk === 10) foot = { x: f * sgn * 0.07, y: 0 };
       else if (dk === 11) foot = { x: sgn * 0.13, y: -0.12 * hop };
+      // Piruett: egyik lábujjhegyen, a másik lábfej a térdnél; léggitár: széles terpesz; hula és kozák: a végén csillagugrás
+      else if (dk === 12) foot = !i ? { x: 0.02, y: 0 } : tada ? { x: -0.26, y: -0.02 } : { x: hip.x, y: hip.y + 0.25 };
+      else if (dk === 13) foot = { x: sgn * 0.2, y: !i && dt > 1.2 ? -0.08 * Math.max(0, Math.sin(beat)) : 0 };
+      else if (dk === 14) foot = mixV({ x: sgn * 0.12, y: -0.04 * Math.max(0, Math.sin(beat + i * Math.PI)) }, add(hip, sgn * 0.33, 0.24), up);
+      else if (dk === 15) foot = mixV(mixV({ x: sgn * 0.05, y: 0 }, { x: sgn * 0.46, y: -0.1 }, Math.max(0, sgn * kz)), add(hip, sgn * 0.36, 0.14), up);
+      else if (dk === 16) foot = { x: sgn * 0.13, y: -0.035 * Math.max(0, Math.sin(beat * 0.6 + i * Math.PI)) };
       else foot = { x: sgn * 0.12, y: dk === 0 ? (i ? -0.08 * Math.max(0, Math.sin(beat)) : 0) : -0.05 * Math.max(0, Math.sin(beat + i * Math.PI)) };
     }
     const [knee, end] = limb(hip, foot, THIGH, SHIN, front ? sgn : side);
@@ -234,6 +248,23 @@ export function figureParts(p: Pose): Parts {
         // Robottánc: derékszögű könyök, karonként más-más állás, ütemre átkattan
         const st = [{ x: 0.2, y: -0.17 }, { x: 0.36, y: 0 }, { x: 0.2, y: 0.2 }, { x: 0.12, y: -0.3 }][(step * (i ? 3 : 1) + i) % 4];
         h = { x: sh.x + sgn * st.x, y: sh.y + st.y };
+      } else if (dk === 12) {
+        // Piruett: a kezek a feje fölött összeérnek; előtte, utána széttárja
+        h = tada ? { x: sh.x + sgn * 0.34, y: sh.y - 0.12 } : { x: sh.x + sgn * 0.06, y: sh.y - 0.37 };
+      } else if (dk === 13) {
+        // Léggitár: az egyik kéz a nyakon csúszkál, a másik penget, közben egyszer nagy szélmalomkört ír le
+        const mill = dt > 1.15 && dt < 1.75 ? (dt - 1.15) / 0.6 : 0;
+        h = i ? (mill ? { x: sh.x - 0.36 * Math.sin(mill * Math.PI * 2), y: sh.y + 0.36 * Math.cos(mill * Math.PI * 2) } : { x: hip.x - 0.02, y: hip.y - 0.08 + 0.08 * Math.sin(beat * 2) })
+          : { x: sh.x + 0.33 - 0.05 * Math.sin(beat / 2), y: sh.y - 0.02 + 0.03 * Math.sin(beat / 2) };
+      } else if (dk === 14) {
+        // Hula: mindkét kéz ugyanarra az oldalra hullámzik; a végén a magasba
+        h = mixV({ x: sh.x + hula * (sgn * hula > 0 ? 0.35 : 0.2) , y: sh.y + 0.04 + 0.05 * Math.sin(beat * 1.5 + i * 1.5) }, { x: sh.x + sgn * 0.26, y: sh.y - 0.29 }, up);
+      } else if (dk === 15) {
+        // Kozáktánc: összefont karok; a végén a magasba
+        h = mixV({ x: sh.x - sgn * 0.12, y: sh.y + 0.12 + i * 0.04 }, { x: sh.x + sgn * 0.26, y: sh.y - 0.29 }, up);
+      } else if (dk === 16) {
+        // Mutat: az egyik kar oldalra nyújtva, ütemre bök, a másik csípőn
+        h = sgn === pt ? { x: sh.x + pt * (0.345 + 0.025 * Math.sin(beat * 0.6)), y: sh.y - 0.03 } : { x: hip.x - pt * 0.09, y: hip.y - 0.03 };
       } else {
         // Fejenpörgés: a kezek a fej mellett a földön (fejjel lefelé)
         h = { x: head.x + sgn * 0.2, y: head.y - hr * 0.5 };
@@ -247,7 +278,7 @@ export function figureParts(p: Pose): Parts {
 
   // Emelkedéskor kicsit megnyúlik
   const st = 1 + 0.07 * rise;
-  for (const l of lines) { l[1] *= st; l[3] *= st; }
+  for (const l of lines) { l[0] *= turn; l[2] *= turn; l[1] *= st; l[3] *= st; }   // a piruett a szélesség változásából látszik
   return { lines, back, head: { ...head, y: head.y * st }, hand: { x: hand.x, y: hand.y * st } };
 }
 
@@ -546,7 +577,7 @@ export function poseOf(p: Player): Pose {
     aimA: armAngle(p, a),
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
-    dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo ? p.facing : 1 } : undefined,
+    dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo || p.danceKind === POINT ? p.facing : 1 } : undefined,
     idle: idleOf(a), crown: p.crown, noHat: !p.hat,
     spin: a.spin, tuck: a.tuck, flail: a.flail,
     punch: a.punch, tackle: a.tk > 0.01 ? { kind: a.slideKind, k: a.tk } : undefined,

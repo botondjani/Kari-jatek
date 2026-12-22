@@ -14,6 +14,9 @@ export const DUO_GAP: Record<number, number> = { 7: 0.6, 8: 0.5 };
 export const DUO_T = 3, CLAPS = [0.4, 0.8, 1.25];
 /** Győzelmi pózok a meccs végén: 9 bicepsz, 10 meghajlás, 11 magasba emelt karok. */
 export const VICTORY = [9, 10, 11];
+/** Bemutatkozás az ajándékbontásnál: helyenként egy saját tánc (12 piruett, 13 léggitár, 14 hula csillagugrással, 15 kozáktánc),
+ *  utána oldalra mutat a következőre. */
+export const SOLO = 12, POINT = 16;
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
