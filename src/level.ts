@@ -73,8 +73,9 @@ export function seedPresets() {
     const had = loadNamed(p.name);
     if (!known) { if (!had) saveNamed(p.name, p.level); continue; }   // első alkalom (azonos nevű saját pályát nem ír felül)
     if (!had) continue;                                                // törölte: nem jön vissza
-    if (!p.prev.includes(levelSig(had))) saveNamed(`${p.name} (régi)`, had);
-    saveNamed(p.name, p.level);
+    const mine = !p.prev.includes(levelSig(had)), patched = mine ? p.patch?.(had) : null;
+    if (mine && !patched) saveNamed(`${p.name} (régi)`, had);
+    saveNamed(p.name, patched ?? p.level);
   }
   localStorage.setItem(SEEDED, JSON.stringify(seen));
 }

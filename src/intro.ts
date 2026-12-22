@@ -1,6 +1,7 @@
 /** Ajándékbontás és bemutató: együtt gombnyomásokkal kibontanak egy dobozt, kiugrik belőle a négy figura, rövid film mutatja
  *  meg, mi ez a játék, aztán név szerint, sorban mindenki X-szel csatlakozik (aki megnyomja, azé a név), bemutatkozik a saját
  *  táncával, és jön a gyakorlás (main.ts). */
+import { newBall } from './ball';
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
@@ -55,8 +56,8 @@ function tour(s: Stage, i: number, spots: Spot[], more: Partial<Controls> = {}) 
   return false;
 }
 
-/** A jobb oldali palánk a polcon áll. */
-const onShelf = (s: Stage) => s.g.hoops!.hoops[1].x - s.half > s.spot(POLC, 0)[0];
+/** A jobb oldali palánk a polcon áll (és marad előtte hely nekifutni). */
+const onShelf = (s: Stage) => s.g.hoops!.hoops[1].x - s.half > s.spot(POLC, 0)[0] + 0.8;
 
 const FILM: Scene[] = [
   { // Futás, ugrás a bútorokon, falugrás a gödörből
@@ -109,7 +110,7 @@ const FILM: Scene[] = [
     frames: 150, text: `${GAME_KINDS.length - 1} különböző játék van benne!`, tag: '⚽ Foci', kind: 'soccer', cast: () => family().map((m, i) => ({ ...m, team: i % 2, color: COLORS[i % 2] })),
     setup: (s) => {
       at(s, 0, [VITRIN, 0.15]); at(s, 1, [JOBB_ALSO, 0.6], -1); at(s, 2, [KALYHA, 0.6]); at(s, 3, [POLC, 0.9], -1);
-      const [x, y] = s.spot(VITRIN, 0.38); s.g.soccer!.ball = { x: x + s.half, y: y - 0.3, px: x + s.half, py: y - 0.3, from: null, at: s.g.time };
+      const [x, y] = s.spot(VITRIN, 0.38); s.g.soccer!.ball = newBall(x + s.half, y - 0.3, s.g.time);
     },
     run: (s, n) => {
       if (n < 60) s.hold(0, { fire: n === 24 }); else s.dance(0);
@@ -135,11 +136,11 @@ const FILM: Scene[] = [
     frames: 120, tag: '🏀 Kosárlabda', kind: 'hoops',
     setup: (s) => {
       at(s, 0, onShelf(s) ? [POLC, 0.03] : [VITRIN_FOLOTT, 0.2]); at(s, 1, [KAPU, 0.1], -1); at(s, 2, [VITRIN, 0.3]); at(s, 3, [POLC, onShelf(s) ? 0.9 : 0.3], -1);
-      const p = s.p[0]; s.g.hoops!.ball = { x: p.x, y: p.y - 0.6, px: p.x, py: p.y - 0.6, holder: p, from: null, at: s.g.time };
+      s.g.hoops!.spawnBall(s.p[0]);
     },
     run: (s, n) => {
       const p = s.p[0], d = s.g.hoops!.hoops[1].x - p.x, shelf = onShelf(s);
-      s.hold(0, { moveX: n < 60 && d > 0.15 ? Math.min(1, d) : 0, jump: !shelf && s.x(0) > s.spot(VITRIN_FOLOTT, 0.8)[0] && p.grounded && n < 50 });
+      s.hold(0, { moveX: n < 60 && d > 0.15 ? Math.min(1, d) : 0, jump: !shelf && n < 60 && (p.grounded ? s.x(0) > s.spot(VITRIN_FOLOTT, 0.8)[0] : d > 2.5 && p.vy < 0) });
       if (shelf && p.grounded && d < 2.2 && s.g.hoops!.holder === p) p.vy = -15;
       s.hold(1, { jump: n > 26 && n < 44 });
       if (n > 10) s.go(2, KAPU, 0.2); if (n > 20 && !shelf) s.go(3, POLC, 0.05);

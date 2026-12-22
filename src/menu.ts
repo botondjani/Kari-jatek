@@ -9,7 +9,8 @@ export class Nav {
   el: HTMLElement | null = null;
   /** Ide kerül a kijelölés, ha a kijelölt elem eltűnik (pl. + Robot, ha betelt a létszám). */
   private home: HTMLElement | null = null;
-  constructor(private root: HTMLElement, private onFocus?: (el: HTMLElement) => void) {
+  /** extra: a közös beállítás-sáv, felfelé lépve az is elérhető. */
+  constructor(private root: HTMLElement, private onFocus?: (el: HTMLElement) => void, private extra?: HTMLElement) {
     // Egérrel rámutatva is oda kerül a kijelölés (a leírás is követi); csak valódi mozgásra,
     // hogy képernyőváltáskor az álló egér alatti gomb ne vegye el
     root.addEventListener('mousemove', (e) => {
@@ -18,7 +19,7 @@ export class Nav {
     });
   }
 
-  items() { return [...this.root.querySelectorAll<HTMLElement>('[data-nav]')].filter((e) => e.offsetParent !== null); }
+  items() { return [this.root, this.extra].flatMap((r) => (r ? [...r.querySelectorAll<HTMLElement>('[data-nav]')] : [])).filter((e) => e.offsetParent !== null); }
 
   focus(el: HTMLElement | null, scroll = true) {
     this.el?.classList.remove('focus');
@@ -73,7 +74,7 @@ export class Nav {
 }
 
 /** anyStart: bárki megnyomta az OPTIONS-t (szünet); a többi csak az engedélyezett forrásoktól. */
-export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; anyStart: boolean; alt: boolean; edit: boolean }
+export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; anyStart: boolean; edit: boolean }
 
 /**
  * A kontrollerek menügombjai: csak a lenyomás pillanata számít; nyomva tartott irány ismétel.
@@ -88,7 +89,7 @@ export class Pad {
   reset() { for (const s of this.sources) this.prev.set(s, s.read()); this.dir = ''; }
 
   read(allowed: (s: InputSource) => boolean): MenuPress {
-    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, anyStart: false, alt: false, edit: false };
+    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, anyStart: false, edit: false };
     let dx = 0, dy = 0;
     for (const s of this.sources) {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
@@ -98,7 +99,6 @@ export class Pad {
       if (c.jump && !p.jump) m.ok = true;
       if (c.back && !p.back) m.back = true;
       if (c.start && !p.start) m.start = true;
-      if (c.slide && !p.slide) m.alt = true;
       if (c.drop && !p.drop) m.edit = true;
       if (Math.abs(c.moveX) > 0.5) dx = Math.sign(c.moveX);
       else if (c.up) dy = -1;

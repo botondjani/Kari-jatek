@@ -47,6 +47,8 @@ let first = false;
 let teach: Teach | null = null;
 /** Behangolás: pályaválasztás és szerkesztés után ide tér vissza. */
 let tuning: Screen | null = null;
+/** Meccs utáni gyors váltás: csak a játékot vagy a pályát választják, és rögtön indul (a többi marad, ahogy volt). */
+let quick = false;
 /** Mikor léptünk a képernyőre (a meccs végén nyomkodott gomb ne lépjen rögtön tovább). */
 let enteredAt = 0;
 const justEntered = () => performance.now() - enteredAt < 1200;
@@ -61,11 +63,11 @@ const picker = new LevelPicker(
 const $ = (id: string) => document.getElementById(id)!;
 /** Kijelölés képernyőnként; a játékleírás a kijelölt kártyát követi. */
 const navs: Partial<Record<Screen, Nav>> = {
-  lobby: new Nav($('lobby')), games: new Nav($('games'), (el) => lobby.describe(el.dataset.game)), setup: new Nav($('setup')),
-  levels: new Nav($('levels')), results: new Nav($('results')),
-  cup: new Nav($('cup')), podium: new Nav($('podium')),
+  lobby: new Nav($('lobby'), undefined, $('corner')), games: new Nav($('games'), (el) => lobby.describe(el.dataset.game), $('corner')), setup: new Nav($('setup'), undefined, $('corner')),
+  levels: new Nav($('levels'), undefined, $('corner')), results: new Nav($('results'), undefined, $('corner')),
+  cup: new Nav($('cup'), undefined, $('corner')), podium: new Nav($('podium'), undefined, $('corner')),
 };
-const pauseNav = new Nav($('pause'));
+const pauseNav = new Nav($('pause'), undefined, $('corner'));
 /** Hova kerül a kijelölés, amikor a képernyőre lépünk. */
 const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
   lobby: () => $('lobbyStart'), games: () => document.querySelector<HTMLElement>('#gameGrid .active'), setup: () => $('setupNext'),
@@ -77,11 +79,23 @@ function afterPlayers() {
   setScreen('levels');
 }
 function back() {
+  // Gyors váltásból a rendes menübe (a pályáról a játékokhoz)
+  if (quick) { quick = false; setScreen('games'); return; }
   if (tuning && screen === 'levels') { setScreen(tuning); return; }
-  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', levels: 'lobby', results: 'lobby', cup: 'levels', podium: 'games' };
+  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', levels: 'lobby', results: 'games', cup: 'levels', podium: 'games' };
   if (to[screen]) setScreen(to[screen]!);
 }
-document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { cup = null; lobby.pick(b.dataset.game as Pick); setScreen('setup'); }));
+document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => pickGame(b.dataset.game as Pick)));
+/** Játék választása: rendesen jönnek a további lépések; gyors váltásnál rögtön indul, ha így indulhat. */
+function pickGame(k: Pick) {
+  cup = null; lobby.pick(k);
+  if (!quick) { setScreen('setup'); return; }
+  if (!level || !lobby.roster.length || lobby.teamsProblem() || (lobby.settings.cup && lobby.roster.length < 2)) { quick = false; setScreen('lobby'); return; }
+  if (lobby.settings.cup) openCup(); else startMatch();
+}
+/** Meccs után vagy közben: másik játék (ugyanazokkal, ugyanitt) vagy másik pálya (ugyanaz a játék). */
+function switchTo(s: 'games' | 'levels') { quick = lobby.roster.length > 0 && !!level; if (s === 'games') cup = null; setScreen(s); }
+function toMenu() { quick = false; cup = null; setScreen('games'); }
 editor.onDone = (name) => { if (tuning && name) setLastLevelName(name); setScreen(tuning ?? 'levels'); };
 editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
@@ -110,6 +124,9 @@ function setScreen(s: Screen) {
   if (s !== 'levels' && s !== 'edit') tuning = null;
   document.body.classList.toggle('tuning', !!tuning);
   if (s !== 'match') first = false;
+  if (s !== 'games' && s !== 'levels' && s !== 'edit') quick = false;
+  document.body.classList.toggle('quick', quick);
+  $('gamesSub').textContent = quick ? `Másik játék: rögtön indul, ugyanazokkal, ugyanitt (${lastLevelName() ?? 'ezen a pályán'})` : 'Mit játsszunk?';
   lobby.plain = s === 'intro' || first;
   teach?.dispose(); teach = null;
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
@@ -200,6 +217,7 @@ function showResults() {
   title.style.color = r.color;
   document.getElementById('resultSub')!.textContent = r.sub ?? '';
   document.getElementById('results')!.classList.toggle('coop', !!r.coop);   // együtt játszottak: nincs helyezés
+  document.getElementById('results')!.classList.toggle('skill', !!GAMES[game!.kind].skill);   // itt a kiütés nem számít
   document.getElementById('resultRows')!.innerHTML = r.rows.map((x) =>
     `<tr><td>${x.place}.</td><td style="color:${x.color}">${esc(x.name)}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.score}</td><td class="wins">${wins[x.name] ?? 0}</td></tr>`).join('');
   document.getElementById('resultScoreHead')!.textContent = r.scoreLabel;
@@ -221,20 +239,21 @@ const click = (id: string, fn: () => void) => {
 click('menuBtn', () => { if (screen === 'match' && !paused) togglePause(); });
 click('pResume', () => { if (paused) togglePause(); });
 click('pRestart', () => startMatch());
-click('pLevels', () => setScreen('levels'));
-click('pGames', () => setScreen('games'));
-click('pLobby', () => setScreen('lobby'));
+click('pLevels', () => switchTo('levels'));
+click('pGames', () => switchTo('games'));
+click('pMenu', toMenu);
 // Eredmény után
 click('rAgain', () => { if (screen === 'results') startMatch(); });
-click('rLevels', () => setScreen('levels'));
-click('rGames', () => setScreen('games'));
-click('rLobby', () => setScreen('lobby'));
+click('rLevels', () => switchTo('levels'));
+click('rGames', () => switchTo('games'));
+click('rMenu', toMenu);
 // Kupa, ajándékbontás
 click('cupGo', () => { if (screen === 'cup') startMatch(); });
 click('cupLevel', () => setScreen('levels'));
 click('cupPlayers', () => setScreen('lobby'));
 click('podAgain', () => { if (podium?.ready) { cup = null; openCup(); } });
-click('podGames', () => { if (podium?.ready) { cup = null; setScreen('games'); } });
+click('podGames', () => { if (podium?.ready) switchTo('games'); });
+click('podMenu', () => { if (podium?.ready) toMenu(); });
 click('gift', () => setScreen('intro'));
 const tune = () => { tuning = screen; setScreen('levels'); };
 click('tune', tune);
@@ -273,7 +292,7 @@ function step(dt: number) {
     case 'games':
       lobby.autoJoin();
       move(nav, m);
-      if (m.start && lobby.hasLast) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
+      if (quick && m.back) back(); else if (m.start && lobby.hasLast && !quick) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
       return;
     case 'levels':
       move(nav, m);
@@ -286,7 +305,7 @@ function step(dt: number) {
       return;
     case 'results':
       move(nav, m);
-      if (m.start) startMatch(); else if (m.alt) setScreen('levels'); else if (m.back) setScreen('lobby'); else if (m.ok) nav!.activate();
+      if (m.start) startMatch(); else if (m.back) toMenu(); else if (m.ok) nav!.activate();
       return;
     case 'cup':
       if (justEntered()) return;
@@ -346,22 +365,19 @@ if (lightsSupported) {
 } else lightsBtn.hidden = true;
 
 initAudio();
-const muteBtns = [document.getElementById('mute')!, document.getElementById('pMute')!];
-const updateMuteBtn = (m: boolean) => { for (const b of muteBtns) b.textContent = m ? 'Ki' : 'Be'; };
+const updateMuteBtn = (m: boolean) => { $('mute').textContent = m ? 'Ki' : 'Be'; };
 updateMuteBtn(isMuted());
-for (const b of muteBtns) b.onclick = () => { b.blur(); updateMuteBtn(toggleMute()); };
-const musicBtns = [document.getElementById('music')!, document.getElementById('pMusic')!];
-const updateMusicBtn = () => { for (const b of musicBtns) b.textContent = isMusicOn() ? 'Be' : 'Ki'; };
+click('mute', () => updateMuteBtn(toggleMute()));
+const updateMusicBtn = () => { $('music').textContent = isMusicOn() ? 'Be' : 'Ki'; };
 updateMusicBtn();
-for (const b of musicBtns) b.onclick = () => { b.blur(); toggleMusic(); updateMusicBtn(); };
+click('music', () => { toggleMusic(); updateMusicBtn(); });
 const xmasBtn = document.getElementById('xmas')!, title = $('hello');
 const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
 updateXmas();
 xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
-const hlBtns = [$('highlights'), $('pHighlights')];
-const updateHl = () => { for (const b of hlBtns) b.textContent = isHighlights() ? 'Be' : 'Ki'; };
+const updateHl = () => { $('highlights').textContent = isHighlights() ? 'Be' : 'Ki'; };
 updateHl();
-for (const b of hlBtns) b.onclick = () => { b.blur(); toggleHighlights(); updateHl(); };
+click('highlights', () => { toggleHighlights(); updateHl(); });
 
 document.querySelectorAll<HTMLButtonElement>('[data-act="fullscreen"]').forEach((b) => { b.onclick = () => { b.blur(); fullscreen(); }; });
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -384,8 +400,7 @@ addEventListener('keydown', (e) => {
     if (screen === 'edit') editor.done();
     else if (screen === 'match') togglePause();
     else back();
-  } else if (e.code === 'KeyL' && screen === 'results') setScreen('levels');
-  else if (e.code === 'KeyP' && screen === 'match') togglePause();
+  } else if (e.code === 'KeyP' && screen === 'match') togglePause();
   else if (e.code === 'KeyM') updateMuteBtn(toggleMute());
   else if (e.code === 'KeyN') { toggleMusic(); updateMusicBtn(); }
   else if (e.code === 'KeyL' && game) { showSolid = !showSolid; updateLinesBtn(); }

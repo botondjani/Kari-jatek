@@ -18,6 +18,10 @@ export const VICTORY = [9, 10, 11];
  *  utána oldalra mutat a következőre. */
 export const SOLO = 12, POINT = 16;
 
+/** Egyszeri mozdulatok (csak látvány): foci, kosár, öröm; mennyi ideig tartanak. */
+export const ACTS = { kick: 0.3, volley: 0.42, bicycle: 0.55, header: 0.35, shoot: 0.45, cheer: 0.7, dunk0: 0.65, dunk1: 0.7, dunk2: 0.75 };
+export type Act = keyof typeof ACTS;
+
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
   R: 0.2,          // test sugara (kapszula)
@@ -37,6 +41,8 @@ export const P = {
   WALLJUMP_VX: 7.5,
   WALLJUMP_VY: 12.5,
   WALLJUMP_LOCK: 0.18,
+  /** Dupla ugrás (a levegőben még egy, kisebb): ~1,4 karaktermagasság. */
+  AIRJUMP_V: 10.5,
   COYOTE: 0.1,
   BUFFER: 0.12,
   POP: 0.3,
@@ -47,6 +53,8 @@ export const P = {
   INVULN: 3.0,
   /** Fagyás (hógolyótól): ennyi egységet enged fel másodpercenként. */
   FROST_DECAY: 0.25,
+  /** A második hógolyótól ennyivel lassul (találatonként), legfeljebb ennyire. */
+  FROST_SLOW: 0.15, FROST_MIN: 0.6,
   LIVES: 3,
   PUSH_CD: 0.6,
   PUSH_ANIM: 0.15,
@@ -99,6 +107,8 @@ export class Player {
   groundOneway = false;
   /** Falérintés: a fal normáljának iránya (+1: bal oldali fal, -1: jobb oldali), 0 ha nincs. */
   wallDir = 0;
+  /** Van-e még levegőben ugrása (földet vagy falat érve újra lesz). */
+  airJump = true;
   facing = 1;
   phase = 0;
   alive = false;
@@ -178,6 +188,11 @@ export class Player {
   crown = false;
   /** A tánc kezdetén már nyomta a kart: addig nem szakítja meg vele, amíg el nem engedi. */
   private danceHeld = false;
+  /** Egyszeri mozdulat: melyik, mióta (ha letelt, null), és hányadik (a rajzolás ebből veszi észre az újat). */
+  doing: Act | null = null;
+  doingT = 0;
+  /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel. */
+  carry: { x: number; y: number; two: boolean } | null = null;
   /** Ebben a lépésben kezdett táncolni. */
   danced = false;
   private prevTaunt = false;
@@ -193,6 +208,8 @@ export class Player {
   /** Egységnyi célzási irány; ha nem céloz, a nézési irány. */
   aimX = 1; aimY = 0;
   aiming = false;
+  /** Magától céloz egy ellenfélre (a jobb kar nincs kitérítve). */
+  assisted = false;
   /** Ebben a lépésben lő a fegyverrel. */
   firing = false;
   /** Hányszor lőtt, dobott vagy csapott (a rajz ebből veszi észre). */
@@ -236,10 +253,14 @@ export class Player {
     this.windup = this.kick = 0;
     this.tackle = this.down = 0;
     this.lastHitBy = null;
-    this.frost = 0;
+    this.frost = 0; this.airJump = true; this.doing = null; this.carry = null;
     this.shield = 0; this.pull = this.climb = null; this.dance = 0;
     this.hat = true;
   }
+
+  /** Mozdulat indítása (a fontosabbat, pl. rúgást, az öröm nem szakítja félbe). */
+  act(a: Act) { if (a === 'cheer' && this.doing && this.doing !== 'shoot') return; this.doing = a; this.doingT = 0; }
+  stopAct() { this.doing = null; }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
   hurt(dmg: number, kx: number, ky: number, stun: number): boolean {
@@ -292,7 +313,8 @@ export class Player {
   /** Épp átesik az átjárható platformon (lefelé + ugrás). */
   get dropping() { return this.drop > 0; }
 
-  get sliding() { return !this.grounded && this.wallDir !== 0 && this.vy > 0; }
+  /** Falon csúszik (lecsapás vagy mászóhorog közben nem: olyankor elsuhan a fal mellett). */
+  get sliding() { return !this.grounded && !this.pound && !this.climb && this.wallDir !== 0 && this.vy > 0; }
 
   update(c: Controls, w: World, dt: number) {
     this.pushing = false;
@@ -306,6 +328,7 @@ export class Player {
     this.landed = 0;
     this.bounced = null;
     this.gripping = false;
+    if (this.doing && (this.doingT += dt) > ACTS[this.doing]) this.doing = null;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
@@ -412,7 +435,7 @@ export class Player {
       let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) * m.grip : P.ACC_AIR;
       if (this.lock > 0 || this.pound) acc *= 0.25;
       if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 * m.grip : 0;
-      this.vx = approach(this.vx, c.moveX * P.RUN * this.speed, acc * dt);
+      this.vx = approach(this.vx, c.moveX * P.RUN * this.speed * Math.max(P.FROST_MIN, 1 - P.FROST_SLOW * Math.max(0, this.frost - 1)), acc * dt);
       if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
     }
     if (!this.aiming) { this.aimX = this.facing; this.aimY = 0; }
@@ -450,6 +473,10 @@ export class Player {
         this.facing = this.lastWallDir;
         this.lock = P.WALLJUMP_LOCK;
         jumped = true; this.jumped = 2;
+      } else if (this.airJump && this.vy > -P.AIRJUMP_V * m.jump && this.lock <= 0 && this.down <= 0 && !this.pull && !this.climb && (this.buffer <= dt || !this.nearFooting(w))) {
+        // Dupla ugrás (gyorsabb emelkedést, pl. ugródeszka után, nem fékez le); ha épp földet vagy falat ér, inkább az előre megnyomott rendes ugrás (falugrás) jön
+        this.vy = -P.AIRJUMP_V * m.jump; jumped = true; this.jumped = 4; this.airJump = false;
+        if (c.moveX) { if (this.vx * Math.sign(c.moveX) < P.RUN * 0.7) this.vx = c.moveX * P.RUN * 0.7 * this.speed; this.facing = Math.sign(c.moveX); }
       }
       if (jumped) { this.jumps++; this.jumpKind = this.jumped; this.buffer = this.coyote = this.wallCoyote = 0; this.canCut = true; this.grounded = false; this.tackle = 0; }
     }
@@ -477,6 +504,7 @@ export class Player {
       if (!this.grounded) { this.x = sx; this.y = sy; this.vx = svx; this.vy = svy; this.wallDir = swd; }
     }
 
+    if (this.grounded || this.wallDir) this.airJump = true;
     if (!wasGrounded && this.grounded) this.landed = vyBefore;
     if (this.pound && this.grounded) { this.pound = false; this.slammed = 2; this.swing = P.SWING; }
     // Ugródeszka: aki ráér, felpattan (a teljes magasságra, akár nyomja az ugrást, akár nem)
@@ -497,6 +525,13 @@ export class Player {
     this.alive = false;
     this.lives--;
     this.respawnTimer = P.RESPAWN;
+  }
+
+  /** Mindjárt földet vagy falat ér (az előre megnyomott ugrás arra vár). */
+  private nearFooting(w: World) {
+    const ahead = Math.sign(this.vx) * (P.R + 0.3);
+    return w.segs.some((s) => (this.vy > 0 && s.walkable && closestSegSeg(this.x, this.y, this.x, this.y + 0.2 + this.vy * 0.06, s.ax, s.ay, s.bx, s.by).d2 < 1e-6)
+      || (s.kind === 'solid' && !s.walkable && ahead !== 0 && closestSegSeg(this.x, this.y - 0.5, this.x + ahead, this.y - 0.5, s.ax, s.ay, s.bx, s.by).d2 < 1e-6));
   }
 
   private collide(w: World, prevY: number) {

@@ -11,7 +11,11 @@ import { listenSfx, type Name, play, type PlayOpts, sfx } from './sfx';
 /** Legfeljebb ennyi jelenet (a döntővel együtt). */
 export const MAX_CLIPS = 5;
 /** Ennyi játékidőt őriz (mp); egy jelenet az első ütés előtt PRE-vel kezdődik, és az utolsó esemény után POST-ig tart. */
-const KEEP = 8, PRE = 1.35, POST = 0.8, POST_FINAL = 1.1;
+const KEEP = 12, PRE = 1.7, PRE_MULTI = 2.3, POST = 1, POST_FINAL = 1.3;
+/** Gólnál, kosárnál tovább tart: látszik a háló és az ünneplés is. */
+const POST_BALL = 1.6;
+/** A kamerarugó keménysége: ennyivel (2 / STIFF mp) előre is néz, így nem marad le a szereplőkről. */
+const STIFF = 8;
 /** Az ütésnél ennyi ideig (valódi mp) áll a kép; két jelenet közt ennyi ideig tart az átkötés. */
 const FREEZE = 0.16, WIPE = 0.8;
 /** Csak ezután lehet továbbnyomni (hogy a meccs végén nyomkodott gomb ne ugorja át). */
@@ -51,6 +55,9 @@ export class Replay {
   private hits = 0;
   private wipe = 0;
   private cam: Cam = { x: 0, y: 0, z: 1, roll: 0 };
+  /** A kamera sebessége (lágyan indul és áll meg), és az ütésnél a pillanatnyi ráközelítés (gyorsan lecseng). */
+  private camV: Cam = { x: 0, y: 0, z: 0, roll: 0 };
+  private punch = 0;
 
   get playing() { return this.at >= 0; }
   get clip(): Clip | null { return this.clips[this.at] ?? null; }
@@ -86,7 +93,7 @@ export class Replay {
   private collect(game: Game, all = false) {
     for (const p of game.plays.splice(0)) if (p.final || (on && p.score >= BAR)) this.pending.push(p);
     this.pending = this.pending.filter((p) => {
-      const to = p.end + (p.final ? POST_FINAL : POST);
+      const to = p.end + (p.moments.at(-1)?.on === 'ball' ? POST_BALL : p.final ? POST_FINAL : POST);
       if (game.time < to && !all) return true;
       this.keep(p, Math.min(to, game.time));
       return false;
@@ -94,7 +101,7 @@ export class Replay {
   }
 
   private keep(play: Play, to: number) {
-    const from = Math.max(play.moments[0].t - PRE, to - KEEP + 0.1);
+    const from = Math.max(play.moments[0].t - (play.moments.length > 1 ? PRE_MULTI : PRE), to - KEEP + 0.1);
     // Egymásba lógó jelenetekből (pl. dupla, majd tripla) a jobbik marad; a döntő mindig
     const worth = (p: Play) => (p.final ? 1e9 : p.score);
     const over = this.clips.filter((c) => c.to - POST > from && c.from < to);
@@ -127,7 +134,7 @@ export class Replay {
     this.at = i;
     const c = this.clips[i];
     this.t = c.from; this.real = 0; this.hold = 0; this.since = 9; this.hits = 0;
-    this.cam = this.target();
+    this.cam = this.target(); this.camV = { x: 0, y: 0, z: 0, roll: 0 }; this.punch = 0;
   }
 
   /** Továbbnyomás a következő jelenetre. */
@@ -178,53 +185,61 @@ export class Replay {
         // Az ütés pillanata: megáll, felvillan, rezdül egyet a kamera
         this.t = ms[this.hits++].t;
         this.hold = FREEZE; this.since = 0;
-        this.cam.z *= 1.1;
+        this.punch = 1;
       }
       if (this.t >= c.to && !this.wipe) this.cut();
     }
-    const g = this.target(), k = 1 - Math.exp(-dt * 7);
-    for (const q of ['x', 'y', 'z', 'roll'] as const) this.cam[q] = mix(this.cam[q], g[q], k);
+    // Rugalmas követés, túllendülés nélkül (kritikusan csillapított rugó): nem rándul, amikor új célpontra vált
+    const W = STIFF, g = this.target(Math.min(c.to, this.t + (this.hold > 0 ? 0 : (2 / W) * this.speed()))), e = Math.exp(-W * dt);
+    for (const q of ['x', 'y', 'z', 'roll'] as const) {
+      const d = this.cam[q] - g[q], n = (this.camV[q] + W * d) * dt;
+      this.camV[q] = (this.camV[q] - W * n) * e;
+      this.cam[q] = g[q] + (d + n) * e;
+    }
+    this.punch *= Math.exp(-dt * 6);
     return false;
   }
 
   /** Hol van a szereplő a t időben (ha már nem látszik, ahol utoljára látszott). */
-  private where(key: unknown): [number, number] | null {
+  private where(key: unknown, t: number): [number, number] | null {
     const fs = this.clip!.frames;
-    let i = this.index();
+    let i = this.index(t);
     while (i > 0 && !fs[i].at(key)) i--;
     return fs[i].at(key);
   }
 
   /** A lejátszás helyéhez tartozó képkocka (a t előtti utolsó). */
-  private index() {
+  private index(t = this.t) {
     const fs = this.clip!.frames;
     let lo = 0, hi = fs.length - 1;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fs[m].t <= this.t) lo = m; else hi = m - 1; }
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fs[m].t <= t) lo = m; else hi = m - 1; }
     return lo;
   }
 
   /** Hová nézzen most a kamera: a soron következő (vagy épp megtörtént) pillanat szereplőire. */
-  private target(): Cam {
+  private target(t = this.t): Cam {
     const w = this.game!.world, ms = this.clip!.play.moments;
-    const m = ms.find((q) => this.t < q.t + 0.3) ?? ms[ms.length - 1], d = this.t - m.t;
-    const spot: [number, number] = [m.x, m.y], a = (m.by && this.where(m.by)) ?? spot, b = (m.on && this.where(m.on)) ?? spot;
+    const m = ms.find((q) => t < q.t + 0.3) ?? ms[ms.length - 1], d = t - m.t;
+    const spot: [number, number] = [m.x, m.y], a = (m.by && this.where(m.by, t)) ?? spot, b = (m.on && this.where(m.on, t)) ?? spot;
     let x: number, y: number, z: number;
     const near = smooth((d + 0.75) / 0.6);   // 0: még messze az ütés, 1: ott vagyunk
     const after = smooth((d - 0.12) / 0.5);
     if (m.kind === 'ranged') {
       // Lövés: a lövőtől indul, és a lövedékkel megy át az áldozatra
-      const k = smooth((d + 0.7) / 0.6);
-      x = mix(a[0], b[0], k); y = mix(a[1], b[1], k);
-      z = mix(mix(2, 2.7, near), 1.9, after);
+      // (a végén kinyílik, hogy a lövő is látszódjon, ne csak az üres hely)
+      const k = smooth((d + 0.7) / 0.6), open = smooth((d - 0.3) / 0.4) * (m.by ? 1 : 0), far = Math.hypot(a[0] - b[0], (a[1] - b[1]) * 1.6);
+      x = mix(a[0], b[0], k - 0.5 * open); y = mix(a[1], b[1], k - 0.5 * open);
+      z = mix(mix(mix(2, 2.7, near), 1.9, after), Math.max(1, Math.min(2, w.W / (far * 1.25 + 4.5))), open);
     } else if (m.kind === 'ball') {
       // Gól, kosár: a labdával megy, aztán vissza az ünneplő szerzőre
-      const k = smooth((d - 0.35) / 0.4), q = d < 0 ? b : spot;
+      const k = smooth((d - 0.35) / 0.4), q = d < 0 ? [mix(b[0], a[0], 0.3), mix(b[1], a[1], 0.3)] : spot;
       x = mix(q[0], a[0], m.by ? k : 0); y = mix(q[1], a[1], m.by ? k : 0);
       z = mix(1.7, 2.6, near);
     } else {
       // Közelharc: mindkettőjük a képen, ütés után az elrepülő áldozattal; kalapácsnál az ugrót követi
-      const k = m.kind === 'slam' && d < 0 ? 0.15 : mix(0.5, 0.9, after);
-      const far = Math.hypot(a[0] - b[0], (a[1] - b[1]) * 1.6), fit = w.W / (far * 1.25 + 4.5);
+      const far = Math.hypot(a[0] - b[0], (a[1] - b[1]) * 1.6);
+      // Ha nem férnek el együtt, a támadóval megy, és csak odaérve kerül középre a másik is
+      const k = m.kind === 'slam' && d < 0 ? 0.15 : mix(Math.min(0.5, (w.W * 0.26) / Math.max(1e-3, far)), 0.9, after), fit = w.W / (far * 1.25 + 4.5);
       x = mix(a[0], b[0], k); y = mix(a[1], b[1], k);
       z = m.kind === 'slam' ? mix(2.3, 3, near) : mix(1.7, 3.2, near);
       z = mix(Math.min(z, m.kind === 'slam' ? z : Math.max(1.5, fit)), 2, after);
@@ -243,7 +258,7 @@ export class Replay {
     const W = ctx.canvas.width, H = ctx.canvas.height, ppu = this.game.world.ppu, i = this.index();
     const f = c.frames[i], g = c.frames[Math.min(i + 1, c.frames.length - 1)];
     ctx.save();
-    const { x, y, z, roll } = this.cam;
+    const { x, y, roll } = this.cam, z = this.cam.z * (1 + 0.08 * this.punch);
     ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.rotate(roll); ctx.translate(-x * ppu, -y * ppu);
     playFrame(ctx, f, g, g.t > f.t ? Math.max(0, Math.min(1, (this.t - f.t) / (g.t - f.t))) : 0, z);
     ctx.restore();
@@ -258,8 +273,8 @@ export class Replay {
     // Ütés: villanás és a kép széléről befutó vonalak
     if (this.since < 0.3) {
       const k = 1 - this.since / 0.3;
-      ctx.fillStyle = `rgba(255,255,255,${0.3 * k * k})`; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = `rgba(255,255,255,${0.55 * k})`;
+      ctx.fillStyle = `rgba(255,255,255,${0.18 * k * k})`; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.45 * k;
       const R = Math.hypot(W, H) / 2;
       ctx.beginPath();
       for (let i = 0; i < 26; i++) {
@@ -268,8 +283,12 @@ export class Replay {
         ctx.lineTo(W / 2 + Math.cos(a - w) * R * 1.1, H / 2 + Math.sin(a - w) * R * 1.1);
         ctx.lineTo(W / 2 + Math.cos(a + w) * R * 1.1, H / 2 + Math.sin(a + w) * R * 1.1);
       }
-      ctx.fill();
+      ctx.fill(); ctx.globalAlpha = 1;
     }
+    // A kép széle felé sötétedik: a figyelem a jeleneten marad
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, Math.hypot(W, H) * 0.52);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     if (vis < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - vis})`; ctx.fillRect(0, 0, W, H); }
     // Mozivászon-sávok, bennük a fejléc
     const bar = u * 9 * smooth(this.at ? 1 : this.real / 0.4);

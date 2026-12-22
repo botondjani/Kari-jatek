@@ -3,8 +3,8 @@ import { claimPressed, type Ds4, hexToRgb, MATCH_MS } from './lights';
 
 const DEAD = 0.25;
 const AIM_DEAD = 0.35;
-// Standard elrendezés (PS4): 0 X, 1 ○, 2 □, 3 △, 4 L1, 7 R2, 9 Options, 12–15 D-pad fel/le/bal/jobb
-const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r2: 7, options: 9, up: 12, down: 13, left: 14, right: 15 };
+// Standard elrendezés (PS4): 0 X, 1 ○, 2 □, 3 △, 4 L1, 5 R1, 6 L2, 7 R2, 9 Options, 12–15 D-pad fel/le/bal/jobb
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, options: 9, up: 12, down: 13, left: 14, right: 15 };
 
 /** PS4 kontroller a Gamepad API-n át; rezgés is, fénycsík a lights modulon át. */
 export class GamepadSource implements InputSource {
@@ -38,7 +38,8 @@ export class GamepadSource implements InputSource {
     if (m < AIM_DEAD) aimX = aimY = 0; else { aimX /= m; aimY /= m; }
     return {
       moveX, moveY, aimX, aimY,
-      jump: btn(B.cross), slide: btn(B.square),
+      // Ugrás és becsúszás a vállgombokon is: így a jobb hüvelykujj közben végig a célzó karon maradhat
+      jump: btn(B.cross) || btn(B.l2), slide: btn(B.square) || btn(B.r1),
       fire: btn(B.r2) || btn(B.circle), drop: btn(B.triangle),
       start: btn(B.options), back: btn(B.circle), taunt: btn(B.l1),
       up: btn(B.up) || -(p.axes[1] ?? 0) > Math.max(0.5, Math.abs(p.axes[0] ?? 0)),

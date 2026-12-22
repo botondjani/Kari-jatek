@@ -15,6 +15,8 @@ export interface WSeg {
   virtual: boolean;
   /** Ugródeszkánál: mikor pattant fel róla valaki utoljára (játékidő, csak a rajzoláshoz). */
   hitAt?: number;
+  /** Kosárlabda-palánk, gyűrű: nem a pálya vonala, a Hoops rajzolja. */
+  hoop?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ export class World {
   readonly H: number;
   /** Eszközpixel / egység. */
   readonly ppu: number;
-  readonly segs: WSeg[];
+  segs: WSeg[];
   readonly spawns: Vec[];
 
   constructor(level: Level, pxW: number, pxH: number) {
@@ -42,6 +44,9 @@ export class World {
     });
     this.spawns = level.spawns.map((p) => ({ x: p.x * this.W, y: p.y * this.H }));
   }
+
+  /** Másolat saját vonallistával (a palánkok csak abban a meccsben legyenek a pálya részei). */
+  clone(): World { return Object.assign(Object.create(World.prototype), this, { segs: [...this.segs] }); }
 
   /** A szakasz y-ja az adott x-nél (x a szakasz végpontjaihoz szorítva). */
   static yAt(s: WSeg, x: number): number {

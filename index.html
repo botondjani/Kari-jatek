@@ -60,6 +60,16 @@
     <div id="steps"><button data-step="games">1. Játék</button><span class="sep">›</span><button data-step="setup">2. Cél és idő</button><span class="sep">›</span><button data-step="lobby">3. Játékosok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
   </nav>
 
+  <!-- Beállítások: minden menüben (és szünetben) ugyanott, jobbra fent -->
+  <div id="corner"><button id="gift" data-nav title="Ajándékbontás és bemutató elölről">🎁 Ajándék</button>
+    <button id="tune" data-nav title="A pálya igazítása a bútorokhoz, ha odébb került a vetítő">🎯 Behangolás</button>
+    <button data-act="fullscreen" data-nav title="F">⛶ Teljes képernyő</button>
+    <button id="lights" data-nav title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
+    <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val" data-nav></button>
+    <span class="clabel">🎵 Zene (N)</span><button id="music" class="val" data-nav></button>
+    <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" data-nav title="Mikulássapka a figurákon, hóesés a háttérben"></button>
+    <span class="clabel">🎬 Legjobb jelenetek</span><button id="highlights" class="val" data-nav title="Visszajátszás a meccs végén; kikapcsolva csak a döntő pillanat"></button></div>
+
   <div id="lobby" class="overlay">
     <h1>Ki játszik?</h1>
     <div class="sub"><span id="lobbyGame"></span> · Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
@@ -75,16 +85,8 @@
   </div>
 
   <div id="games" class="overlay">
-    <div id="corner"><button id="gift" title="Ajándékbontás és bemutató elölről">🎁 Ajándék</button>
-      <button id="tune" title="A pálya igazítása a bútorokhoz, ha odébb került a vetítő">🎯 Behangolás</button>
-      <button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
-      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
-      <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
-      <span class="clabel">🎵 Zene (N)</span><button id="music" class="val"></button>
-      <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button>
-      <span class="clabel">🎬 Legjobb jelenetek</span><button id="highlights" class="val" title="Visszajátszás a meccs végén; kikapcsolva csak a döntő pillanat"></button></div>
     <h1 id="hello">Kari-játék</h1>
-    <div class="sub">Mit játsszunk?</div>
+    <div id="gamesSub" class="sub"></div>
     <div id="gameGrid"></div>
     <div id="gameDesc"></div>
     <button id="lobbyQuick" data-nav>⚡ Mint legutóbb<small id="quickSum"></small></button>
@@ -100,7 +102,7 @@
       <div id="livesRow" class="srow" data-nav data-adj><span class="label">Életek</span><button class="dn">−</button><span id="lives" class="val"></span><button class="up">+</button></div>
       <div id="timeRow" class="srow" data-nav data-adj><span class="label">Időkorlát</span><button class="dn">−</button><span id="time" class="val"></span><button class="up">+</button></div>
       <div id="diffRow" class="srow" data-nav data-adj><span class="label">Robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
-      <div id="moreRow" class="srow more" data-nav><span class="label">További beállítások</span><span id="moreSum"></span><span id="moreArrow">▾</span></div>
+      <div id="moreRow" class="srow more" data-nav><span class="label">További beállítások</span><span id="moreArrow">▾</span></div>
       <div id="moreBox" hidden>
         <div id="lavaRow" class="srow" data-nav data-adj><span class="label">Láva 🌋</span><button class="dn">−</button><span id="lava" class="val"></span><button class="up">+</button></div>
         <div id="ffRow" class="srow" data-nav data-adj title="Baráti tűz: a csapattársadat is eltalálod, és a saját gránátod, visszapattanó lézered téged is"><span class="label">Lövés talál</span><span id="ff" class="val wide"></span></div>
@@ -129,11 +131,11 @@
     </table>
     <div class="actions">
       <button id="rAgain" class="primary big" data-nav>↻ Új kör ugyanitt</button>
-      <button id="rLevels" class="big" data-nav>Másik pálya</button>
       <button id="rGames" class="big" data-nav>Másik játék</button>
-      <button id="rLobby" class="big" data-nav>◀ Játékosok</button>
+      <button id="rLevels" class="big" data-nav>Másik pálya</button>
+      <button id="rMenu" class="big" data-nav>◀ Menü</button>
     </div>
-    <div class="hint">◀ ▶ és X: választás · OPTIONS: új kör ugyanitt · □: másik pálya · ○: játékosok</div>
+    <div class="hint">◀ ▶ és X: választás · OPTIONS: új kör ugyanitt · ○: menü</div>
   </div>
 
   <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
@@ -163,6 +165,7 @@
     <div class="actions">
       <button id="podAgain" class="primary big" data-nav>🏆 Új kupa</button>
       <button id="podGames" class="big" data-nav>Másik játék</button>
+      <button id="podMenu" class="big" data-nav>◀ Menü</button>
     </div>
   </div>
 
@@ -172,21 +175,17 @@
     <div class="menu">
       <button id="pResume" class="primary big" data-nav>▶ Folytatás</button>
       <button id="pRestart" data-nav>↻ Újrakezdés</button>
-      <button id="pLevels" data-nav>Másik pálya</button>
       <button id="pGames" data-nav>Másik játék</button>
-      <button id="pLobby" data-nav>◀ Játékosok</button>
+      <button id="pLevels" data-nav>Másik pálya</button>
+      <button id="pMenu" data-nav>◀ Menü</button>
     </div>
     <div class="settings">
-      <div><span class="label">Hang (M)</span><button id="pMute" class="val" data-nav></button>
-        <span class="label">Zene (N)</span><button id="pMusic" class="val" data-nav></button></div>
-      <div><span class="label">Bútorvonalak (L)</span><button id="pLines" class="val" data-nav></button>
-        <button data-act="fullscreen" data-nav>⛶ Teljes képernyő</button></div>
-      <div><span class="label">Legjobb jelenetek a végén</span><button id="pHighlights" class="val" data-nav></button></div>
+      <div><span class="label">Bútorvonalak (L)</span><button id="pLines" class="val" data-nav></button></div>
     </div>
     <div class="hint">▲ ▼ és X: választás · OPTIONS vagy ○: folytatás</div>
   </div>
 
-  <div id="playHint">X ugrás · ○/R2 lökés (fegyverrel lövés) · □ becsúszás · △ eldobás · L1 tánc · jobb kar: célzás · OPTIONS, Esc vagy ⚙: menü</div>
+  <div id="playHint">X/L2 ugrás · ○/R2 lökés, lövés, dobás · □/R1 becsúszás · △ eldobás · L1 tánc · jobb kar: célzás · OPTIONS, Esc vagy ⚙: menü</div>
 
   <script type="module" src="./src/main.ts"></script>
 </body>

@@ -8,6 +8,7 @@ import type { Game } from './game';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import type { Player } from './player';
 import type { WeaponKind } from './weapons';
+import type { Crate } from './crate';
 import { crossT } from './pointphys';
 import { World } from './world';
 import { ctrl, DT, type Edge, navFor, type Plan, type PlanState, segAt, segBelow, simulate, PLANS } from './nav';
@@ -26,6 +27,12 @@ export class Bot implements InputSource {
   objective?: (carrying: boolean) => { x: number; y: number } | null;
   /** Akit éppen üldöz (a robotok ebből osztják el egymás között a célpontokat). */
   target: Player | null = null;
+  /** A láda, amiért épp megy (a robotok ebből látják, hányan mennek már érte). */
+  chasing: Crate | null = null;
+  /** Hol látja a célpontot: a szeme kicsit lemarad a mozgásáról, és a karja is csak véges sebességgel fordul. */
+  private seen = { x: 0, y: 0, a: 0, on: null as Player | null };
+  /** Mióta van valaki karnyújtásnyira (oda is reakcióidő kell). */
+  private closeAt = Infinity;
   /** Mióta látja folyamatosan a célpontot (reakcióidő), a célzási hiba és mikor sorsol újat. */
   private seenAt = Infinity;
   private err = 0;
@@ -35,7 +42,7 @@ export class Bot implements InputSource {
   private restUntil = 0;
   private lastAmmo = 0;
   private react: number;
-  /** Célzási hiba a célpontnál, egységben (a távolságtól független, így messzire is lehet találni). */
+  /** Célzási hiba a célpontnál, egységben, közelről (messzebbre nő). */
   private spread: number;
 
   /** Mióta áll egy helyben (a hely és az idő), és hova sétál, ha már túl régóta. */
@@ -50,22 +57,23 @@ export class Bot implements InputSource {
 
   setSkill(skill: number) {
     this.skill = skill;
-    this.react = 0.5 - 0.35 * skill;
-    this.spread = 0.1 + 1.1 * (1 - skill);
+    this.react = 0.8 - 0.45 * skill;
+    this.spread = 0.4 + 1.3 * (1 - skill);
   }
 
   /** Új meccshez kapcsolódik (a menüben felvett robot-játékos minden körben újra): az előző kör állapota törlődik. */
   attach(g: Game) {
     this.game = g; this.p = g.players.find((s) => s.src === this)!.p;
     this.c = { ...NO_CONTROLS }; this.plan = { dir: 0, jump: false, commit: false, drop: false }; this.planT = 0; this.nextThink = 0;
-    this.target = null; this.seenAt = Infinity; this.errUntil = 0; this.shots = 0; this.restUntil = 0; this.lastAmmo = 0; this.edge = null;
-    this.rest = { x: 0, y: 0, at: 0 }; this.roam.until = 0;
+    this.target = null; this.chasing = null; this.seenAt = Infinity; this.errUntil = 0; this.shots = 0; this.restUntil = 0; this.lastAmmo = 0; this.edge = null;
+    this.seen.on = null; this.closeAt = Infinity;
+    this.rest = { x: 0, y: 0, at: 0 }; this.roam.until = 0; this.dunkUntil = 0;
   }
   active() { return true; }
 
   read(): Controls {
     const g = this.game;
-    if (!g || !this.p.alive) { this.target = null; return NO_CONTROLS; }
+    if (!g || !this.p.alive) { this.target = this.chasing = null; return NO_CONTROLS; }
     // Sorozat számolása: elfogyott egy lövés
     if (this.p.weapon && this.p.ammo < this.lastAmmo && ++this.shots >= (BURST[this.p.weapon] ?? Infinity)) {
       this.shots = 0; this.restUntil = g.time + (0.35 + Math.random() * 0.5) * (1.4 - this.skill);
@@ -112,28 +120,43 @@ export class Bot implements InputSource {
       : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0]
       // Csak saját zászló van (Zászlóvédés): őrzi, vagy visszaviszi
       ?? (own ? { x: own.x, y: own.y } : null);
-    // Forró krumpliban, fociban, festésben és a kosárlabdával a kézben mindig a cél számít, nem a közeli ellenfél
-    if (obj && (g.potato || g.soccer || g.paint || g.hoops?.holder === p || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
-    const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
-    if (crate && this.crates && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
+    // Ahol a kiütés nem ér pontot (labda, csillag, festés, krumpli), mindig a cél számít, nem a közeli ellenfél
+    const peace = !this.objective && !!(g.potato || g.soccer || g.paint || g.hoops || g.stars);
+    if (obj && (peace || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
+    // Láda: csak ha nem megy már érte elég, nála közelebbi robot (a többiek harcolnak, vagy másik ládát keresnek)
+    const crate = !this.crates || carrying ? undefined : g.crates.filter((k) => !k.gone && k.age > 0 && this.mayChase(k)).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
+    this.chasing = crate && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7) ? crate : null;
+    if (this.chasing) { gx = this.chasing.cx; gy = this.chasing.y; }
     [gx, gy] = this.keepMoving(gx, gy);
     // Láva: a cél a láva fölött legyen
     if (g.lava && gy > g.lava.y - 1.5) [gx, gy] = this.aboveLava(g.lava.y - 1.5);
-    const danger = g.grenades.find((n) => Math.hypot(n.x - p.x, n.y - (p.y - 0.5)) < 3.5 && n.fuse < 1.3);
+    const danger = g.grenades.find((n) => Math.hypot(n.x - p.x, n.y - (p.y - 0.5)) < 3.5 && n.fuse < 1.3 - this.react * 0.8);
     if (danger) { gx = p.x + Math.sign(p.x - danger.x || 1) * 5; gy = p.y; }
     const z = g.zone ?? [0, w.W];
     gx = Math.max(z[0] + 0.8, Math.min(z[1] - 0.8, gx));
 
     this.goal = [gx, gy];
     this.navigate(gx, gy);
-    // Kosárlabda: a palánk közelében dob
-    if (g.hoops?.holder === p) c.fire = g.hoops.shotFor(p);
+    // Kosárlabda: a palánk alól néha zsákol, különben a közelében dob
+    if (g.hoops?.holder === p) {
+      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.45; this.dunkUntil = g.time + 5; }
+      const d = g.hoops.dunkFor(p);
+      if (d && this.wantDunk) { this.plan = { dir: d, jump: true, commit: false, drop: false, dur: 0.15 }; this.planT = 0; this.edge = null; return; }
+      c.fire = !this.wantDunk && Math.random() < 0.4 && g.hoops.shotFor(p);
+      return;
+    }
     // Foci: rúgás, ha a labda előtte van, és a kapu felé néz
     if (g.soccer?.shotFor(p)) { c.fire = true; return; }
 
+    // Festékbomba: oda dobja, ahol a legtöbbet fest
+    if (g.paint?.carrier === p) { const a = g.paint.throwFor(p); if (a) { [c.aimX, c.aimY] = a; c.fire = true; } return; }
+
     if (!enemy || enemy.invuln > 0) { this.seenAt = Infinity; return; }
+    // Itt csak akkor lök vagy csúszik be, ha azzal a célért tesz: a labdásra, a bombás vivőre, vagy aki épp elé vágna
+    if (peace && !this.worthHitting(enemy)) return;
     const ex = enemy.x - p.x, ey = (enemy.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
-    if (Math.abs(ex) < 1.0 && Math.abs(enemy.y - p.y) < 0.8 && Math.random() < 0.5 * this.skill + 0.2) {
+    if (d > 1.6) this.closeAt = Infinity; else if (this.closeAt === Infinity) this.closeAt = g.time;
+    if (Math.abs(ex) < 1.0 && Math.abs(enemy.y - p.y) < 0.8 && g.time - this.closeAt > this.react * 0.5 && Math.random() < 0.4 * this.skill + 0.15) {
       // Lökéshez az ellenfél felé kell nézni (ha pont egy helyen állnak, a mostani irányba lök)
       const to = Math.abs(ex) < 0.1 ? p.facing : Math.sign(ex);
       if (to !== p.facing) this.plan = { ...this.plan, dir: to };
@@ -148,18 +171,20 @@ export class Bot implements InputSource {
     // Célzási hiba: egy darabig ugyanaz (így a sorozat egy irányba megy, nem szór)
     if (g.time >= this.errUntil) { this.err = (Math.random() - 0.5) * 2 * this.spread; this.errUntil = g.time + 0.6 + Math.random() * 0.6; }
     const reach = this.aim(enemy);
-    const ready = g.time - this.seenAt >= this.react && g.time >= this.restUntil;
+    // Messzebbre lassabban szánja rá magát
+    const ready = g.time - this.seenAt >= this.react + Math.max(0, d - 4) * 0.05 && g.time >= this.restUntil;
     // Lövedékkel: ne a pajzsba (visszapattan), és ne a társába
-    const shoot = ready && enemy.shield <= 0 && !this.allyInLine(enemy, d);
+    const shoot = ready && reach && enemy.shield <= 0 && !this.allyInLine(enemy, d);
+    const close = g.time - this.closeAt > this.react * 0.4;
     switch (p.weapon) {
-      case 'pistol': c.fire = shoot && d < 14; break;
+      case 'pistol': c.fire = shoot && d < 11; break;
       case 'shotgun': c.fire = shoot && d < 4.5; break;
-      case 'sword': c.fire = d < 1.3; break;
+      case 'sword': c.fire = close && d < 1.3; break;
       case 'snowball': c.fire = shoot && d < 10; break;
       case 'grenade': c.fire = ready && reach && d > 2.5 && d < 10 && !this.allyNear(enemy, 2.6); break;
       case 'boomerang': c.fire = shoot && d < 7; break;
-      case 'glove': c.fire = d < 1.2; break;
-      case 'laser': c.fire = shoot && d < 18; break;
+      case 'glove': c.fire = close && d < 1.2; break;
+      case 'laser': c.fire = shoot && d < 13; break;
       // Különleges fegyver: az ellenfél felé dobja (ő maga nem sérül)
       case 'meteor': case 'storm': case 'hole': c.fire = ready && reach && d > 3.5 && d < 10; break;
       case 'hook': c.fire = shoot && d > 2 && d < 8; break;
@@ -167,8 +192,28 @@ export class Bot implements InputSource {
       case 'grapple': c.fire = enemy.y < p.y - 2 && Math.abs(ex) < 6; break;
       // Banánhéj: célzás nélkül maga mögé ejti, ha mögötte, közel üldözi valaki
       case 'banana': c.fire = d < 3 && Math.sign(ex) === -Math.sign(p.vx) && Math.abs(p.vx) > 2; c.aimX = c.aimY = 0; break;
-      case 'hammer': c.fire = d < 1.2 || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && Math.abs(ex) < 2.2) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;
+      case 'hammer': c.fire = (close && d < 1.2) || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && ex * p.facing > 0 && Math.abs(ex) < 1.8) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;
     }
+  }
+
+  /** Kosár: zsákolni akar-e ezzel a labdával, és meddig érvényes a döntés. */
+  private wantDunk = false;
+  private dunkUntil = 0;
+
+  /** Mehet-e a ládáért: legfeljebb CHASERS közelebbi robot mehet már érte (aki úton van, kis előnnyel, hogy ne kapkodjanak). */
+  private mayChase(k: Crate) {
+    const d = (b: Bot) => Math.hypot(k.cx - b.p.x, (k.y - b.p.y) * 1.4) - (b.chasing === k ? 2 : 0), mine = d(this);
+    return this.game!.players.filter((s) => s.src !== this && s.src instanceof Bot && s.p.alive && s.src.chasing === k && d(s.src) <= mine).length < CHASERS;
+  }
+
+  /** Pontverseny kiütés nélkül: érdemes-e most meglökni az ellenfelet. */
+  private worthHitting(q: Player) {
+    const g = this.game!, p = this.p;
+    if (g.hoops) return g.hoops.holder === q;
+    if (g.potato) return g.potato.holder === q;
+    if (g.soccer) { const b = g.soccer.ball; return !!b && !b.dead && Math.hypot(b.x - q.x, b.y - q.y) < 1 && Math.random() < 0.3; }
+    const t = g.stars?.target;
+    return !!t && Math.hypot(t.x - q.x, t.y - q.y) < Math.hypot(t.x - p.x, t.y - p.y) && Math.random() < 0.2;
   }
 
   /** Ne álldogáljon: ha már jó helyen van, ott járkál; ha elakadt, elindul valahova máshova, és onnan próbálja újra. */
@@ -193,17 +238,24 @@ export class Bot implements InputSource {
 
   /** Célzás a célpontra (minden képkockában frissül, így ugrás közben sem marad el): előretartás, ívelt dobás,
    *  és a sorozatonként állandó célzási hiba. false, ha a dobás nem éri el. */
-  private aim(enemy: Player) {
-    const p = this.p, c = this.c, ex = enemy.x - p.x, ey = (enemy.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
+  private aim(enemy: Player): boolean {
+    const p = this.p, c = this.c, e = this.seen;
+    if (e.on !== enemy) { this.seen = { x: enemy.x, y: enemy.y, a: c.aimX || c.aimY ? Math.atan2(c.aimY, c.aimX) : p.facing > 0 ? 0 : Math.PI, on: enemy }; return this.aim(enemy); }
+    // A szeme lemarad: hirtelen irányváltást, ugrást csak késve követ
+    const k = 1 - Math.exp(-DT / (0.32 - 0.24 * this.skill));
+    e.x += (enemy.x - e.x) * k; e.y += (enemy.y - e.y) * k;
+    const ex = e.x - p.x, ey = (e.y - 0.6) - (p.y - 0.7), d = Math.hypot(ex, ey);
     // Előretartás: hova ér az ellenfél, mire odaér a lövedék
     const lead = p.weapon === 'pistol' ? d / 32 : p.weapon === 'snowball' ? d / 17 : p.weapon === 'boomerang' ? d / 15 : 0;
     let ax = ex + enemy.vx * lead * this.skill, ay = ey, reach = true;
     if (p.weapon === 'snowball') ay -= 0.024 * ax * ax;
     if (p.weapon === 'grenade') [ax, ay, reach] = ballistic(ax, ey, 12, 30);
     if (p.weapon === 'meteor' || p.weapon === 'storm' || p.weapon === 'hole') [ax, ay, reach] = ballistic(ax, ey, 13, 25);
-    const ang = Math.atan2(ay, ax) + Math.atan(this.err / Math.max(1, d));
-    c.aimX = Math.cos(ang); c.aimY = Math.sin(ang);
-    return reach;
+    // A hiba a távolsággal nő; a kar véges sebességgel fordul, és amíg nem ért oda, nem lő
+    const ang = Math.atan2(ay, ax) + Math.atan((this.err * (0.4 + d / 5)) / Math.max(1, d)), turn = Math.atan2(Math.sin(ang - e.a), Math.cos(ang - e.a)), max = (3 + 8 * this.skill) * DT;
+    e.a += Math.max(-max, Math.min(max, turn));
+    c.aimX = Math.cos(e.a); c.aimY = Math.sin(e.a);
+    return reach && Math.abs(turn) < 0.25;
   }
 
   /** Célpont: a legközelebbi elérhető ellenfél, de akit már más robot üldöz, az kevésbé vonzó (szétoszlanak);
@@ -303,17 +355,20 @@ export class Bot implements InputSource {
   }
 }
 
-function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
+export function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
   return !w.segs.some((s) => s.kind === 'solid' && crossT(x0, y0, x1, y1, s.ax, s.ay, s.bx, s.by) !== null);
 }
 
 /** Dobási irány adott sebességgel és gravitációval (lapos ív); ha nem éri el, 45° (és false). */
-function ballistic(dx: number, dy: number, v: number, g: number): [number, number, boolean] {
+export function ballistic(dx: number, dy: number, v: number, g: number): [number, number, boolean] {
   const x = Math.abs(dx), y = -dy;
   const disc = v ** 4 - g * (g * x * x + 2 * y * v * v);
   const th = disc < 0 ? Math.PI / 4 : Math.atan((v * v - Math.sqrt(disc)) / (g * x || 1e-6));
   return [Math.sign(dx || 1) * Math.cos(th), -Math.sin(th), disc >= 0];
 }
+
+/** Egy ládáért egyszerre legfeljebb ennyi robot megy. */
+const CHASERS = 2;
 
 /** Ennyi lövés után rövid szünetet tart (a többinél nincs szünet). */
 const BURST: Partial<Record<WeaponKind, number>> = { pistol: 3, snowball: 3, laser: 1, shotgun: 1, hook: 1 };

@@ -3,15 +3,15 @@ export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword'
 
 /** ammo: ennyi lövés után elfogy (a közelharci fegyverek és a bumeráng nem fogynak, csak lejárnak).
  *  Hógolyócsatában a hógolyó végtelen és nem jár le. */
-/** weight: milyen gyakran jön ládából (alapból 1; a lézer ritka). */
+/** weight: milyen gyakran jön ládából (alapból 1); minél erősebb egy fegyver, annál ritkább. */
 export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo: number; weight?: number }> = {
   pistol: { name: 'Pisztoly', cooldown: 0.25, ammo: 12 },
-  shotgun: { name: 'Sörétes', cooldown: 0.9, ammo: 4 },
-  grenade: { name: 'Gránát', cooldown: 1.0, ammo: 3 },
+  shotgun: { name: 'Sörétes', cooldown: 0.9, ammo: 4, weight: 0.55 },
+  grenade: { name: 'Gránát', cooldown: 1.0, ammo: 3, weight: 0.8 },
   snowball: { name: 'Hógolyó', cooldown: 0.3, ammo: 15 },
   sword: { name: 'Kard', cooldown: 0.45, ammo: Infinity },
   boomerang: { name: 'Bumeráng', cooldown: 0.25, ammo: Infinity },
-  hammer: { name: 'Kalapács', cooldown: 0.9, ammo: Infinity },
+  hammer: { name: 'Kalapács', cooldown: 0.9, ammo: Infinity, weight: 0.8 },
   banana: { name: 'Banánhéj', cooldown: 0.4, ammo: 3 },
   hook: { name: 'Csáklya', cooldown: 0.5, ammo: 4 },
   grapple: { name: 'Mászóhorog', cooldown: 0.5, ammo: 4 },

@@ -13,11 +13,11 @@ import { sfx } from './sfx';
 import type { WeaponKind } from './weapons';
 import { Plane } from './crate';
 
-/** Nehézségenként: ügyesség, létszám-szorzó, hányadik hullámtól hoznak fegyvert. */
-const DIFF: Record<Diff, { skill: number; count: number; armedFrom: number }> = {
-  easy: { skill: 0.4, count: 0.75, armedFrom: 4 },
-  normal: { skill: 0.65, count: 1, armedFrom: 3 },
-  hard: { skill: 0.85, count: 1.3, armedFrom: 2 },
+/** Nehézségenként: ügyesség, létszám-szorzó, hányadik hullámtól hoznak fegyvert, és mennyi életerejük van (a játékosoké 100). */
+const DIFF: Record<Diff, { skill: number; count: number; armedFrom: number; hp: number }> = {
+  easy: { skill: 0.3, count: 0.65, armedFrom: 5, hp: 45 },
+  normal: { skill: 0.5, count: 0.8, armedFrom: 4, hp: 60 },
+  hard: { skill: 0.75, count: 1.1, armedFrom: 3, hp: 85 },
 };
 /** Az első hullám a visszaszámlálás után ennyivel; két hullám között szünet. */
 const FIRST = 1.5, BREAK = 5;
@@ -25,15 +25,15 @@ const FIRST = 1.5, BREAK = 5;
 const WARN = 1, GAP = 0.7;
 /** Felélesztés: ennyi ideig kell mellette állni (ennyire közel); ha elmegy, lassan visszafogy. */
 const REVIVE = { T: 2.5, DX: 1.1, DY: 1.3 };
-export const ROBOT_COLOR = '#b8c4d4';
+/** A robotoké szürke, a csapaté („mienk”) világoskék, a veszély narancs: egyik sem keverhető össze egy játékos színével. */
+export const ROBOT_COLOR = '#b8c4d4', OURS = '#9fe8ff', ALARM = '#ff9a3c';
 /** Fegyverek a hullámok szerint (a fegyveres hullámtól számítva 0., 2., 4. hullámtól). */
 const ARMS: WeaponKind[][] = [['pistol', 'snowball', 'sword'], ['boomerang', 'shotgun', 'glove'], ['grenade', 'hammer']];
 const BEST_KEY = 'kari.hordeBest';
 /** Zászlóvédés: ennyi elvitt zászló a vereség; Területvédés: ennyi mp robot-birtoklás. */
 export const STEALS = 3, HOLD = 30;
-const FLAG_COLOR = '#ffd23b';
 /** A zászlót vivő robot ennyiszeres sebességgel fut. */
-const CARRY_SPEED = 0.7;
+const CARRY_SPEED = 0.55;
 /** Elakadt robot: ennyi időnként nézi, ennyi után teleportál ki. */
 const STUCK = { EVERY: 0.5, T: 6 };
 /** Névelő a sorszám elé: „az 1.”, „az 5.”, „a 3.” */
@@ -74,7 +74,7 @@ export class Horde {
     const dry = g.lava ? g.lava.end - 0.5 : Infinity;
     if (g.kind === 'flagdef') {
       const [home, portal] = pickBases(g.world, 2, dry);
-      g.flags = [new Flag(0, FLAG_COLOR, home)];
+      g.flags = [new Flag(0, OURS, home)];
       this.portal = portal;
       for (const { p } of g.players) { g.spawn(p); p.invuln = 0; }   // a zászló közelében kezdenek
     }
@@ -121,7 +121,7 @@ export class Horde {
       g.lastScore = { t: g.time, x: c.x, y: c.y - 0.5 };
       f.reset();
       sfx.out(0);
-      g.effects.push(new Ring(c.x, c.y - 0.5, FLAG_COLOR), new Sparks(c.x, c.y - 0.5, FLAG_COLOR, 24, 8));
+      g.effects.push(new Ring(c.x, c.y - 0.5, OURS), new Sparks(c.x, c.y - 0.5, OURS, 24, 8));
       if (!this.lost) this.banner = { text: 'Elvitték a zászlót!', sub: STEALS - this.steals === 1 ? 'Még egy, és vesztettetek!' : `Még ${STEALS - this.steals}, és vesztettetek`, at: g.time, alarm: true };
     }
     if (g.time >= this.nextStuck) { this.nextStuck = g.time + STUCK.EVERY; this.unstick(); }
@@ -131,9 +131,9 @@ export class Horde {
       return;
     }
     const alive = g.players.filter((s) => s.p.robot && s.p.alive).length;
-    // Egyszerre kint lévő robotok: Hordákban 2 + játékosszám, védekezésben annyi, ahány játékos (legalább 2; legfeljebb 6),
+    // Egyszerre kint lévő robotok: Hordákban 1 + játékosszám, védekezésben eggyel kevesebb a játékosoknál (legalább 2; legfeljebb 5),
     // de az elején kevesebb: az 1. hullámban 2, utána hullámonként eggyel több
-    const max = Math.min(6, this.defend ? Math.max(2, humans.length) : 2 + humans.length, 1 + this.wave);
+    const max = Math.min(5, this.defend ? Math.max(2, humans.length - 1) : 1 + humans.length, 1 + this.wave);
     if (this.toSpawn > 0 && alive + this.pending.length < max && g.time >= this.nextSpawn) {
       this.pending.push({ ...this.spawnPoint(), at: g.time });
       this.toSpawn--;
@@ -146,8 +146,8 @@ export class Horde {
     this.pause = 0;
     this.wave++;
     const n = this.humans.length;
-    // Lassan épül fel (4 játékos, Közepes: 3, 4, 6, 7, 9 … robot); védekezésben folyamatosan jönnek, ezért egy-egy hullám kisebb
-    this.toSpawn = Math.max(2, Math.round((1.5 + 1.2 * this.wave) * (0.5 + 0.15 * n) * this.d.count * (this.defend ? 0.7 : 1)));
+    // Lassan épül fel (4 játékos, Közepes: 2, 3, 4, 5, 6 … robot); védekezésben folyamatosan jönnek, ezért egy-egy hullám kisebb
+    this.toSpawn = Math.max(2, Math.round((1.5 + this.wave) * (0.5 + 0.15 * n) * this.d.count * (this.defend ? 0.7 : 1)));
     this.nextSpawn = this.g.time;
     this.banner = { text: `${this.wave}. hullám!`, sub: `${this.toSpawn} robot érkezik`, at: this.g.time };
     sfx.siren();
@@ -227,7 +227,7 @@ export class Horde {
       this.stuck.delete(p);
       for (const f of g.flags) if (f.carrier === p) f.drop(p.x, p.y - 0.3);
       this.toSpawn++;
-      g.effects.push(new Ring(p.x, p.y - 0.5, '#9fe8ff'), new Sparks(p.x, p.y - 0.5, '#9fe8ff', 14, 6));
+      g.effects.push(new Ring(p.x, p.y - 0.5, ROBOT_COLOR), new Sparks(p.x, p.y - 0.5, ROBOT_COLOR, 14, 6));
     }
   }
 
@@ -243,7 +243,7 @@ export class Horde {
     const p = new Player(ROBOT_COLOR, 1, 1);
     p.robot = true; p.mods = g.mods;
     p.spawn(g.world);
-    p.x = x; p.y = y; p.invuln = 0.6;
+    p.x = x; p.y = y; p.invuln = 0.6; p.hp = d.hp;
     // Védekezésben a cél a lényeg: a fegyveres robotok két hullámmal később jönnek
     const k = this.wave - d.armedFrom - (this.defend ? 2 : 0);
     if (k >= 0 && Math.random() < Math.min(0.7, 0.25 + 0.1 * k)) {
@@ -255,7 +255,7 @@ export class Horde {
     if (this.defend) bot.objective = this.seq % 3 === 0 ? () => null : (carrying) => this.goal(carrying);
     g.players.push({ src: bot, p, wasAlive: true, name: 'Robot' });
     bot.attach(g);
-    g.effects.push(new Ring(x, y - 0.5, '#9fe8ff'), new Sparks(x, y - 0.5, '#9fe8ff', 14, 6));
+    g.effects.push(new Ring(x, y - 0.5, ROBOT_COLOR), new Sparks(x, y - 0.5, ROBOT_COLOR, 14, 6));
     sfx.respawn(((x / g.world.W) * 2 - 1) * 0.8);
   }
 
@@ -285,11 +285,11 @@ export class Horde {
     const name = DIFFS[this.g.settings.diff];
     if (!this.defend) {
       const w = Math.max(1, this.wave);
-      return { title: `Elértétek ${art(w)} ${w}. hullámot!`, color: '#9fe8ff', sub: this.newBest ? `🏆 Új rekord! (${name})` : this.best ? `Rekord: ${this.best}. hullám (${name})` : name };
+      return { title: `Elértétek ${art(w)} ${w}. hullámot!`, color: OURS, sub: this.newBest ? `🏆 Új rekord! (${name})` : this.best ? `Rekord: ${this.best}. hullám (${name})` : name };
     }
     const flag = this.g.kind === 'flagdef';
-    if (this.won) return { title: flag ? 'Megvédtétek a zászlót!' : 'Megvédtétek a területet!', color: '#7dff5a', sub: `${name} robotok ellen` };
-    return { title: this.lost ? (flag ? 'A robotok elvitték a zászlót!' : 'A robotok elfoglalták a területet!') : 'Mindenki kiesett!', color: '#ff6a6a', sub: `${name} robotok ellen` };
+    if (this.won) return { title: flag ? 'Megvédtétek a zászlót!' : 'Megvédtétek a területet!', color: OURS, sub: `${name} robotok ellen` };
+    return { title: this.lost ? (flag ? 'A robotok elvitték a zászlót!' : 'A robotok elfoglalták a területet!') : 'Mindenki kiesett!', color: ROBOT_COLOR, sub: `${name} robotok ellen` };
   }
 
   saveBest() {
@@ -308,7 +308,7 @@ export class Horde {
       ctx.save();
       if (c?.robot) {
         ctx.save();
-        strokeStyle(ctx, '#ff4a4a', ppu * 0.8, 0.5 + 0.3 * Math.sin(time * 10));
+        strokeStyle(ctx, ROBOT_COLOR, ppu * 0.8, 0.5 + 0.3 * Math.sin(time * 10));
         ctx.setLineDash([ppu * 0.25, ppu * 0.2]); ctx.lineDashOffset = -time * ppu * 2;
         const ax = c.x * ppu, ay = (c.y - 0.8) * ppu, ang = Math.atan2(Y - ay, X - ax), L = Math.hypot(X - ax, Y - ay), e = Math.max(0, L - 0.6 * ppu);
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(ang) * e, ay + Math.sin(ang) * e); ctx.stroke();
@@ -319,7 +319,7 @@ export class Horde {
         ctx.restore();
       }
       for (let i = 0; i < 3; i++) {
-        strokeStyle(ctx, i === 1 ? '#ffd23b' : '#ff4a4a', ppu * (c?.robot ? 1.4 : 1), 0.5 + 0.3 * Math.sin(time * (c?.robot ? 12 : 5) + i * 2));
+        strokeStyle(ctx, i === 1 ? '#ffffff' : ROBOT_COLOR, ppu * (c?.robot ? 1.4 : 1), 0.5 + 0.3 * Math.sin(time * (c?.robot ? 12 : 5) + i * 2));
         ctx.beginPath(); ctx.ellipse(X, Y, (0.35 + 0.08 * i) * ppu, (0.8 - 0.1 * i) * ppu, Math.sin(time * 1.5 + i) * 0.3, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
@@ -330,8 +330,8 @@ export class Horde {
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `bold ${Math.round(ppu * (mine ? 0.42 + 0.05 * Math.sin(time * 12) : 0.34))}px system-ui, sans-serif`;
-      ctx.fillStyle = mine ? '#ff4a4a' : '#ffb0a0'; ctx.globalAlpha = mine ? 1 : 0.6;
-      ctx.shadowColor = '#ff4a4a'; ctx.shadowBlur = mine ? ppu * 0.3 : 0;
+      ctx.fillStyle = ROBOT_COLOR; ctx.globalAlpha = mine ? 1 : 0.6;
+      ctx.shadowColor = '#ffffff'; ctx.shadowBlur = mine ? ppu * 0.3 : 0;
       ctx.fillText(`🤖 ${Math.floor(this.held)} / ${HOLD} mp`, X, Y);
       ctx.restore();
     }
@@ -339,10 +339,10 @@ export class Horde {
       const k = Math.min(1, (time - q.at) / WARN), X = q.x * ppu, Y = q.y * ppu;
       ctx.save();
       const gr = ctx.createLinearGradient(0, Y - 3 * ppu, 0, Y);
-      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#9fe8ff');
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, ROBOT_COLOR);
       ctx.globalAlpha = 0.15 + 0.25 * k; ctx.fillStyle = gr;
       ctx.fillRect(X - 0.3 * ppu * k, Y - 3 * ppu, 0.6 * ppu * k, 3 * ppu);
-      strokeStyle(ctx, '#9fe8ff', ppu, 0.5 + 0.5 * Math.sin(time * 20));
+      strokeStyle(ctx, ROBOT_COLOR, ppu, 0.5 + 0.5 * Math.sin(time * 20));
       ctx.beginPath(); ctx.ellipse(X, Y, 0.5 * ppu * (1.5 - k * 0.5), 0.12 * ppu, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
@@ -378,8 +378,8 @@ export class Horde {
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       const hot = this.portal ? !!this.g.flags[0]?.carrier?.robot : this.g.hill?.holder === 1;
       ctx.font = `bold ${Math.round(hp * 0.46)}px system-ui, sans-serif`;
-      ctx.fillStyle = k >= 0.6 || hot ? '#ff6a6a' : '#ffd23b';
-      if (hot) { ctx.shadowColor = '#ff4a4a'; ctx.shadowBlur = hp * (0.2 + 0.15 * Math.sin(this.g.time * 10)); }
+      ctx.fillStyle = k >= 0.6 || hot ? ALARM : '#e8e8e8';
+      if (hot) { ctx.shadowColor = ALARM; ctx.shadowBlur = hp * (0.2 + 0.15 * Math.sin(this.g.time * 10)); }
       ctx.fillText(text, x0, y);
       ctx.shadowBlur = 0;
       const bw = hp * 3.2, by = y + hp * 0.34, bh = hp * 0.12;
@@ -389,7 +389,7 @@ export class Horde {
     }
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = `bold ${Math.round(hp * 0.5)}px system-ui, sans-serif`;
-    ctx.fillStyle = '#e8e8e8'; ctx.shadowColor = '#9fe8ff'; ctx.shadowBlur = hp * 0.15;
+    ctx.fillStyle = '#e8e8e8'; ctx.shadowColor = OURS; ctx.shadowBlur = hp * 0.15;
     ctx.fillText(this.wave ? `${this.wave}. hullám` : 'Készüljetek!', x0, y);
     ctx.shadowBlur = 0; ctx.fillStyle = '#bbb';
     ctx.font = `${Math.round(hp * 0.3)}px system-ui, sans-serif`;

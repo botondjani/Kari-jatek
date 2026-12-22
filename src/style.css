@@ -86,7 +86,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 .srow .val.wide { min-width: 26vh; }
 .srow .opts { display: flex; gap: 1vh; }
 .srow.more { cursor: pointer; color: #aaa; }
-#moreSum { flex: 1; text-align: left; color: #ffd23b; font-size: 2.1vh; }
+#moreArrow { margin-left: auto; }
 #moreBox { display: flex; flex-direction: column; gap: 1vh; padding-left: 3vh; }
 #chaos { display: flex; gap: 0.8vh; flex-wrap: wrap; }
 #lava.on { color: #ff9a3c; }
@@ -128,7 +128,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 #results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
 #results td { padding: 0.6vh 2.5vh; font-weight: bold; }
 #results td.wins { color: #ffd23b; }
-#results.coop tr > :first-child { display: none; }
+#results.coop tr > :first-child, #results.skill tr > :nth-child(3), #results.skill tr > :nth-child(4) { display: none; }
 
 /* Kari-kupa: körök sora, állás, a következő játék; a végén dobogó és díjak */
 #cup { gap: 2.6vh; }
@@ -220,13 +220,20 @@ body.tuning #steps { visibility: hidden; }
 #levelGrid .del { right: 1.4vh; }
 #levelGrid .edit:hover, #levelGrid .del:hover { opacity: 1; }
 /* Keskeny (4:3) képen két sorba törik, hogy ne lógjon rá a bal felső lépéssorra */
-#corner { position: fixed; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 62vh); }
+#corner { position: fixed; z-index: 3; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 62vh); }
 #corner button { font-size: 1.9vh; }
+#corner button.focus { outline: 0.4vh solid #ffd23b; outline-offset: 0.25vh; }
+body:is([data-screen="edit"], [data-screen="intro"]) #corner, body[data-screen="match"]:not(.paused) #corner, body.replay #corner { display: none; }
+/* Az ajándék és a behangolás csak a kezdőképernyőn: máshol félbeszakítaná, amit épp csináltok */
+body:not([data-screen="games"]) :is(#gift, #tune), body.quick :is(#gift, #tune) { display: none; }
+body.quick #steps, body.quick #lobbyQuick, body.quick #games .hint { display: none; }
+body.quick[data-screen="games"] #levelsBack { display: block; }
+body.quick #gamesSub { color: #ffd23b; }
 #corner .clabel { color: #888; font-size: 1.9vh; margin-left: 1vh; }
 /* Játékválasztó: a cím, a kapcsolók és a kártyák kiférjenek 4:3-as képen is */
 #games { gap: 1.4vh; }
 #games h1 { font-size: 5.5vh; }
 #games #lobbyQuick { font-size: 2.4vh; padding: 0.8vh 3vh; }
 #games #lobbyQuick small { display: inline; margin: 0 0 0 1.5vh; }
-@media (max-aspect-ratio: 3/2) { #corner button, #corner .clabel { font-size: 1.4vh; } #games h1, #games > .sub { display: none; } #games { justify-content: flex-end; padding-bottom: 1vh; } }
+@media (max-aspect-ratio: 3/2) { #steps, #steps button { font-size: 1.6vh; gap: 0.3vh; } #topbar { gap: 1.5vh; } #topbar .back { font-size: 2.2vh; padding: 0.8vh 1.6vh; } #corner button, #corner .clabel { font-size: 1.4vh; } #games h1, #games > .sub { display: none; } #games { justify-content: flex-end; padding-bottom: 1vh; } }
 #lobbyHint { max-width: 56vw; }

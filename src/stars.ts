@@ -45,9 +45,10 @@ export class Stars {
       if (s.gold) g.plays.push(modePlay(g, 'gold', s.x, s.y, p));
       this.count++;
       this.star = null;
+      p.act('cheer');
       const c = s.gold ? GOLD : COLOR;
       g.effects.push(new Sparks(s.x, s.y, c, s.gold ? 40 : 22, s.gold ? 10 : 7, 0.5), new Ring(s.x, s.y, c), new FloatText(`+${n}`, s.x, s.y - 0.9, p.color));
-      sfx.score(((s.x / g.world.W) * 2 - 1) * 0.8);
+      sfx.star(((s.x / g.world.W) * 2 - 1) * 0.8, s.gold);
       src.rumble?.(0.4, 0.6, 150);
       this.plan(WARN);
       break;

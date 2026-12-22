@@ -13,6 +13,7 @@ const DEMOS: Record<LessonId, Demo> = {
   run: { icon: 'stick', frames: 130, setup: (s) => s.put(0, -3, F), run: (s, n) => s.hold(0, { moveX: n < 50 ? 1 : n > 65 && n < 115 ? -1 : 0 }) },
   // Előbb egy rövid, aztán egy hosszan nyomott ugrás
   jump: { icon: 'jump', frames: 170, cam: { x: 0, y: 7.1, z: 2.2 }, setup: (s) => s.put(0, 0, F), run: (s, n) => s.hold(0, { jump: (n > 20 && n < 24) || (n > 80 && n < 112) }) },
+  double: { icon: 'jump', frames: 120, cam: { x: 0, y: 6.6, z: 1.9 }, setup: (s) => s.put(0, -1.5, F), run: (s, n) => s.hold(0, { moveX: n > 20 && n < 75 ? 0.5 : 0, jump: (n > 25 && n < 45) || (n > 52 && n < 72) }) },
   drop: { icon: 'stick', frames: 120, lines: [...FLAT, [-2, 6.9, 2, 6.9, 'oneway']], cam: { x: 0, y: 7.3, z: 2.4 }, setup: (s) => s.put(0, 0, 6.9), run: (s, n) => s.hold(0, { moveY: n > 45 && n < 60 ? 1 : 0 }) },
   wall: {
     icon: 'jump', frames: 150, lines: [...FLAT, [1.4, 2, 1.4, F]], cam: { x: 0, y: 6.4, z: 1.7 }, setup: (s) => s.put(0, -1.2, F),

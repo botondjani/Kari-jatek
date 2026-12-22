@@ -6,7 +6,7 @@
 const COUNTS = {
   pistol: 4, shotgun: 1, explosion: 2, jump: 4, land: 4, spring: 4, push: 2, throw: 4, bounce: 3, sword: 5, swordHit: 4,
   snowHit: 4, hit: 4, wallHit: 2, death: 4, pickup: 1, crateLand: 3, respawn: 2, join: 4, leave: 2, blip: 3, pauseOn: 1,
-  pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, engine: 1,
+  pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, engine: 1, star: 3, starGold: 1,
 };
 export type Name = keyof typeof COUNTS;
 
@@ -98,6 +98,7 @@ export function play(name: Name, o: PlayOpts = {}) {
 export const sfx = {
   jump: (pan: number) => play('jump', { pan, vol: 0.25, jitter: 0.12 }),
   wallJump: (pan: number) => { play('land', { pan, vol: 0.35 }); play('jump', { pan, vol: 0.3, rate: 1.15 }); },
+  airJump: (pan: number) => { play('jump', { pan, vol: 0.3, rate: 1.3 }); play('throw', { pan, vol: 0.2, rate: 1.5 }); },
   land: (pan: number) => play('land', { pan, vol: 0.4, jitter: 0.1 }),
   spring: (pan: number) => play('spring', { pan, vol: 0.6 }),
   push: (pan: number) => { play('throw', { pan, vol: 0.35, rate: 0.8 }); play('push', { pan, vol: 0.45, delay: 0.04 }); },
@@ -147,6 +148,8 @@ export const sfx = {
   fanfare: () => play('fanfare', { vol: 0.7, jitter: 0 }),
   // Játékmódok
   score: (pan: number) => play('score', { pan, vol: 0.7, jitter: 0 }),
+  /** Csillag felvétele: rövid csilingelés (az arany hosszabb, felfelé futó). */
+  star: (pan: number, gold: boolean) => play(gold ? 'starGold' : 'star', { pan, vol: gold ? 0.6 : 0.5, jitter: 0 }),
   capture: (pan: number) => play('capture', { pan, vol: 0.5 }),
   hillMove: (pan: number) => play('hillMove', { pan, vol: 0.5 }),
   sizzle: (pan: number) => play('sizzle', { pan, vol: 0.6, rate: 0.7 }),

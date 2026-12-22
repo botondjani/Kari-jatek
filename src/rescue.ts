@@ -4,14 +4,17 @@ import type { Vec } from './geom';
 import { navFor, segAt } from './nav';
 import type { Player } from './player';
 import { crossT, type Pt } from './pointphys';
-import { World } from './world';
+import { World, type WSeg } from './world';
 
 /** Ennél magasabb falak közül nem lehet egyszerű ugrással kijönni; ennél szélesebb már nem gödör. */
 const DEEP = 2.3, WIDE = 7;
 /** Ennyi ideig lehet elérhetetlen helyen; ilyen magasra repül a gödör pereme fölé; ennyire a peremen túl ér le. */
 const LOST = 1.2, OVER = 2.4, PAST = 0.9;
 
-interface Pit { x0: number; x1: number; /** A két perem magassága. */ top0: number; top1: number; /** Merre dobja ki. */ dir: -1 | 1; y: (x: number) => number }
+/** Ennyivel lehet rosszabb az új labda helye a legjobbnál (kb. ennyi egységnyi szórás). */
+const SPREAD = 2.5;
+
+interface Pit { x0: number; x1: number; /** A két perem magassága. */ top0: number; top1: number; /** Merre dobja ki. */ dir: -1 | 1; y: (x: number) => number; /** Ugródeszka a gödör alján. */ spring?: WSeg }
 
 export class Rescue {
   private pits: Pit[] = [];
@@ -32,35 +35,36 @@ export class Rescue {
       // Teteje van (bútor belseje): onnan nem lehet kidobni, az elérhetetlen hely
       if (w.segs.some((o) => o.kind === 'solid' && o.walkable && World.yAt(o, mid) < y - 0.5 && mid > Math.min(o.ax, o.bx) && mid < Math.max(o.ax, o.bx))) continue;
       const far = (x: number, ty: number) => Math.min(...targets.map((t) => Math.hypot(t.x - x, t.y - ty)));
-      this.pits.push({ x0, x1, top0, top1, dir: far(x0 - PAST, top0) > far(x1 + PAST, top1) ? -1 : 1, y: (x) => World.yAt(s, x) });
+      this.pits.push({ x0, x1, top0, top1, dir: far(x0 - PAST, top0) > far(x1 + PAST, top1) ? -1 : 1, y: (x) => World.yAt(s, x), spring: w.segs.find((o) => o.kind === 'spring' && o.ax > x0 - 0.1 && o.bx < x1 + 0.1 && Math.abs(o.ay - y) < 0.5) });
     }
   }
 
-  /** Új labda helye: a középhez közeli, alacsonyan lévő talaj fölött, ahová az összes megadott pontról (kapuk, palánkok) el
-   *  lehet jutni és vissza (ne egy elérhetetlen polcra vagy a gödörbe essen). */
-  start(from: Vec[]): Vec {
+  /** Új labda lehetséges helyei: a középhez közeli, alacsonyan lévő talaj fölött, ahová az összes megadott pontról (kapuk,
+   *  palánkok) el lehet jutni és vissza (ne egy elérhetetlen polcra vagy a gödörbe essen). A legjobb hely és a nála csak
+   *  kicsit rosszabbak: ezek közül véletlenül választ a játék. */
+  starts(from: Vec[]): Vec[] {
     const w = this.w, nav = navFor(w), ends = from.map((o) => segAt(w, o.x, o.y));
     const reach = (a: number, b: number) => a >= 0 && b >= 0 && nav.reachable(a).has(b);
-    let best: Vec = { x: w.W / 2, y: 1 }, bs = -Infinity;
+    const all: { x: number; y: number; sc: number }[] = [];
     for (const [i, s] of nav.segs.entries()) {
-      if (!s.walkable || Math.abs(s.bx - s.ax) < 1.5) continue;
+      if (!s.walkable || Math.abs(s.bx - s.ax) < 2) continue;
       const ok = ends.every((f) => reach(f, i) && reach(i, f));
-      // A középhez legközelebbi, felülről nyitott pont a vonalon (ne bútor belsejében)
-      for (let x = Math.min(s.ax, s.bx) + 0.5; x <= Math.max(s.ax, s.bx) - 0.5; x += 0.25) {
+      // Felülről nyitott pontok a vonalon (ne bútor belsejében), a végeitől kicsit beljebb
+      for (let x = Math.min(s.ax, s.bx) + 1; x <= Math.max(s.ax, s.bx) - 1; x += 0.25) {
         const y = World.yAt(s, x);
-        if (this.pits.some((q) => x > q.x0 && x < q.x1 && Math.abs(y - q.y(x)) < 0.1)) continue;
-        if ([x - 0.6, x, x + 0.6].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
-        const sc = y * 0.6 - Math.abs(x - w.W / 2) - (ok ? 0 : 50);
-        if (sc > bs) { bs = sc; best = { x, y: y - 1.6 }; }
+        if (this.pits.some((q) => x > q.x0 - 0.3 && x < q.x1 + 0.3)) continue;   // gödör fölött sem: onnan beleesne
+        if ([x - 0.8, x, x + 0.8].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
+        all.push({ x, y: Math.max(0.6, y - 1.6), sc: y * 0.6 - Math.abs(x - w.W / 2) - (ok ? 0 : 50) });
       }
     }
-    return best;
+    const best = Math.max(...all.map((q) => q.sc));
+    return all.length ? all.filter((q) => q.sc > best - SPREAD).map(({ x, y }) => ({ x, y })) : [{ x: w.W / 2, y: 1 }];
   }
 
   /** Szabad labdára, minden lépésben. 'out': most dobta ki a gödör; 'lost': új labda kell. */
-  step(b: Pt, r: number, players: Player[], dt: number): 'out' | 'lost' | null {
+  step(b: Pt, r: number, players: Player[], dt: number, time: number): 'out' | 'lost' | null {
     this.flash = Math.max(0, this.flash - dt * 2);
-    const pit = this.pits.find((q) => b.x > q.x0 && b.x < q.x1 && b.y > q.y(b.x) - r - 0.06 && b.y < q.y(b.x) + 0.1);
+    const pit = this.pits.find((q) => b.x > q.x0 && b.x < q.x1 && b.y > q.y(b.x) - r - (q.spring ? 0.3 : 0.06) && b.y < q.y(b.x) + 0.1);
     if (pit) {
       // Olyan magasra, hogy a perem fölött már szabadon átérjen; ha a fal tövében van, előbb a gödör közepe felé pattan
       const h = b.y - (pit.dir < 0 ? pit.top0 : pit.top1) + r, vy = Math.sqrt(2 * this.grav * (h + OVER)), q = Math.sqrt(2 * this.grav * OVER);
@@ -68,6 +72,7 @@ export class Rescue {
       const v = vx * up < wall - r - 0.05 ? vx * pit.dir : ((pit.x0 + pit.x1) / 2 - b.x) / (up + down);
       b.px = b.x - v * dt; b.py = b.y + vy * dt;
       this.flash = 1; this.lost = 0;
+      if (pit.spring) pit.spring.hitAt = time;
       return 'out';
     }
     // El tud-e jutni oda valaki? (Aki épp a levegőben van, arról nem tudni.)
@@ -82,7 +87,7 @@ export class Rescue {
   draw(ctx: CanvasRenderingContext2D, s: number, time: number, color: string) {
     ctx.save();
     ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, 0.06 * s); ctx.lineCap = ctx.lineJoin = 'round';
-    for (const q of this.pits) for (let k = 0; k < 3; k++) {
+    for (const q of this.pits) if (!q.spring) for (let k = 0; k < 3; k++) {
       const x = (q.x0 + q.x1) / 2, y = q.y(x) - 0.15 - 0.22 * k, w = 0.28;
       ctx.globalAlpha = Math.min(1, 0.25 + 0.3 * Math.max(0, Math.sin(time * 5 - k * 1.1)) + 0.6 * this.flash);
       ctx.beginPath(); ctx.moveTo((x - w) * s, y * s); ctx.lineTo(x * s, (y - 0.17) * s); ctx.lineTo((x + w) * s, y * s); ctx.stroke();

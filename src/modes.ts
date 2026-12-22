@@ -46,7 +46,7 @@ export class Hill {
   draw(ctx: CanvasRenderingContext2D, s: number, time: number, color: string | null) {
     // Az utolsó 3 másodpercben villog: mindjárt odébb ugrik
     if (this.timer < 3 && Math.floor(time * 6) % 2) return;
-    const c = this.contested ? (Math.floor(time * 8) % 2 ? '#ff4040' : '#ffffff') : color ?? '#ffe680';
+    const c = this.contested ? (Math.floor(time * 8) % 2 ? '#777777' : '#ffffff') : color ?? '#d8d0ff';
     const x0 = (this.x - this.hw) * s, x1 = (this.x + this.hw) * s, y = this.y * s, top = (this.y - HILL_H) * s;
     ctx.save();
     const g = ctx.createLinearGradient(0, top, 0, y);

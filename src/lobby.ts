@@ -37,7 +37,7 @@ export const GAMES: Record<GameKind, { name: string; desc: string; icon?: string
   kills: { name: 'Kiütésgyűjtés', desc: 'Végtelen élet: aki (vagy akinek a csapata) előbb eléri a kiütéscélt, nyer.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'kiütés' }, icon: '💥' },
   koth: { name: 'Király a dombon', desc: 'Állj egyedül a világító zónában: minden másodperc egy pont. A zóna időnként odébb ugrik.', goal: { values: [20, 30, 45, 60, 90], def: 30, unit: 'mp' }, icon: '👑' },
   ctf: { name: 'Zászlórablás', desc: 'Lopd el az ellenfél zászlaját, és vidd haza a sajátodhoz! Csak akkor számít, ha a tiéd otthon van.', goal: { values: [1, 2, 3, 5], def: 3, unit: 'zászló' }, icon: '🏁' },
-  snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról!', icon: '❄️' },
+  snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról! Akit többször eltalálnak, az átfázik, és lassabban fut.', icon: '❄️' },
   duel: { name: 'Kardpárbaj', desc: 'Mindenkinél kard, ami nem törik el, láda nincs. Akinek utoljára marad élete, nyer.', icon: '⚔️' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○) és becsúszás (□): lökd le a többieket a pályáról!', icon: '🤜' },
   stars: { name: '⭐ Csillagvadászat', desc: 'Kapd el a csillagot! Aki elsőként megérinti, pontot kap, és máshol jelenik meg egy új (előtte felvillan a helye). Minden 5. arany: 3 pont. Fegyver nincs, lökni és becsúszni lehet.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true },
@@ -452,9 +452,6 @@ export class Lobby {
     document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.classList.toggle('active', s.chaos.includes(b.dataset.chaos as ChaosKind)));
     $('moreBox').hidden = !this.more || !!s.cup;
     $('moreArrow').textContent = this.more ? '▴' : '▾';
-    const extra = [!practice && s.lava >= 0 ? `🌋 ${lavaText(s.lava)}` : '',
-      !$('ffRow').hidden && !s.ff ? 'csak az ellenfelet' : '', s.chaos.map((k) => CHAOS[k].name).join(' ')].filter(Boolean);
-    $('moreSum').textContent = this.more ? '' : extra.length ? extra.join(' · ') : 'láva, káosz…';
     $('setupNext').textContent = 'Tovább: játékosok ▶';
     // Kártyák; csapatban csapatonként egy oszlop
     const roster = $('roster');

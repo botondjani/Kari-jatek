@@ -1,3 +1,4 @@
+import { ballistic, Bot, clear } from './bot';
 import { Crate, CrateBurst, Plane } from './crate';
 import { Debris, LostHat } from './debris';
 import { closestSegSeg, distPointSeg } from './geom';
@@ -6,7 +7,7 @@ import { type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, coopTime, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Beacon, BOLT, type Bolt, drawBoltWarning, drawHole, drawMeteorZone, firstLineBelowTop, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
-import { HOLD, Horde, ROBOT_COLOR, STEALS } from './horde';
+import { ALARM, HOLD, Horde, OURS, ROBOT_COLOR, STEALS } from './horde';
 import { Stars } from './stars';
 import { Potato } from './potato';
 import { Hoops } from './hoops';
@@ -29,9 +30,12 @@ const TRIP = { DX: 0.55, DY: 0.45 };
 const BLAST_R = 2.6;
 /** Kard: hatótáv, sebzés (két találat öl), lökés. Suhintás közben a lövedékeket visszaüti. */
 const SWORD = { REACH: 1.35, DMG: 50, VX: 9, VY: 5 };
-/** Kalapács: a fej találata (közvetlen), és a lökéshullám sugara a talajon (ebben mindenki elesik); levegőből nagyobb. */
-const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 2.4, BIG_WAVE: 3.2, AREA_MIN: 25 };
+/** Kalapács: a fej találata (közvetlen), és a lökéshullám hossza a talajon előrefelé (aki benne áll, elesik). Levegőből
+ *  lecsapva BIG_HIT-en belül telibe talál, BIG_WAVE-ig mindkét irányba AREA..AREA_MIN sebzés, falon és platformon át nem. */
+const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 1.6, BIG_HIT: 0.8, BIG_WAVE: 2.2, AREA: 25, AREA_MIN: 10 };
 const BOOM_DMG = 30;
+/** Sörét: egy szem sebzése közelről (hat szem van; távolabb gyorsan gyengül), és a hógolyóé. */
+const PELLET = 27, SNOW_DMG = 8;
 /** Eldobott fegyver (△): kis sebzés, nagy lökés. */
 const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
 /** Aki lökéstől elejtette a zászlót vagy a fegyvert, ennyi ideig nem veheti vissza. */
@@ -41,9 +45,9 @@ const GRAB = 0.35;
 /** Bokszkesztyű: rugós ütés, kb. kétszer akkorát lök, mint a sima lökés. */
 /** Ennyi nyom (égés, hó, repedés) lehet egyszerre a pályán. */
 const MARKS = 24;
-const GLOVE = { REACH: 1.3, MEET: 2.1, DMG: 12, VX: 16, VY: 8, STUN: 0.4 };
+const GLOVE = { REACH: 1.3, MEET: 2.1, DMG: 20, VX: 16, VY: 8, STUN: 0.4 };
 /** Csáklya: a megrántott ellenfél ekkora sebességgel repül a dobó felé. */
-const YANK = { UP: 3, DMG: 10 };
+const YANK = { UP: 3, DMG: 25 };
 /** Saját lövedéke ennyi idő után (ha visszajön, visszapattan) a dobót is eltalálja. */
 const SELF_GRACE = 0.3;
 /** Lézer: azonnali sugár, a tömör vonalakon (és a buborékpajzson) legfeljebb BOUNCES-szor pattan; a lövőt csak SELF_MIN út után találhatja el. */
@@ -103,19 +107,24 @@ const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD =
 /** lesson, moved, hadWeapon: a gyakorló kör állása. */
 export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
 
+/** Célzássegítés hatótávja fegyverenként (ami nincs itt, azzal nem segít), és az ívben dobottak sebessége, gravitációja. */
+const ASSIST: Partial<Record<WeaponKind, number>> = { pistol: 13, laser: 13, snowball: 9, boomerang: 7, shotgun: 6, hook: 8, grenade: 8, meteor: 9, storm: 9, hole: 9 };
+const LOB: Partial<Record<WeaponKind, [number, number]>> = { grenade: [12, 30], meteor: [13, 25], storm: [13, 25], hole: [13, 25] };
+
 /** Gyakorló kör feladatai sorban; need: csak ha a pályán van hozzá való (fal, átjárható platform, ugródeszka). */
-export type LessonId = 'run' | 'jump' | 'drop' | 'wall' | 'spring' | 'push' | 'slide' | 'crate' | 'shoot' | 'throw';
+export type LessonId = 'run' | 'jump' | 'double' | 'drop' | 'wall' | 'spring' | 'push' | 'slide' | 'crate' | 'shoot' | 'throw';
 interface Lesson { id: LessonId; text: string; done: (s: Slot) => boolean; need?: (w: World) => boolean }
 const LESSONS: Lesson[] = [
   { id: 'run', text: 'Fuss jobbra-balra: bal kar', done: (s) => (s.moved ?? 0) > 5 },
-  { id: 'jump', text: 'Ugorj: X (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
+  { id: 'jump', text: 'Ugorj: X vagy L2 (tartsd nyomva: nagyobbat ugrik)', done: (s) => s.p.jumped === 1 },
+  { id: 'double', text: 'Dupla ugrás: a levegőben nyomd meg újra az X-et', done: (s) => s.p.jumped === 4 },
   { id: 'drop', text: 'Ess át az átjárható platformon: bal kar lefelé', done: (s) => s.p.dropping, need: (w) => w.segs.some((g) => g.kind === 'oneway') },
   { id: 'wall', text: 'Falugrás: ugorj a falnak, és nyomd újra az X-et', done: (s) => s.p.jumped === 2, need: (w) => w.segs.some((g) => g.kind === 'solid' && !g.walkable) },
   { id: 'spring', text: 'Ugorj rá az ugródeszkára!', done: (s) => !!s.p.bounced, need: (w) => w.segs.some((g) => g.kind === 'spring') },
   { id: 'push', text: 'Lökj: ○ (fegyver nélkül)', done: (s) => s.p.pushing },
-  { id: 'slide', text: 'Csússz be: □ (futás közben)', done: (s) => s.p.tackled },
+  { id: 'slide', text: 'Csússz be: □ vagy R1 (futás közben)', done: (s) => s.p.tackled },
   { id: 'crate', text: 'Vegyél fel egy ládát: állj oda, ahová leesik', done: (s) => !!s.p.weapon },
-  { id: 'shoot', text: 'Lőj: ○ vagy R2 (a jobb karral célzol)', done: (s) => s.p.firing },
+  { id: 'shoot', text: 'Lőj: R2 vagy ○ (magától céloz; a jobb karral te irányítod)', done: (s) => s.p.firing },
   { id: 'throw', text: 'Dobd el a fegyvert: △', done: (s) => !!s.hadWeapon && !s.p.weapon && s.p.alive },
 ];
 
@@ -204,8 +213,10 @@ export class Game {
   private slowSpot = { x: 0, y: 0 };
 
   /** demo: bemutató (intró, dobogó): se visszaszámlálás, se kijelző, se repülő. */
-  constructor(readonly world: World, readonly settings: Settings, roster: Entry[], private demo = false) {
+  readonly world: World;
+  constructor(world: World, readonly settings: Settings, roster: Entry[], private demo = false) {
     this.kind = settings.game;
+    this.world = world = this.kind === 'hoops' ? world.clone() : world;
     this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);
@@ -276,7 +287,7 @@ export class Game {
   guide: { at: number; since: number; okAt: number } | null = null;
 
   /** A csapat (egyéniben a játékos) színe. */
-  teamColor(t: number) { return this.coop ? (t === 1 ? ROBOT_COLOR : '#7dff5a') : this.teamPlay ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
+  teamColor(t: number) { return this.coop ? (t === 1 ? ROBOT_COLOR : OURS) : this.teamPlay ? COLORS[t] : this.players.find((s) => s.p.team === t)?.p.color ?? '#fff'; }
 
   addScore(team: number, n: number) { this.scores.set(team, (this.scores.get(team) ?? 0) + n); }
 
@@ -389,7 +400,7 @@ export class Game {
     for (const o of [p, q]) this.slotOf(o).src.rumble?.(0.8, 0.8, 160);
   }
 
-  private addShake(v: number) { this.shake = Math.min(1, Math.max(this.shake, v)); }
+  addShake(v: number) { this.shake = Math.min(1, Math.max(this.shake, v)); }
 
   /** Meccs vége vagy kilépés: a folyamatos hangok leállítása. */
   dispose() { for (const e of this.engines.values()) e?.stop(); this.engines.clear(); }
@@ -438,6 +449,8 @@ export class Game {
       for (const s of this.players) {
         const { src, p } = s, gripped = p.gripping;
         p.update(src.read(), this.world, dt);
+        p.assisted = false;
+        if (p.alive && p.weapon && !(src instanceof Bot)) this.assist(p);
         if (p.gripping && p.sliding) this.gripFx(p, dt, !gripped);
         if (p.steady >= RECOVER) p.lastHitBy = null;   // magához tért: a későbbi kiesése már a sajátja
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
@@ -445,8 +458,10 @@ export class Game {
         this.giveFixed(p);   // eldobni sem lehet
         if (p.bounced) { p.bounced.hitAt = this.time; sfx.spring(this.pan(p.x)); }
         else if (p.jumped) {
-          (p.jumped === 2 ? sfx.wallJump : sfx.jump)(this.pan(p.x));
-          this.effects.push(p.jumped === 2 ? new Dust(p.x - p.facing * P.R, p.y - 0.4, 6, 2.5, 0, 1) : new Dust(p.x, p.y, 4, 2));
+          (p.jumped === 2 ? sfx.wallJump : p.jumped === 4 ? sfx.airJump : sfx.jump)(this.pan(p.x));
+          this.effects.push(p.jumped === 2 ? new Dust(p.x - p.facing * P.R, p.y - 0.4, 6, 2.5, 0, 1) : new Dust(p.x, p.y, p.jumped === 4 ? 8 : 4, p.jumped === 4 ? 3.2 : 2));
+          // Dupla ugrás: a lába alól kis lökéshullám a saját színében
+          if (p.jumped === 4) this.effects.push(new Sparks(p.x, p.y, p.color, 9, 4.5, 0.22, 0, -p.vx * 0.05, 1));
         }
         if (p.landed > 6) this.effects.push(new Dust(p.x, p.y, Math.round(4 + p.landed / 3), Math.min(5, p.landed / 3.5)));
         if (p.landed > 9) sfx.land(this.pan(p.x));
@@ -471,7 +486,7 @@ export class Game {
       this.updateEvent();
       for (const s of this.players) {
         // Kosárlabdában a labdás a lökés gombbal dob
-        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else if (!this.soccer?.kick(s.p)) this.push(s); }
+        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else if (this.paint?.carrier === s.p) this.paint.throw(s.p); else if (!this.soccer?.kick(s.p)) this.push(s); }
         if (s.p.tackle > 0) this.tackle(s);
         if (s.p.firing) {
           this.fire(s, dt);
@@ -622,12 +637,18 @@ export class Game {
     }
     const fell = p.hp > 0;
     this.kills.push({ t: this.time, victim: p, killer: k, how: k ? p.lastHitHow : null, fell });
-    if (k) {
+    // Ahol a kiütés nem számít (csillag, krumpli, kosár, foci, festés, domb, zászló), ott nincs „+1”
+    if (k && (this.kind === 'kills' || this.coop || (this.usesLives && !this.potato))) {
       const n = this.kills.filter((e) => e.killer === k && this.time - e.t < STREAK_TIME).length;
       this.effects.push(new FloatText(STREAK_TEXT[Math.min(n, STREAK_TEXT.length - 1)], k.x, k.y - 1.6 - 0.5 * (n - 1), k.color));
       if (n >= 2) sfx.streak(n, this.pan(k.x));
     }
-    if (this.kind !== 'practice') this.plays.push(boom ? modePlay(this, 'potato', p.x, p.y - 0.8, p, 0.8 * this.players.filter((q) => q.p !== p && q.p.alive && Math.hypot(q.p.x - p.x, q.p.y - p.y) < 2.5).length) : killPlay(this, p, k, this.hits));
+    if (this.kind !== 'practice') {
+      const play = boom ? modePlay(this, 'potato', p.x, p.y - 0.8, p, 0.8 * this.players.filter((q) => q.p !== p && q.p.alive && Math.hypot(q.p.x - p.x, q.p.y - p.y) < 2.5).length) : killPlay(this, p, k, this.hits);
+      // Labdás, csillagos, festős játékban a gól az igazi jelenet: kiütés csak akkor kerül be, ha nagyon látványos
+      if (!boom && GAMES[this.kind].skill) play.score *= 0.55;
+      this.plays.push(play);
+    }
     if (fell) {
       // Kiesés: fényes robbanás ott, ahol elhagyta a képet (vagy belépett a halálzónába)
       const ex = Math.max(0.2, Math.min(this.world.W - 0.2, p.x)), ey = Math.max(0.2, Math.min(this.world.H - 0.2, p.y - 0.5));
@@ -663,7 +684,7 @@ export class Game {
     this.potato?.update(dt);
     this.hoops?.update(dt);
     this.soccer?.update(dt);
-    this.paint?.update();
+    this.paint?.update(dt);
     if (this.hill) {
       // Ha a láva elérte a zónát, odébb ugrik
       if (this.lava && this.hill.y > this.lava.y - 0.3) this.hill.move();
@@ -808,11 +829,34 @@ export class Game {
   /** Ellenfél-e (a pontokhoz és a botoknak): más csapat. */
   isEnemy(a: Player, b: Player) { return a.team !== b.team; }
 
-  private slotOf(p: Player) { return this.players.find((s) => s.p === p)!; }
+  slotOf(p: Player) { return this.players.find((s) => s.p === p)!; }
 
   /** Kiket találhat el egy lövedék; a dobóját csak ha selfOk (már eltávolodott tőle). */
   private targetsFor(owner: Player, selfOk = false) {
     return this.players.map((s) => s.p).filter((q) => q.alive && q.invuln <= 0 && (q !== owner || selfOk) && this.canHit(owner, q));
+  }
+
+  /** Célzássegítés az embereknek (egy kézzel ugrani és célozni nehéz): ha a jobb kar nincs kitérítve, a fegyver magától a
+   *  legközelebbi látható ellenfélre céloz arra, amerre a játékos néz; kitérített karnál csak az utolsó pár fokot igazítja. */
+  private assist(p: Player) {
+    const range = ASSIST[p.weapon!];
+    if (!range) return;
+    const sx = p.x, sy = p.y - 0.7 * p.mods.scale, tol = p.aiming ? 0.17 : 0.95, a0 = Math.atan2(p.aimY, p.aimX);
+    let best: Player | null = null, bs = Infinity;
+    for (const { p: q } of this.players) {
+      if (!q.alive || q.invuln > 0 || !this.isEnemy(p, q)) continue;
+      const dx = q.x - sx, dy = q.y - q.height * 0.55 - sy, d = Math.hypot(dx, dy), off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a0), Math.cos(Math.atan2(dy, dx) - a0)));
+      if (d > range || off > tol || d + off * 4 >= bs || !clear(this.world, sx, sy, sx + dx, sy + dy)) continue;
+      bs = d + off * 4; best = q;
+    }
+    if (!best) return;
+    let dx = best.x - sx, dy = best.y - best.height * 0.55 - sy;
+    if (p.weapon === 'snowball') dy -= 0.024 * dx * dx;
+    // Ívben dobott fegyverrel csak akkor segít, ha nem céloz kézzel (a kar az ívet adja meg)
+    const lob = LOB[p.weapon!];
+    if (lob) { if (p.aiming) return; [dx, dy] = ballistic(dx, dy, ...lob); }
+    const m = Math.hypot(dx, dy) || 1;
+    p.aimX = dx / m; p.aimY = dy / m; p.assisted = true;
   }
 
   private fire(a: Slot, dt: number) {
@@ -844,7 +888,7 @@ export class Game {
         break;
       case 'grenade': {
         // Célzás nélkül előre-felfelé dob
-        let gx = ax, gy = p.aiming ? ay : -0.6;
+        let gx = ax, gy = p.aiming || p.assisted ? ay : -0.6;
         const m = Math.hypot(gx, gy); gx /= m; gy /= m;
         this.grenades.push(new Grenade(p, sx, sy, gx * 12 + p.vx * 0.4, gy * 12 + p.vy * 0.2, dt));
         this.effects.push(new Casing(this.world, sx, sy, -p.facing * 2, -5, 0.09, '#d0d4dc'));   // a biztosító elpattan
@@ -853,7 +897,7 @@ export class Game {
       }
       case 'meteor': case 'storm': case 'hole': {
         // Jeladó: oda dobja, ahová céloz; ahol földet ér, ott indul a csapás
-        let gx = ax, gy = p.aiming ? ay : -0.6;
+        let gx = ax, gy = p.aiming || p.assisted ? ay : -0.6;
         const m = Math.hypot(gx, gy); gx /= m; gy /= m;
         this.beacons.push(new Beacon(p, p.weapon, sx, sy, gx * 13 + p.vx * 0.4, gy * 13 + p.vy * 0.2));
         sfx.throw(this.pan(p.x));
@@ -937,12 +981,12 @@ export class Game {
       if (!q.alive || q.invuln > 0 || !this.canStrike(p, q)) continue;
       const dx = q.x - hx, top = q.y - q.height;
       if (big) {
-        // Levegőből lecsapva területi sebzés: középen a legnagyobb, a szélén kisebb; mindenkit kifelé repít
-        const d = Math.hypot(dx, q.y - q.height / 2 - (p.y - 0.5));
-        if (d > HAMMER.BIG_WAVE) continue;
-        const k = d / HAMMER.BIG_WAVE, dir = Math.sign(dx) || f;
+        // Levegőből lecsapva: alatta telibe talál, kijjebb a talaj menti lökéshullám egyre gyengébb; mindenkit kifelé repít
+        const d = Math.abs(dx), hit = d < HAMMER.BIG_HIT && top < p.y + 0.1 && q.y > p.y - 1.4;
+        if (!hit && (d > HAMMER.BIG_WAVE || Math.abs(q.y - p.y) > 0.9 || !clear(this.world, p.x, p.y - 0.4, q.x, q.y - 0.4))) continue;
+        const k = hit ? 0 : (d - HAMMER.BIG_HIT / 2) / (HAMMER.BIG_WAVE - HAMMER.BIG_HIT / 2), dir = Math.sign(dx) || f;
         this.credit(q, p, 'hammer');
-        if (q.hurt(Math.round(HAMMER.DMG + 10 - (HAMMER.DMG + 10 - HAMMER.AREA_MIN) * k), dir * HAMMER.VX * (1 - 0.4 * k), -HAMMER.VY * (1 - 0.3 * k), 0.4)) {
+        if (q.hurt(hit ? HAMMER.DMG + 5 : Math.round(HAMMER.AREA - (HAMMER.AREA - HAMMER.AREA_MIN) * k), dir * HAMMER.VX * (1 - 0.4 * k), -HAMMER.VY * (1 - 0.3 * k), 0.4)) {
           sfx.swordHit(this.pan(q.x));
           this.heavyHit(q, '#e4e8f4', 0.07);
           this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
@@ -956,7 +1000,8 @@ export class Game {
         sfx.swordHit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
         b.src.rumble?.(1, 1, 300);
-      } else if (wave && q.grounded && Math.abs(q.y - p.y) < 0.5 && Math.abs(q.x - p.x) < r && q.down <= 0) {
+      } else if (wave && q.grounded && Math.abs(q.y - p.y) < 0.5 && (q.x - p.x) * f > -0.2 && Math.abs(dx) < r && q.down <= 0
+        && clear(this.world, p.x, p.y - 0.4, q.x, q.y - 0.4)) {
         this.credit(q, p, 'hammer');
         q.trip(Math.sign(q.x - p.x) || f);
         sfx.trip(this.pan(q.x));
@@ -1108,12 +1153,12 @@ export class Game {
       if (sh.kind === 'snowball') { sfx.snowHit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, '#ffffff', 10, 4)); }
       else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5), new Impact(sh.x, sh.y, q.color, 0.5)); }
       if (sh.kind === 'bullet') q.hurt(34, dx * 5, dy * 5 - 2, 0.12);
-      else if (sh.kind === 'pellet') q.hurt(32 * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 4)), dx * 4.5, dy * 4.5 - 2, 0.15);
+      else if (sh.kind === 'pellet') q.hurt(PELLET * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 3.5)), dx * 4.5, dy * 4.5 - 2, 0.15);
       else {
-        // Hógolyó: nem sebez, csak lök; minden találat jobban átfagyaszt, így egyre messzebbre repít
+        // Hógolyó: alig sebez (hógolyócsatában semennyit), inkább lök; minden találat jobban átfagyaszt, így egyre messzebbre repít
         const k = Math.min(2, 0.5 + 0.25 * q.frost);
         q.frost += 1;
-        q.hurt(0, dx * 9 * k, -4 * k, 0.35);
+        q.hurt(this.kind === 'snow' ? 0 : SNOW_DMG, dx * 9 * k, -4 * k, 0.35);
       }
       this.slotOf(q).src.rumble?.(0.5, 0.6, 120);
     }
@@ -1589,7 +1634,7 @@ export class Game {
 
   /** Lökés: a meglökött elejti a zászlót és a fegyvert; bárki felveheti (az ellenfél is), ő maga csak kicsit később. */
   private disarm(q: Player) {
-    this.hoops?.drop(q);
+    this.hoops?.drop(q); this.paint?.drop(q);
     for (const f of this.flags) {
       if (f.carrier !== q) continue;
       f.drop(q.x, q.y - 0.3, q);
@@ -1663,7 +1708,7 @@ export class Game {
     this.drawZone(ctx, ppu);
     this.stars?.draw(ctx, ppu, this.time);
     this.paint?.draw(ctx, ppu, this.time);
-    this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.coop ? (this.hill.holder ? '#ff4a4a' : '#7dff5a') : this.teamColor(this.hill.holder));
+    this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.teamColor(this.hill.holder));
     r?.mark('shake');
     ctx.save();
     if (this.shake > 0) {
@@ -1686,13 +1731,20 @@ export class Game {
     for (const t of this.tossed) { r?.mark(t); t.draw(ctx, ppu); }
     for (const pe of this.peels) { r?.mark(pe); pe.draw(ctx, ppu); }
     for (const h of this.hooks) { r?.mark(h); h.draw(ctx, ppu); }
+    r?.mark('goals');
+    this.hoops?.drawBack(ctx, ppu, this.time);
+    this.soccer?.drawBack(ctx, ppu, this.time);
     r?.mark('horde');
     this.horde?.draw(ctx, ppu, this.time);
     for (const { p } of this.players) { r?.mark(p); drawPlayer(ctx, p, ppu, this.time); }
     r?.mark('balls');
     this.potato?.draw(ctx, ppu, this.time);
+    this.paint?.drawTools(ctx, ppu);
     this.hoops?.draw(ctx, ppu, this.time);
     this.soccer?.draw(ctx, ppu, this.time);
+    r?.mark('goalfront');
+    this.hoops?.drawFront(ctx, ppu, this.time);
+    this.soccer?.drawFront(ctx, ppu);
     for (const f of this.flags) f.draw(ctx, ppu, this.time);
     for (const sh of this.shots) { r?.mark(sh); sh.draw(ctx, ppu); }
     for (const b of this.booms) { r?.mark(b); b.draw(ctx, ppu); }
@@ -1797,9 +1849,9 @@ export class Game {
       ctx.globalAlpha = 1; ctx.fillRect(cx - bw / 2, by, bw * k, bh);
       if (t === this.lead) crown(ctx, cx - ppu * 0.6, y, ppu * 0.17, '#ffd23b');
       if (inZone.has(t)) {
-        // A zónában áll: lüktető zóna-jel (ha többen vannak benne, piros-fehér)
+        // A zónában áll: lüktető zóna-jel (ha többen vannak benne, szürke-fehér)
         ctx.globalAlpha = 0.55 + 0.45 * Math.sin(this.time * 10);
-        const zc = this.hill!.contested ? (Math.floor(this.time * 8) % 2 ? '#ff4040' : '#ffffff') : c;
+        const zc = this.hill!.contested ? (Math.floor(this.time * 8) % 2 ? '#777777' : '#ffffff') : c;
         ctx.strokeStyle = zc; ctx.lineWidth = Math.max(2, ppu * 0.05); ctx.lineCap = 'round';
         const zx = cx + ppu * 0.62, zw = ppu * 0.17;
         ctx.beginPath(); ctx.moveTo(zx - zw, y - zw); ctx.lineTo(zx - zw, y + zw); ctx.lineTo(zx + zw, y + zw); ctx.lineTo(zx + zw, y - zw); ctx.stroke();
@@ -1935,15 +1987,22 @@ export class Game {
       ctx.font = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`;
       ctx.fillText(GAMES[this.kind].name, W / 2, ctx.canvas.height * 0.2);
       ctx.font = `${Math.round(bp * 0.32)}px system-ui, sans-serif`;
-      ctx.fillText(GAMES[this.kind].desc, W / 2, ctx.canvas.height * 0.2 + bp * 0.6);
-      if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, ctx.canvas.height * 0.2 + bp * 1.1); }
-      if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + bp * (this.lava ? 1.6 : 1.1)); }
+      // (keskeny képen több sorba törve)
+      const lines = [''];
+      for (const word of GAMES[this.kind].desc.split(' ')) {
+        const s = `${lines[lines.length - 1]} ${word}`.trim();
+        if (ctx.measureText(s).width > W * 0.92) lines.push(word); else lines[lines.length - 1] = s;
+      }
+      lines.forEach((s, i) => ctx.fillText(s, W / 2, ctx.canvas.height * 0.2 + bp * (0.6 + 0.4 * i)));
+      const under = ctx.canvas.height * 0.2 + bp * (0.7 + 0.4 * lines.length);
+      if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, under); }
+      if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, under + (this.lava ? bp * 0.5 : 0)); }
     }
     if (this.finished) {
       if (!this.readyForResults && this.slow <= 0) this.note(ctx, this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', '#ffffff');
     } else if (this.countdown <= 0) {
       const hb = this.horde?.banner, lb = this.legendBanner, ev = this.event, lavaIn = this.lava ? this.lava.startsIn(this.time - COUNTDOWN) : Infinity;
-      if (hb && this.time - hb.at < 3) this.note(ctx, hb.text, hb.alarm ? '#ff6a6a' : '#9fe8ff', { sub: hb.sub, t: this.time - hb.at, dur: 3 });
+      if (hb && this.time - hb.at < 3) this.note(ctx, hb.text, hb.alarm ? ALARM : OURS, { sub: hb.sub, t: this.time - hb.at, dur: 3 });
       if (lb && this.time - lb.at < 3.5) this.note(ctx, lb.text, '#ffd75a', { sub: lb.sub, t: this.time - lb.at, dur: 3.5 });
       if (ev && this.time - ev.at < 2.5) this.note(ctx, EVENTS[ev.kind].name, '#ffe680', { t: this.time - ev.at, dur: 2.5 });
       // Láva: figyelmeztetés az indulás előtt és után
