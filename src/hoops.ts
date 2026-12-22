@@ -6,9 +6,10 @@ import type { Game } from './game';
 import type { Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
 import type { Player } from './player';
-import { collidePoint, type Pt } from './pointphys';
+import { collidePoint, crossT, type Pt } from './pointphys';
 import { ballPlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
+import { Rescue } from './rescue';
 import { sfx } from './sfx';
 import { World, type WSeg } from './world';
 
@@ -17,7 +18,9 @@ const BALL_R = 0.22, GRAV = 26;
 const RIM = { HW: 0.5, H: 2.95 }, BOARD = { DX: 0.62, TOP: 1.5, BOT: 0.35 };
 /** A labdás lassabb; dobás után ennyi ideig nem veheti vissza; kosár után ennyivel jön új labda; ha ennyi ideig senki sem
  *  veszi fel, középen újra. */
-const HOLD_SPEED = 0.9, REGRAB = 0.35, RESET = 1.5, STALE = 12;
+const HOLD_SPEED = 0.9, REGRAB = 0.35, RESET = 1.5, STALE = 8;
+/** Kiesett vagy elérhetetlen labda helyett ennyivel jön új. */
+const LOST = 1;
 /** Dobás: kézi célzásnál ekkora sebességgel; célzássegítés eddig a távolságig. */
 const THROW_V = 13, ASSIST = 13;
 const ORANGE = '#ff8a2a';
@@ -33,6 +36,9 @@ export class Hoops {
   private shot = { t: 0, x: 0, y: 0 };
   /** A palánkok és a gyűrű végei mint vonalak (a labda ütközéséhez). */
   private segs: { segs: WSeg[] };
+  private rescue: Rescue;
+  /** Ide esik le az új labda. */
+  private start: Vec;
 
   constructor(private g: Game) {
     for (const side of [-1, 1] as const) this.hoops.push(this.place(side));
@@ -45,6 +51,8 @@ export class Hoops {
       segs.push(seg(bx, h.y - BOARD.TOP, bx, h.y + BOARD.BOT), seg(back, h.y, bx, h.y), seg(front - 0.01, h.y, front + 0.01, h.y));
     }
     this.segs = { segs };
+    this.rescue = new Rescue(g.world, this.hoops, GRAV);
+    this.start = this.rescue.start(this.hoops.map((h) => ({ x: h.x, y: h.y + RIM.H - 0.1 })));
   }
 
   /** Palánk helye a pálya egyik szélén: járható pont a szélhez közel, fölötte szabad hely. */
@@ -68,8 +76,11 @@ export class Hoops {
 
   get holder() { return this.ball?.holder ?? null; }
 
-  /** Ahová a labda kerül, ha kézben van. */
-  private hand(p: Player): Vec { return { x: p.x + p.facing * 0.35, y: p.y - p.height * 0.8 }; }
+  /** Ahová a labda kerül, ha kézben van (falnál nem lóg át a túloldalra, különben elejtve a bútor belsejébe esne). */
+  private hand(p: Player): Vec {
+    const y = p.y - p.height * 0.8, x = p.x + p.facing * 0.35, far = x + p.facing * BALL_R;
+    return { x: this.g.world.segs.some((s) => s.kind === 'solid' && crossT(p.x, y, far, y, s.ax, s.ay, s.bx, s.by) !== null) ? p.x : x, y };
+  }
 
   update(dt: number) {
     const g = this.g, w = g.world, pan = (x: number) => ((x / w.W) * 2 - 1) * 0.8;
@@ -104,6 +115,10 @@ export class Hoops {
       }
     }
     if (b.x < -1 || b.x > w.W + 1 || b.y > w.H + 1 || (g.lava && b.y > g.lava.y) || g.time - b.at > STALE) { this.reset(); return; }
+    // Gödörből kirepül; ahová senki sem jut el, onnan új labda
+    const got = this.rescue.step(b, BALL_R, g.players.map((s) => s.p), dt);
+    if (got === 'lost') { this.reset(); return; }
+    if (got) { b.at = g.time; sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y, '#ffd23b')); return; }
     // Felvétel: aki hozzáér (a dobó csak kicsit később)
     for (const { p, src } of g.players) {
       if (!p.alive || p.down > 0 || (p === b.from && g.time - b.at < REGRAB)) continue;
@@ -164,18 +179,12 @@ export class Hoops {
     this.nextAt = g.time + RESET;
   }
 
-  private reset() { this.ball = null; this.nextAt = this.g.time + RESET; }
+  private reset() { this.ball = null; this.nextAt = this.g.time + LOST; }
 
-  /** Új labda középről, felülről leesik (a középhez legközelebbi járható pont fölé). */
+  /** Új labda a kezdőpont fölül leesik. */
   private spawnBall() {
-    const w = this.g.world;
-    let x = w.W / 2, bd = Infinity;
-    for (const s of w.segs) {
-      if (!s.walkable) continue;
-      const cx = Math.max(Math.min(s.ax, s.bx) + 0.5, Math.min(Math.max(s.ax, s.bx) - 0.5, w.W / 2 + (Math.random() - 0.5)));
-      if (Math.abs(cx - w.W / 2) < bd) { bd = Math.abs(cx - w.W / 2); x = cx; }
-    }
-    this.ball = { x, y: 0.6, px: x, py: 0.6, holder: null, from: null, at: this.g.time };
+    const { x, y } = this.start;
+    this.ball = { x, y, px: x, py: y, holder: null, from: null, at: this.g.time };
     sfx.respawn(0);
   }
 
@@ -185,7 +194,7 @@ export class Hoops {
     if (!b) return null;
     if (b.holder === p) {
       const t = this.hoops.filter((o) => o.attacker === null || o.attacker === p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
-      return { x: t.x - t.side * 3, y: t.y + RIM.H };
+      return { x: t.x, y: t.y + RIM.H };   // a palánk alá (közben, ha elég közel ér, dob)
     }
     if (b.holder && !this.g.isEnemy(p, b.holder)) return null;
     return { x: b.x, y: b.y };
@@ -198,6 +207,7 @@ export class Hoops {
   }
 
   draw(ctx: CanvasRenderingContext2D, ppu: number, time: number) {
+    this.rescue.draw(ctx, ppu, time, '#ffd23b');
     for (const o of this.hoops) {
       const X = o.x * ppu, Y = o.y * ppu, bx = (o.x + o.side * BOARD.DX) * ppu;
       const c = o.attacker === null ? '#ffffff' : this.g.teamColor(o.attacker);
@@ -238,10 +248,9 @@ export class Hoops {
       ctx.restore();
     } else if (time < this.nextAt) {
       // Középen jelzi, hol jön az új labda
-      const w = this.g.world;
       ctx.save();
       ctx.globalAlpha = 0.3 + 0.3 * Math.sin(time * 14); ctx.strokeStyle = ORANGE; ctx.lineWidth = Math.max(2, ppu * 0.04);
-      ctx.beginPath(); ctx.arc((w.W / 2) * ppu, 0.6 * ppu, BALL_R * ppu, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(this.start.x * ppu, this.start.y * ppu, BALL_R * ppu, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }

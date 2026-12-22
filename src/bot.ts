@@ -112,8 +112,8 @@ export class Bot implements InputSource {
       : g.flags.filter((f) => f.team !== p.team).sort((a, b) => dist(a.x, a.y) - dist(b.x, b.y))[0]
       // Csak saját zászló van (Zászlóvédés): őrzi, vagy visszaviszi
       ?? (own ? { x: own.x, y: own.y } : null);
-    // Forró krumpliban, fociban és festésben mindig a cél számít, nem a közeli ellenfél
-    if (obj && (g.potato || g.soccer || g.paint || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
+    // Forró krumpliban, fociban, festésben és a kosárlabdával a kézben mindig a cél számít, nem a közeli ellenfél
+    if (obj && (g.potato || g.soccer || g.paint || g.hoops?.holder === p || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
     const crate = g.crates.filter((k) => !k.gone && k.age > 0).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
     if (crate && this.crates && !carrying && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7)) { gx = crate.cx; gy = crate.y; }
     [gx, gy] = this.keepMoving(gx, gy);

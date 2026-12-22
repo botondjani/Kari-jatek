@@ -4,11 +4,16 @@
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { type Level, loadNamed } from './level';
 import { COLORS, GAME_KINDS, type GameKind, type Lobby, nameOf } from './lobby';
+import { navFor } from './nav';
 import { POINT, SOLO } from './player';
 import { Blast, FloatText, Ring, Sparks } from './projectiles';
+import { PRESETS } from './presets';
 import { sfx } from './sfx';
 import { type Cam, type Cast, family, glowText, type Line, Stage } from './stage';
+import type { WeaponKind } from './weapons';
+import { World } from './world';
 import { drawSnow } from './xmas';
 
 const LS = 'kari.intro';
@@ -18,121 +23,152 @@ export const introSeen = () => localStorage.getItem(LS) === '1';
 const PRESSES = 24, FLOOR = 9;
 /** A bemutatkozó tánc hossza (képkocka). */
 const SOLO_N = 150;
-/** A nappali: komód balra, kanapé jobbra, közte polcok és egy ugródeszka. */
-const ROOM: Line[] = [
-  [-20, FLOOR, 20, FLOOR], [-6.4, 7.1, -3.6, 7.1], [-6.4, 7.1, -6.4, FLOOR], [-3.6, 7.1, -3.6, FLOOR],
-  [3.8, 7.5, 6.6, 7.5], [3.8, 7.5, 3.8, FLOOR], [6.6, 7.5, 6.6, FLOOR],
-  [-2.2, 5.3, 0.8, 5.3, 'oneway'], [3, 4.6, 5.6, 4.6, 'oneway'], [1.7, FLOOR - 0.05, 2.7, FLOOR - 0.05, 'spring'],
-];
 const FLAT: Line[] = [[-20, FLOOR, 20, FLOOR]];
-const FIELD: Line[] = [[-7.5, FLOOR, 7.5, FLOOR], [-1.5, 6.9, 1.5, 6.9, 'oneway']];
 const WIDE: Cam = { x: 0, y: 5, z: 1 }, NEAR: Cam = { x: 0, y: 6.1, z: 1.25 };
+
+/** A film a nappali pályáján játszódik (a rá behangolt változaton, ha a vonalai megvannak), közelítés nélkül: így a vonalak
+ *  pont a valódi bútorokra esnek. A bútorok vonalai itt a játéknál erősebben látszanak. */
+function living(): Level {
+  const { name, level } = PRESETS[0], mine = loadNamed(name);
+  const l = mine && mine.segs.length === level.segs.length ? mine : level;
+  return { ...l, segs: l.segs.map((s) => ({ ...s, gen: true })) };
+}
+/** A pálya vonalai (sorszám a pályában): padló, kályha és vitrin teteje, jobb oldali polc, és a lebegő polcok balról jobbra. */
+const PADLO = 0, KALYHA = 3, VITRIN = 6, POLC = 9, BAL_ALSO = 10, BAL = 11, KALYHA_FOLOTT = 12, KOZEP = 13, VITRIN_FOLOTT = 14, KAPU = 15, JOBB_ALSO = 16, JOBB_FELSO = 17;
+type Spot = [seg: number, k: number];
 
 /** Egy jelenet: n a képkocka a jelenet elejétől (60/mp). */
 interface Scene {
-  frames: number; text?: string; tag?: string; lines: Line[]; kind?: GameKind; cast?: () => Cast[];
-  cam: (s: Stage, n: number) => Cam;
+  frames: number; text?: string; tag?: string; kind?: GameKind; cast?: () => Cast[];
   setup: (s: Stage) => void;
   run: (s: Stage, n: number) => void;
 }
 const smooth = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
 const two = () => family().slice(0, 2);
-const close = (x: number, z: number, y = FLOOR - 1.1): (() => Cam) => () => ({ x, y, z });
-/** Lassú közelítés. */
-const push = (x: number, y: number, z0: number, z1: number, frames: number) => (_: Stage, n: number): Cam => ({ x, y, z: z0 + (z1 - z0) * Math.min(1, n / frames) });
-/** Fut dir felé, és a megadott helyeken ugrik (amíg fölfelé megy, nyomva tartja). */
-function run(s: Stage, i: number, dir: number, jumps: number[] = [], more: Partial<Controls> = {}) {
-  const x = s.x(i), p = s.p[i], near = !!dir && jumps.some((j) => (x - j) * dir >= 0 && (x - j) * dir < 0.3);
-  s.hold(i, { moveX: dir, jump: (near && p.grounded) || (p.vy < 0 && s.c[i].jump), ...more });
+/** Odateszi a pálya egy pontjára. */
+const at = (s: Stage, i: number, [seg, k]: Spot, facing = 1, weapon?: WeaponKind) => s.put(i, ...s.spot(seg, k), facing, weapon);
+/** Végigfut a megadott pontokon; az utolsón megáll. */
+const legs = new WeakMap<Stage, number[]>();
+function tour(s: Stage, i: number, spots: Spot[], more: Partial<Controls> = {}) {
+  const l = legs.get(s) ?? [0, 0, 0, 0]; legs.set(s, l);
+  if (s.go(i, ...spots[l[i]], more)) { if (l[i] < spots.length - 1) l[i]++; else return true; }
+  return false;
 }
 
+/** A jobb oldali palánk a polcon áll. */
+const onShelf = (s: Stage) => s.g.hoops!.hoops[1].x - s.half > s.spot(POLC, 0)[0];
+
 const FILM: Scene[] = [
-  { // Futás, ugrás a bútorokon
-    frames: 270, text: 'A nappali fala a pálya!', lines: ROOM, cam: push(0, 5, 1, 1.06, 270),
-    setup: (s) => { s.put(0, -8.6, FLOOR); s.put(1, 8.6, FLOOR, -1); s.put(2, -7.4, FLOOR); s.put(3, 7.4, FLOOR, -1); },
+  { // Futás, ugrás a bútorokon, falugrás a gödörből
+    frames: 330, text: 'A nappali fala a pálya!',
+    setup: (s) => { at(s, 0, [BAL_ALSO, 0.3]); at(s, 1, [POLC, 0.9], -1); at(s, 2, [PADLO, 0.62], -1); at(s, 3, [JOBB_FELSO, 0.6], -1); },
     run: (s, n) => {
-      if (n > 5) run(s, 0, s.x(0) < 6 ? 1 : 0, [-7.6, -4, 0.3]);
-      if (n > 25) run(s, 1, s.x(1) > -1.2 ? -1 : 0, [7.6, 4.1]);
-      if (n > 45) run(s, 2, s.x(2) < -4.4 ? 1 : 0, [-7.3]);
-      if (n > 150) s.hold(2, { taunt: n === 160 });
-      if (n > 60) run(s, 3, s.x(3) > 1.9 ? -1 : 0, [7.35], { slide: n > 118 && n < 124 });
+      const done = [
+        n > 10 && tour(s, 0, [[KALYHA, 0.6], [KOZEP, 0.5], [VITRIN_FOLOTT, 0.4]]),
+        n > 25 && tour(s, 1, [[KAPU, 0.5], [VITRIN, 0.55]]),
+        n > 40 && tour(s, 2, [[KALYHA, 0.75], [KALYHA_FOLOTT, 0.5]]),
+        n > 55 && tour(s, 3, [[POLC, 0.3], [JOBB_ALSO, 0.5], [KAPU, 0.4]]),
+      ];
+      done.forEach((d, i) => { if (d) s.dance(i); });
     },
   },
   { // Láda az égből, kard a kézbe
-    frames: 190, text: 'Fegyverek potyognak az égből…', lines: FLAT, cast: two, cam: push(0, 7.3, 1.7, 1.95, 190),
-    setup: (s) => { s.put(0, -3.4, FLOOR); s.put(1, 3.2, FLOOR, -1); s.drop(-0.2, 4.6); },
+    frames: 190, text: 'Fegyverek potyognak az égből…', cast: two,
+    setup: (s) => { at(s, 0, [KALYHA, 0.05]); at(s, 1, [KALYHA, 0.92], -1); const [x, y] = s.spot(KALYHA, 0.5); s.drop(x, y - 3); },
     run: (s, n) => {
       const p = s.p[0];
-      if (n > 40) run(s, 0, p.weapon ? (n > 125 ? 0.8 : 0) : s.x(0) < -0.2 ? 1 : 0, [], { fire: n > 100 && n % 32 < 3 });
+      if (n > 40) { if (p.weapon) s.go(0, KALYHA, n > 110 ? 0.9 : 0.6, { fire: n > 100 && n % 32 < 3 }); else s.go(0, KALYHA, 0.5); }
       // Bármi volt a ládában, legyen kard
       if (!s.g.crates.length && p.weapon !== 'sword') {
         p.shield = 0; p.pickUp('sword');
         s.g.effects = s.g.effects.filter((e) => !(e instanceof FloatText));
         s.g.effects.push(new FloatText('Kard!', p.x, p.y - 1.6, p.color));
       }
-      if (n > 118) run(s, 1, 1);
+      if (n > 95) tour(s, 1, [[KOZEP, 0.6], [VITRIN, 0.5]]);
     },
   },
   { // Összecsendülő kardok
-    frames: 100, text: '…lehet velük vívni…', lines: FLAT, cast: two, cam: close(0, 3),
-    setup: (s) => { s.put(0, -1.9, FLOOR, 1, 'sword'); s.put(1, 1.9, FLOOR, -1, 'sword'); },
-    run: (s, n) => { const fire = n === 16 || n === 60; run(s, 0, s.x(0) < -0.6 ? 1 : 0, [], { fire }); run(s, 1, s.x(1) > 0.6 ? -1 : 0, [], { fire }); },
+    frames: 110, text: '…lehet velük vívni…', cast: two,
+    setup: (s) => { at(s, 0, [VITRIN, 0.05], 1, 'sword'); at(s, 1, [VITRIN, 0.95], -1, 'sword'); },
+    run: (s, n) => { const fire = n === 16 || n === 60; s.go(0, VITRIN, 0.33, { fire }); s.go(1, VITRIN, 0.67, { fire }); },
   },
-  { // Kalapács
-    frames: 80, text: '…odacsapni…', lines: FLAT, cast: () => [family()[3], family()[0]], cam: close(0.3, 2.6),
-    setup: (s) => { s.put(0, -2.6, FLOOR, 1, 'hammer'); s.put(1, 1, FLOOR, -1); },
-    run: (s, n) => run(s, 0, n < 40 ? 1 : 0, [-2.5], { fire: n >= 24 && n < 30 }),
+  { // Kalapács: a középső polcról a vitrinre
+    frames: 90, text: '…odacsapni…', cast: () => [family()[3], family()[0]],
+    setup: (s) => { at(s, 0, [KOZEP, 0.5], 1, 'hammer'); at(s, 1, [VITRIN, 0.35], -1); },
+    run: (s, n) => { if (n > 8) s.go(0, VITRIN, 0.3, { fire: n >= 36 && n < 42 }); },
   },
-  { // Gránát
-    frames: 112, text: '…meg robbantani!', lines: FLAT, cast: () => family().slice(1), cam: push(0.6, 7.6, 1.6, 1.85, 125),
-    setup: (s) => { s.put(0, -4, FLOOR, 1, 'grenade'); s.put(1, 1.6, FLOOR, -1); s.put(2, 2.6, FLOOR, -1); },
+  { // Gránát a kályháról a vitrinre
+    frames: 112, text: '…meg robbantani!', cast: () => family().slice(1),
+    setup: (s) => { at(s, 0, [KALYHA, 0.7], 1, 'grenade'); at(s, 1, [VITRIN, 0.35], -1); at(s, 2, [VITRIN, 0.7], -1); },
     run: (s, n) => {
       s.hold(0, { fire: n === 12, aimX: 0.86, aimY: -0.5 });
       for (const g of s.g.grenades) if (n === 62) g.fuse = 0.01;
     },
   },
   { // Foci
-    frames: 120, text: `${GAME_KINDS.length - 1} különböző játék van benne!`, tag: '⚽ Foci', lines: FIELD, kind: 'soccer', cast: () => family().map((m, i) => ({ ...m, team: i % 2, color: COLORS[i % 2] })),
-    cam: (_, n) => ({ x: 1.6 + Math.min(1.4, n / 60), y: 7.2, z: 1.6 }),
-    setup: (s) => { s.put(0, 0, FLOOR); s.put(1, -2.6, FLOOR); s.put(2, -4, FLOOR); s.put(3, 4.9, FLOOR, -1); s.g.soccer!.ball = { x: s.half + 1.2, y: FLOOR - 0.3, px: s.half + 1.2, py: FLOOR - 0.3, from: null, at: s.g.time }; },
+    frames: 150, text: `${GAME_KINDS.length - 1} különböző játék van benne!`, tag: '⚽ Foci', kind: 'soccer', cast: () => family().map((m, i) => ({ ...m, team: i % 2, color: COLORS[i % 2] })),
+    setup: (s) => {
+      at(s, 0, [VITRIN, 0.15]); at(s, 1, [JOBB_ALSO, 0.6], -1); at(s, 2, [KALYHA, 0.6]); at(s, 3, [POLC, 0.9], -1);
+      const [x, y] = s.spot(VITRIN, 0.38); s.g.soccer!.ball = { x: x + s.half, y: y - 0.3, px: x + s.half, py: y - 0.3, from: null, at: s.g.time };
+    },
     run: (s, n) => {
-      run(s, 0, n < 14 ? 0.5 : 0, [], { fire: n === 14, taunt: n === 60 });
-      run(s, 1, n > 10 && n < 40 ? 1 : 0); run(s, 2, n > 20 && n < 60 ? 1 : 0); run(s, 3, 0, [], { jump: n > 6 && n < 30 });
+      if (n < 60) s.hold(0, { fire: n === 24 }); else s.dance(0);
+      // A filmben mindig bemegy (a rúgás véletlen szórása nélkül)
+      const b = s.g.soccer!.ball, v = n === 26 && b && s.g.soccer!.shot(b, s.g.soccer!.goals[1]);
+      if (v) { b.px = b.x - v[0] / 60; b.py = b.y - v[1] / 60; }
+      if (n > 36) s.go(1, KAPU, 0.9);   // már késő
+      if (n > 10) tour(s, 2, [[KOZEP, 0.7]]) && s.dance(2);
+      if (n > 50) s.go(3, POLC, 0.4);
     },
   },
   { // Forró krumpli
-    frames: 125, tag: '🥔 Forró krumpli', lines: FIELD, kind: 'potato', cam: push(2, 7.2, 1.45, 1.6, 125),
-    setup: (s) => { s.put(0, -4.6, FLOOR); s.put(1, -2.9, FLOOR); s.put(2, 3.2, FLOOR, -1); s.put(3, 4.2, FLOOR, -1); Object.assign(s.g.potato!, { holder: s.p[0], fuse: 1.35, total: 8 }); },
-    run: (s, n) => { run(s, 0, n < 28 ? 1 : -1); run(s, 1, n < 80 ? 1 : 0, [], { moveX: n < 10 ? 0 : 1 }); run(s, 2, 0); run(s, 3, n > 55 ? 1 : 0); },
-  },
-  { // Kosár: zsákolás
-    frames: 110, tag: '🏀 Kosárlabda', lines: FIELD, kind: 'hoops', cam: (s) => ({ x: s.g.hoops!.hoops[1].x - s.half - 1.6, y: 6.6, z: 1.6 }),
-    setup: (s) => {
-      const hx = s.g.hoops!.hoops[1].x - s.half;
-      s.put(0, hx - 5.6, FLOOR); s.put(1, hx - 1.8, FLOOR, -1); s.put(2, hx - 7, FLOOR); s.put(3, hx + 0.9, FLOOR, -1);
-      s.g.hoops!.ball = { x: s.p[0].x, y: FLOOR - 0.6, px: s.p[0].x, py: FLOOR - 0.6, holder: s.p[0], from: null, at: s.g.time };
+    frames: 150, tag: '🥔 Forró krumpli', kind: 'potato',
+    setup: (s) => { at(s, 0, [KALYHA, 0.1]); at(s, 1, [KALYHA, 0.6]); at(s, 2, [VITRIN, 0.4], -1); at(s, 3, [KAPU, 0.5], -1); Object.assign(s.g.potato!, { holder: s.p[0], fuse: 1.8, total: 8 }); },
+    run: (s, n) => {
+      if (n < 40) s.go(0, KALYHA, 0.65); else s.go(0, BAL, 0.5);
+      if (n > 14) tour(s, 1, [[KOZEP, 0.5], [VITRIN, 0.4]]);
+      if (n > 40) tour(s, 2, [[KAPU, 0.6], [POLC, 0.3]]);
+      if (n > 40) s.go(3, POLC, 0.8);
     },
-    run: (s, n) => { run(s, 0, n < 40 ? 1 : 0, [], { jump: n > 18 && n < 40, fire: n === 34 }); run(s, 1, 0, [], { jump: n > 26 && n < 40 }); run(s, 2, n < 60 ? 1 : 0); },
   },
-  { // Festés
-    frames: 120, tag: '🎨 Festés', lines: ROOM, kind: 'paint', cam: push(0, 5.6, 1.1, 1.2, 120),
-    setup: (s) => { s.put(0, -6, 7.1); s.put(1, 6.2, 7.5, -1); s.put(2, -3, FLOOR); s.put(3, 3.4, 4.6); s.g.paint!.bomb = { x: s.half + 0.4, y: FLOOR - 0.5 }; },
-    run: (s, n) => { run(s, 0, 1, [-4, 0.2]); run(s, 1, -1, [4.2]); run(s, 2, 1); run(s, 3, n > 20 ? 1 : 0); },
-  },
-  { // Robotok
-    frames: 215, text: 'Vagy fogjatok össze a robotok ellen!', lines: FLAT, cam: push(0.4, 7, 1.35, 1.5, 215),
-    cast: () => [...family(), ...[0, 1, 2, 3].map(() => ({ name: '', color: ROBOT_COLOR, robot: true, team: 1 }))],
+  { // Kosár: zsákolás a felső polcról (ha a játék a jobb oldali polcra tette a palánkot, akkor annak a széléről)
+    frames: 120, tag: '🏀 Kosárlabda', kind: 'hoops',
     setup: (s) => {
-      (['sword', 'shotgun', 'hammer', 'pistol'] as const).forEach((w, i) => s.put(i, [-2.6, -4.6, -3.6, -6][i], FLOOR, 1, w));
-      for (let i = 4; i < 8; i++) { s.put(i, 3.4 + (i - 4) * 1.3, FLOOR, -1); s.p[i].hp = 30; }
+      at(s, 0, onShelf(s) ? [POLC, 0.03] : [VITRIN_FOLOTT, 0.2]); at(s, 1, [KAPU, 0.1], -1); at(s, 2, [VITRIN, 0.3]); at(s, 3, [POLC, onShelf(s) ? 0.9 : 0.3], -1);
+      const p = s.p[0]; s.g.hoops!.ball = { x: p.x, y: p.y - 0.6, px: p.x, py: p.y - 0.6, holder: p, from: null, at: s.g.time };
     },
     run: (s, n) => {
-      for (let i = 4; i < 8; i++) run(s, i, n < 200 && s.x(i) > -1 ? -0.55 : 0);
-      run(s, 0, n > 20 && n < 60 ? 1 : 0, [], { fire: n > 46 && n % 28 < 3 });
-      run(s, 1, 0, [], { fire: n === 74 || n === 140 });
-      run(s, 2, n > 84 && n < 128 ? 1 : 0, [-3.5], { fire: n > 104 && n < 110 });
-      s.hold(3, { fire: n > 120 && n % 18 < 3 });
-      if (n > 185) for (let i = 0; i < 4; i++) s.hold(i, { taunt: n === 188 + i * 4 });
+      const p = s.p[0], d = s.g.hoops!.hoops[1].x - p.x, shelf = onShelf(s);
+      s.hold(0, { moveX: n < 60 && d > 0.15 ? Math.min(1, d) : 0, jump: !shelf && s.x(0) > s.spot(VITRIN_FOLOTT, 0.8)[0] && p.grounded && n < 50 });
+      if (shelf && p.grounded && d < 2.2 && s.g.hoops!.holder === p) p.vy = -15;
+      s.hold(1, { jump: n > 26 && n < 44 });
+      if (n > 10) s.go(2, KAPU, 0.2); if (n > 20 && !shelf) s.go(3, POLC, 0.05);
+      if (n > 80) s.dance(0);
+    },
+  },
+  { // Festés
+    frames: 115, tag: '🎨 Festés', kind: 'paint',
+    setup: (s) => { at(s, 0, [KALYHA, 0.05]); at(s, 1, [POLC, 0.9], -1); at(s, 2, [KALYHA_FOLOTT, 0.1]); at(s, 3, [KAPU, 0.9], -1); const [x, y] = s.spot(KOZEP, 0.6); s.g.paint!.bomb = { x: x + s.half, y: y - 0.5 }; },
+    run: (s, n) => { tour(s, 0, [[KALYHA, 0.9], [KOZEP, 0.9]]); tour(s, 1, [[POLC, 0.05], [JOBB_FELSO, 0.6]]); tour(s, 2, [[KALYHA_FOLOTT, 0.9], [BAL, 0.1]]); if (n > 10) tour(s, 3, [[KAPU, 0.1], [VITRIN, 0.1]]); },
+  },
+  { // Robotok
+    frames: 205, text: 'Vagy fogjatok össze a robotok ellen!',
+    cast: () => [...family(), ...[0, 1, 2, 3].map(() => ({ name: '', color: ROBOT_COLOR, robot: true, team: 1 }))],
+    setup: (s) => {
+      at(s, 0, [VITRIN, 0.1], 1, 'sword'); at(s, 1, [KALYHA, 0.95], 1, 'shotgun'); at(s, 2, [KOZEP, 0.6], 1, 'hammer'); at(s, 3, [VITRIN_FOLOTT, 0.6], 1, 'pistol');
+      at(s, 4, [VITRIN, 0.95], -1); at(s, 5, [KAPU, 0.6], -1); at(s, 6, [POLC, 0.2], -1); at(s, 7, [POLC, 0.5], -1);
+      for (let i = 4; i < 8; i++) s.p[i].hp = 30;
+    },
+    run: (s, n) => {
+      if (n > 20) s.go(5, VITRIN, 0.8); if (n < 90) s.hold(4, { moveX: n > 8 ? -0.4 : 0 });
+      if (n > 60) s.go(6, KAPU, 0.3); if (n > 40) s.go(7, POLC, 0.1);
+      if (n < 160) {
+        s.go(0, VITRIN, 0.35, { fire: n > 20 && n < 95 && n % 28 < 3 });
+        s.hold(1, { fire: n === 74 });
+        if (n > 70) s.go(2, VITRIN, 0.6, { fire: n > 100 && n < 106 });
+        const foe = [7, 6, 5].map((i) => s.p[i]).find((q) => q.alive), me = s.p[3];
+        s.hold(3, foe ? { fire: n > 60 && n % 18 < 3, aimX: foe.x - me.x, aimY: foe.y - me.y } : {});
+      } else for (let i = 0; i < 4; i++) s.hold(i, { taunt: n === 163 + i * 4 });
     },
   },
 ];
@@ -157,10 +193,14 @@ export class Intro {
   /** Bemutatkozásnál a kamera: arra közelít, aki táncol, aztán arra a kettőre, akik közt a mutatás megy. */
   private focus = { x: 0, z: 1 };
   private doneAt = Infinity;
+  /** A film pályája: a nappali (végig ugyanaz). */
+  private room: World;
 
   constructor(private cv: HTMLCanvasElement, private sources: InputSource[], private lobby: Lobby) {
     lobby.clear();   // mindenki itt, a nevén szólítva csatlakozik
     this.stage = new Stage(cv, FLAT, family());
+    this.room = new World(living(), cv.width, cv.height);
+    navFor(this.room);   // az útvonalak most készüljenek el, ne a film közben
     for (const s of sources) this.prev.set(s, s.read());
   }
 
@@ -226,7 +266,7 @@ export class Intro {
   private film(i: number) {
     const f = FILM[i];
     this.phase = 'film'; this.scene = i;
-    this.swap(new Stage(this.cv, f.lines, (f.cast ?? family)(), f.kind));
+    this.swap(new Stage(this.cv, this.room, (f.cast ?? family)(), f.kind));
     // A játékok visszaszámlálás utáni állapotból induljanak
     this.stage.g.time = 5;
     f.setup(this.stage);
@@ -280,7 +320,7 @@ export class Intro {
     const W = ctx.canvas.width, H = ctx.canvas.height, u = H / 100, s = this.stage;
     if (this.phase !== 'film') drawSnow(ctx, W, H, time);
     const f = FILM[this.scene], near = this.phase === 'names' ? smooth((this.n - 70) / 60) : 1;
-    const cam = this.phase === 'film' ? f.cam(s, this.n) : { x: 0, y: WIDE.y + (NEAR.y - WIDE.y) * near, z: 1 + (NEAR.z - 1) * near };
+    const cam = this.phase === 'film' ? s.full : { x: 0, y: WIDE.y + (NEAR.y - WIDE.y) * near, z: 1 + (NEAR.z - 1) * near };
     if (this.phase === 'ready') { cam.x = this.focus.x; cam.z *= this.focus.z; cam.y = FLOOR - (FLOOR - cam.y) / this.focus.z; }
     if (this.phase === 'gift') {
       this.drawBox(ctx, time);
@@ -292,6 +332,7 @@ export class Intro {
       return;
     }
     if (this.phase === 'names') this.drawBox(ctx, time, cam);
+    if (this.phase === 'film') this.drawRoom(ctx);
     s.draw(ctx, cam);
     const tag = (i: number, a = 1, size = 4) => { const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 1.75, cam); glowText(ctx, nameOf(i), X, Y, size, COLORS[i], a); };
     if (this.phase === 'names') {
@@ -301,10 +342,11 @@ export class Intro {
       const show = (t: string, y: number, size: number, c: string) => glowText(ctx, t, W / 2, y * u, size, c, Math.min(1, this.n / 14, (f.frames - this.n) / 10));
       // A játékok közös felirata végig kint marad
       const text = f.text ?? (f.tag ? FILM.find((x) => x.tag)!.text : FILM[this.scene - 1]?.text);
-      if (text) glowText(ctx, text, W / 2, 12 * u, 7, '#ffffff', f.text ? this.n / 14 : 1);
-      if (f.tag) show(f.tag, 23, 6, '#ffd23b');
-      // Vágás: rövid feketéből
-      ctx.fillStyle = `rgba(0,0,0,${Math.max(0, 1 - this.n / 8)})`; ctx.fillRect(0, 0, W, H);
+      // A legfelső polcok fölött, hogy a pályát ne takarja
+      if (text) glowText(ctx, text, W / 2, (f.tag ? 5.5 : 9) * u, f.tag ? 5 : 7, '#ffffff', f.text ? this.n / 14 : 1);
+      if (f.tag) show(f.tag, 14.5, 6.5, '#ffd23b');
+      // Csak a film eleje jön elő feketéből: utána a pálya végig, állandó fénnyel látszik
+      if (!this.scene) { ctx.fillStyle = `rgba(0,0,0,${Math.max(0, 1 - this.n / 20)})`; ctx.fillRect(0, 0, W, H); }
       glowText(ctx, 'OPTIONS / Enter: ugrás a végére', W - 2 * u, 97.5 * u, 1.9, '#777', 1, 'right');
     } else if (this.phase === 'title') {
       const k = Math.min(1, this.n / 16);
@@ -324,6 +366,17 @@ export class Intro {
         if (ok || asked) glowText(ctx, ok ? '✓' : 'X', X, Y, ok ? 4 : 6, COLORS[i]);
       }
     }
+  }
+
+  /** A nappali bútorai a film alatt vastag, világító vonallal, hogy a falon is jól látsszanak. */
+  private drawRoom(ctx: CanvasRenderingContext2D) {
+    const w = this.room, u = w.ppu;
+    ctx.save();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.085 * u; ctx.lineCap = 'round'; ctx.shadowColor = '#9fd3ff'; ctx.shadowBlur = 0.25 * u;
+    ctx.beginPath();
+    for (const g of w.segs) if (g.kind === 'solid') { ctx.moveTo(g.ax * u, g.ay * u); ctx.lineTo(g.bx * u, g.by * u); }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Az ajándékdoboz: minden gombnyomásra ugrik egyet, egyre több fény szűrődik ki a fedele alól. */

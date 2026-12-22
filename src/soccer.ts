@@ -9,6 +9,7 @@ import { collidePoint, crossT, type Pt } from './pointphys';
 import { navFor, segAt } from './nav';
 import { ballPlay } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
+import { Rescue } from './rescue';
 import { sfx } from './sfx';
 import { World, type WSeg } from './world';
 
@@ -17,7 +18,11 @@ const BALL_R = 0.26, GRAV = 26;
 const GOAL = { H: 2.1, D: 1.1 };
 /** Rúgás: ekkora sebességgel, ilyen közelről; ugyanaz a játékos ennyi időnként érhet a labdához; gól után ennyivel jön új
  *  labda; ha ennyi ideig senki sem ér hozzá, középen újra. */
-const KICK_V = 15, KICK_REACH = 1.1, TOUCH_GAP = 0.12, RESET = 1.8, STALE = 15;
+const KICK_V = 15, KICK_REACH = 1.1, TOUCH_GAP = 0.12, RESET = 1.8, STALE = 8;
+/** Kiesett vagy elérhetetlen labda helyett ennyivel jön új. */
+const LOST = 1;
+/** A gépi játékos ekkora eséllyel rúg, valahányszor (másodpercenként kb. hétszer) dönt. */
+const BOT_KICK = 0.12;
 /** A labda sebességcsökkenése egy tervezési lépés (1/30 mp) alatt: két képkockányi 0,999. */
 const DRAG = 0.999 ** 2;
 
@@ -32,6 +37,9 @@ export class Soccer {
   private lastTouch = { t: 0, x: 0, y: 0 };
   /** Kapufák és háló mint vonalak (a labda ütközéséhez). */
   private segs: { segs: WSeg[] };
+  private rescue: Rescue;
+  /** Ide esik le az új labda. */
+  private start: Vec;
 
   constructor(private g: Game) {
     navFor(g.world);   // a pályagráf most készüljön el, ne az első robotnál / labdánál
@@ -44,6 +52,8 @@ export class Soccer {
       segs.push(seg(o.x, top, back, top), seg(back, top, back, o.y));
     }
     this.segs = { segs };
+    this.rescue = new Rescue(g.world, this.goals, GRAV);
+    this.start = this.rescue.start(this.goals.map((o) => ({ x: o.x, y: o.y - 0.1 })));
   }
 
   /** Kapu helye a pálya egyik szélén: járható felületen, a szélhez közel, fölötte és mögötte szabad hely, alatta talaj.
@@ -122,6 +132,10 @@ export class Soccer {
       }
     }
     if (b.x < -1 || b.x > w.W + 1 || b.y > w.H + 1 || (g.lava && b.y > g.lava.y) || g.time - b.at > STALE) { this.reset(); return; }
+    // Gödörből kirepül; ahová senki sem jut el, onnan új labda
+    const got = this.rescue.step(b, BALL_R, g.players.map((s) => s.p), dt);
+    if (got === 'lost') { this.reset(); return; }
+    if (got) { b.at = g.time; sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y, '#ffd23b')); return; }
     // Érintés: a labda lepattan a játékosról (fejről felfelé), és viszi a lendületét
     for (const { p } of g.players) {
       if (!p.alive || g.time - (this.touched.get(p) ?? -1) < TOUCH_GAP) continue;
@@ -214,36 +228,14 @@ export class Soccer {
       new FloatText(by && by.team !== team ? 'Öngól! +1' : 'GÓL! +1', x - o.side * 1.2, y - 1.6, by?.color ?? c));
     sfx.score(((x / g.world.W) * 2 - 1) * 0.8);
     for (const s of g.players) if (s.p.team === team) s.src.rumble?.(0.6, 0.6, 250);
-    this.reset();
+    this.reset(RESET);
   }
 
-  private reset() { this.ball = null; this.nextAt = this.g.time + RESET; }
-
-  /** Kezdőpont: a középhez közeli, alacsonyan lévő talaj fölött, ahová mindkét kapu elől el lehet jutni (ne egy
-   *  elérhetetlen polcra essen). */
-  private get kickoff(): Vec {
-    if (this.k0) return this.k0;
-    const w = this.g.world, nav = navFor(w), from = this.goals.map((o) => segAt(w, o.x, o.y - 0.1));
-    const reach = (a: number, b: number) => a === b || (a >= 0 && b >= 0 && nav.next(a, b, nav.segs[a].ax) !== null);
-    let best: Vec = { x: w.W / 2, y: 1 }, bs = -Infinity;
-    for (const [i, s] of nav.segs.entries()) {
-      if (!s.walkable || Math.abs(s.bx - s.ax) < 1.5) continue;
-      const ok = from.every((f) => reach(f, i) && reach(i, f));
-      // A középhez legközelebbi, felülről nyitott pont a vonalon (ne bútor belsejében)
-      for (let x = Math.min(s.ax, s.bx) + 0.5; x <= Math.max(s.ax, s.bx) - 0.5; x += 0.25) {
-        const y = World.yAt(s, x);
-        if ([x - 0.6, x, x + 0.6].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
-        const sc = y * 0.6 - Math.abs(x - w.W / 2) - (ok ? 0 : 50);
-        if (sc > bs) { bs = sc; best = { x, y: y - 1.6 }; }
-      }
-    }
-    return (this.k0 = best);
-  }
-  private k0: Vec | null = null;
+  private reset(wait = LOST) { this.ball = null; this.nextAt = this.g.time + wait; }
 
   /** Új labda a kezdőpont fölül leesik. */
   private spawnBall() {
-    const k = this.kickoff, x = k.x + (Math.random() - 0.5) * 0.3;
+    const k = this.start, x = k.x + (Math.random() - 0.5) * 0.3;
     this.ball = { x, y: k.y, px: x, py: k.y, from: null, at: this.g.time };
     sfx.respawn(0);
   }
@@ -265,13 +257,14 @@ export class Soccer {
     return { x: b.x - dir * 0.5, y: b.y + BALL_R };
   }
 
-  /** Rúgjon-e most a gépi játékos: közel a labda, és a kapu felé néz. */
+  /** Rúgjon-e most a gépi játékos: közel a labda, és a kapu felé néz (nem rögtön: közben vezeti, így van idő közbelépni). */
   shotFor(p: Player) {
     const b = this.ball;
-    return !!b && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.sign(this.target(p).x - b.x) === p.facing;
+    return !!b && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.sign(this.target(p).x - b.x) === p.facing && Math.random() < BOT_KICK;
   }
 
   draw(ctx: CanvasRenderingContext2D, ppu: number, time: number) {
+    this.rescue.draw(ctx, ppu, time, '#ffd23b');
     for (const o of this.goals) {
       const X = o.x * ppu, Y = o.y * ppu, B = (o.x + o.side * GOAL.D) * ppu, T = (o.y - GOAL.H) * ppu;
       const c = o.team === null ? '#ffffff' : this.g.teamColor(o.team);
@@ -305,7 +298,7 @@ export class Soccer {
       ctx.restore();
     } else if (time < this.nextAt) {
       // Ide jön az új labda: halvány kör, körülötte fogyó visszaszámláló ív
-      const k = this.kickoff, left = Math.min(1, (this.nextAt - time) / RESET);
+      const k = this.start, left = Math.min(1, (this.nextAt - time) / RESET);
       ctx.save();
       ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
       ctx.globalAlpha = 0.45 + 0.25 * Math.sin(time * 14); ctx.lineWidth = Math.max(2, ppu * 0.04);
