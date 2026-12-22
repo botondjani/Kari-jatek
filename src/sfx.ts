@@ -103,6 +103,11 @@ export const sfx = {
   slam: (pan: number, big: boolean) => { play('explosion', { pan, vol: big ? 0.55 : 0.35, rate: 1.4 }); play('land', { pan, vol: 0.9, rate: 0.55 }); },
   /** Kard hárít (lövedék, másik kard). */
   clang: (pan: number) => { play('swordHit', { pan, vol: 0.5, rate: 1.5 }); play('wallHit', { pan, vol: 0.35, rate: 1.8 }); },
+  /** Két fegyver összecsap: csengés, alatta mély puffanás. */
+  clash: (pan: number) => { play('swordHit', { pan, vol: 0.6, rate: 1.35 }); play('wallHit', { pan, vol: 0.45, rate: 2.1, delay: 0.03 }); play('hit', { pan, vol: 0.4, rate: 0.7 }); },
+  /** A sörétes pumpálása lövés után. */
+  pump: (pan: number) => { play('wallHit', { pan, vol: 0.3, rate: 0.9, delay: 0.38 }); play('wallHit', { pan, vol: 0.35, rate: 1.25, delay: 0.54 }); },
+  cut: (pan: number) => { play('sword', { pan, vol: 0.45, rate: 1.7 }); play('throw', { pan, vol: 0.35, rate: 1.5, delay: 0.05 }); },
   whoosh: (pan: number, vol = 0.3) => play('sword', { pan, vol, rate: 0.7, jitter: 0.1 }),
   /** Tánc kezdete: kis dallam. */
   taunt: (pan: number) => { play('streak', { pan, vol: 0.35, rate: 1.5, jitter: 0 }); play('blip', { pan, vol: 0.3, rate: 1.3, delay: 0.18 }); },

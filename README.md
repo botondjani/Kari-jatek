@@ -53,7 +53,7 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Be�
 | OPTIONS | menüben tovább / indítás (1. játékos), meccs közben menü (szünet, bárki) |
 | ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést (1. játékos) |
 
-**Mozdulatok:** ugródeszkáról szaltóval repül (állva hátra, futva előre, néha duplát), falugrásnál gyors előreszaltó; a levegőben a kard körbeforduló pörgő vágás, a földön előrelendül vele. Erős ütéstől (kard, kalapács, kesztyű) bukfencezve repül, lökéstől kapálózik; sima ugrás csúcsán felhúzza a térdét. A lökés minden alkalommal más mozdulat (kétkezes lökés, egyenes, felütés, rúgás), a becsúszás is (lábbal előre, fejest, térdcsúszás). Aki 3–4 mp-ig nem csinál semmit, nyújtózik, toporog, nézelődik vagy a fejét vakarja. A meccs végén a győztesek pózolnak vagy táncolnak.
+**Mozdulatok:** ugródeszkáról szaltóval repül (állva hátra, futva előre, néha duplát), falugrásnál gyors előreszaltó; a levegőben a kard körbeforduló pörgő vágás, a földön egymás után fentről le, lentről fel vág, aztán szúr. Erős ütéstől (kard, kalapács, kesztyű) bukfencezve repül, lökéstől kapálózik; sima ugrás csúcsán felhúzza a térdét. A lökés minden alkalommal más mozdulat (kétkezes lökés, egyenes, felütés, rúgás), a becsúszás is (lábbal előre, fejest, térdcsúszás). Aki 3–4 mp-ig nem csinál semmit, nyújtózik, toporog, nézelődik vagy a fejét vakarja, a kezében lévő fegyvert pedig megpörgeti vagy feldobja és elkapja. A meccs végén a győztesek pózolnak vagy táncolnak.
 
 **Kapaszkodás:** esés közben a fal felé nyomva a kart lefékeződsz, és lassan csúszol le (szikrázik, porzik); innen falugrással tovább lehet menni.
 
@@ -82,15 +82,16 @@ Ha kevés a kontroller, a Játékosok képernyő jobb alsó sarkában lévő QR-
 | Sörétes | 4 | közelről szinte biztos kiütés, távolabb gyenge; hátrarúg |
 | Gránát | 3 | pattog, 1,3 mp múlva vagy ellenfélbe csapódva robban; lelőve vagy másik robbanástól azonnal robban |
 | Hógolyó | 15 | nem sebez, csak lök és átfagyaszt |
-| Kard | ∞ | 2 találat öl, messzire lök; **suhintás közben visszaüti a lövedékeket** (a lövőt találja el), elüti a gránátot és a bumerángot; két egymás felé suhintó kard összecsendül, és mindkettő hátrarepül |
+| Kard | ∞ | 2 találat öl, messzire lök; **suhintás közben visszaüti a lövedékeket** (a lövőt találja el), elüti a gránátot, a bumerángot és az eldobott fegyvert, visszaveri a lézert, elvágja a csáklya kötelét (akkor is, ha épp őt rántják); két egymás felé suhintó kard összecsendül, a felemelt kalapácsba vágva pedig kivédi a csapást: mindkettő hátrarepül |
 | Bumeráng | ∞ | előre repül, visszafordul (falnak ütközve is), és oda-vissza is sebez; vissza kell kapni, addig nincs a kézben |
 | Kalapács | ∞ | felemeli, és előre lecsap: aki előtte áll, nagyot repül; a földön lökéshullám fut, a közelben állók elesnek. A vállán viszi. Ugrás közben lefelé csap: földet érve területi sebzés, a közelben mindenkit megsebez és kifelé repít (középen jobban) |
 | Banánhéj | 3 | maga mögé ejti; aki rálép, hanyatt esik (20 mp-ig marad, a vége előtt villog) |
 | Csáklya | 4 | egyenesen lő (célzás nélkül előre); akit eltalál, azt a földön magához rántja: ha szakadék van közöttük, beleesik. Falba ütközve visszajön |
 | Mászóhorog | 4 | arany horog: célzás nélkül előre-felfelé lő, falba vagy platformba akadva odahúz (az átjárható platformra alulról is fel lehet így jutni). Játékost nem talál |
-| Bokszkesztyű | ∞ | rugós ütés: kb. kétszer akkorát lök, mint a sima lökés |
+| Bokszkesztyű | ∞ | rugós ütés: kb. kétszer akkorát lök, mint a sima lökés; a hógolyót, gránátot, bumerángot és eldobott fegyvert visszaüti |
 | Lézer | 5 | **ritka.** Azonnali sugár, a tömör vonalakról (falról, bútorról) háromszor is visszapattan; 2 találat öl. Visszapattanva a lövőt is eltalálhatja |
 
+- **Összecsapások:** ha két kard, két kesztyű vagy két lökés egyszerre találkozik, kioltják egymást, és mindketten hátrarepülnek (senki nem sérül, senki nem ejt el semmit). A levegőben a golyó szétlövi a hógolyót és eltéríti a bumerángot, a hógolyó visszalöki a gránátot, két bumeráng összekoccan. A robbanás és a kalapács a földön heverő fegyvereket, banánhéjakat is szétdobja.
 - **Buborékpajzs** (ládából, a fegyver mellé): 10 mp-ig nem lehet megsebezni, a lövedékek visszarepülnek a lövőre, a lökés és az ütés a támadót löki vissza. A leeséstől nem véd.
 - **Különleges szállítmány** (a meccs vége felé, legfeljebb kétszer; gyakorlásban, hógolyócsatában, kardpárbajban és lökdösődésben nincs): arany helikopter lassan berepül, és kötélen leereszt egy arany ládát. Benne véletlenül egy különleges fegyver van (30 mp-ig tartható, egyszer dobható): a jobb karral célozva oda kell dobni, ahová akarod, és ahol földet ér (vagy eltalál valakit), ott csap le. A dobót nem éri, a csapattársat csak baráti tűznél. ☄️ **Armageddon** – 5 mp meteoreső egy kb. 8 egység széles sávban, platform alá kell bújni; ⚡ **Villámvihar** – 9 villám a becsapódás körül (az első pont oda; mindegyik előtt villogó jelzés), ez ellen is platform alá kell bújni; 🌀 **Fekete lyuk** – 5 mp-ig a becsapódás fölött beszívja a közelieket, a közepén sebez, a végén szétlöki őket.
 

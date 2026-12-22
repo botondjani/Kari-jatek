@@ -190,6 +190,8 @@ export class Player {
   aiming = false;
   /** Ebben a lépésben lő a fegyverrel. */
   firing = false;
+  /** Hányszor lőtt, dobott vagy csapott (a rajz ebből veszi észre). */
+  shots = 0;
   /** Ebben a lépésben ugrott: 1 talajról, 2 falról. */
   jumped = 0;
   /** Ebben a lépésben erről az ugródeszkáról pattant fel. */
@@ -323,8 +325,8 @@ export class Player {
       const moveX = Math.abs(off) > 0.03 ? Math.sign(dx) * Math.max(-0.35, Math.min(0.35, off * 2)) : 0;
       c = { ...c, moveX, moveY: 0, jump: false, fire: false, slide: false, drop: false };
     }
-    // Elgáncsolva vagy csáklyán: nem irányít
-    if (this.pull) c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
+    // Elgáncsolva vagy csáklyán: nem irányít (karddal viszont elvághatja a kötelet)
+    if (this.pull) c = { ...c, moveX: 0, moveY: 0, jump: false, fire: c.fire && this.weapon === 'sword', slide: false, drop: false };
     if (this.down > 0) {
       this.down = Math.max(0, this.down - dt);
       c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
@@ -371,10 +373,10 @@ export class Player {
     // Kalapács: felemelés után lecsap
     if (this.windup > 0 && (this.windup -= dt) <= 0) { this.windup = 0; this.slammed = 1; this.swing = P.SWING; }
     if (this.weapon && !busy && !this.away && c.fire && this.weaponCd <= 0) {
-      this.firing = true;
+      this.firing = true; this.shots++;
       this.weaponCd = WEAPONS[this.weapon].cooldown;
       if (this.weapon === 'sword' || this.weapon === 'glove') this.swing = P.SWING;
-      if (this.weapon === 'pistol' || this.weapon === 'shotgun') this.kick = 1;
+      if (this.weapon === 'pistol' || this.weapon === 'shotgun' || this.weapon === 'laser') this.kick = 1;
       if (this.weapon === 'hammer') {
         if (this.grounded) this.windup = P.WINDUP;
         else { this.pound = true; this.vy = Math.max(this.vy, P.POUND_V); this.canCut = false; }

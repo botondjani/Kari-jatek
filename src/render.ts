@@ -1,7 +1,7 @@
 import { LEGENDS } from './legend';
 import { drawHat, isXmas } from './xmas';
 import { CLAPS, DUO_T, P, type Player, shieldCY, shieldR } from './player';
-import type { WeaponKind } from './weapons';
+import { type WeaponKind, WEAPONS } from './weapons';
 import type { World } from './world';
 
 export const ONEWAY_COLOR = '#3ee6ff';
@@ -310,14 +310,16 @@ const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
 
 /** A fegyvert tartó kar szöge (0 = le, π/2 = jobbra). Kard: suhintás fentről lefelé; kalapács: felemelés a feje fölé, majd
  *  lecsapás előre a földre; lőfegyver: lövés után felrándul. */
-function armAngle(p: Player): number | null {
-  if (!p.weapon || p.away || p.tackle > 0 || p.down > 0 || p.dance > 0) return null;
-  const a = Math.atan2(p.aimX, p.aimY), f = p.facing;
+function armAngle(p: Player, an: Anim): number | null {
+  if (!p.weapon || p.tackle > 0 || p.down > 0 || p.dance > 0) return null;
+  const f = p.facing, aim = Math.atan2(p.aimX, p.aimY);
+  // Dobás: a kar hátulról, a feje fölül lendül a célzás irányába (a bumeráng és a csáklya után üres kézzel)
+  const thrown = an.shotT < THROW_T && THROWN.includes(p.weapon) ? f * 1.9 * (1 - easeOut(an.shotT / THROW_T)) : 0;
+  if (p.away) return thrown ? aim + thrown : null;
+  // Célzás nélkül a fegyver súlya kicsit leng: futva ütemre, esve felfelé
+  const a = aim + thrown + (p.aiming || p.swing > 0 ? 0 : f * an.sway);
   switch (p.weapon) {
-    case 'sword': {
-      const k = 1 - p.swing / P.SWING;
-      return p.swing > 0 ? a + f * (1.3 - 2.5 * k) : a + f * 0.5;
-    }
+    case 'sword': return p.swing > 0 ? a + f * cutAngle(an.cut, 1 - p.swing / P.SWING) : a + f * SWORD_REST + an.settle;
     case 'hammer': {
       // over: a feje fölött hátul; a szög előre-felfelé nő (nem lefelé, hátra fordul át)
       const rest = f * 0.85, over = f * (Math.PI + 0.45), strike = f * 0.55;
@@ -328,9 +330,34 @@ function armAngle(p: Player): number | null {
       }
       return p.swing > 0 ? mix(rest, strike, p.swing / P.SWING) : rest;
     }
-    case 'pistol': return a + f * p.kick * 0.35;
+    case 'pistol': case 'laser': return a + f * p.kick * 0.35;
     case 'shotgun': return a + f * p.kick * 0.6;
     default: return a;
+  }
+}
+
+const SWORD_REST = 0.5, THROW_T = 0.2;
+const THROWN: WeaponKind[] = ['grenade', 'snowball', 'boomerang', 'hook', 'grapple', 'meteor', 'storm', 'hole'];
+
+/** Kardvágások, sorban váltakoznak: fentről le, lentről fel, szúrás; 3: visszapattan. A célzástól mért szög a mozdulat k (0..1) részénél. */
+function cutAngle(cut: number, k: number) {
+  const e = easeOut(k);
+  return cut === 0 ? 1.4 - 2.6 * e : cut === 1 ? -1.3 + 2.7 * e : cut === 3 ? 0.1 + 1.6 * e : 0.9 * Math.max(0, 1 - k / 0.3);
+}
+
+/** Trükk várakozás közben: a pisztolyt, kardot, bumerángot megpörgeti, a kalapácsot pörögve, a gránátot és hógolyót feldobja
+ *  és elkapja. Felvételkor is fordul egyet a kézben. */
+function trickOf(p: Player, a: Anim, idle: Pose['idle']): { spin: number; lift: number } {
+  if (p.pop > 0 && p.swing <= 0 && p.windup <= 0 && a.shotT > P.POP) return { spin: -p.facing * Math.PI * 2 * (p.pop / P.POP) ** 2, lift: 0 };
+  if (!idle) return { spin: 0, lift: 0 };
+  const u = Math.min(1, Math.max(0, (idle.t - 0.4) / 1.4)), half = (u * 2) % 1;
+  const turn = (n: number) => p.facing * Math.PI * 2 * n * easeInOut(u);
+  switch (p.weapon) {
+    case 'pistol': case 'boomerang': return { spin: turn(3), lift: 0 };
+    case 'sword': case 'laser': case 'hook': case 'grapple': return { spin: turn(2), lift: 0 };
+    case 'hammer': case 'shotgun': return { spin: turn(1), lift: 2.4 * u * (1 - u) };
+    case 'glove': return { spin: 0, lift: 0 };
+    default: return { spin: turn(1), lift: 1.6 * half * (1 - half) };
   }
 }
 
@@ -361,6 +388,8 @@ interface Anim {
   jumps: number; swing: number;
   /** Lökés- és becsúszás-változat (mindig másik jön, mint előző), a becsúszás mértéke, és az előző értékek az indulás észleléséhez. */
   punch: number; slideKind: number; tk: number; pushPrev: number; tacklePrev: number;
+  /** Fegyver: melyik kardvágás jön, mióta tart (a nyoma is), honnan áll vissza a kar; mióta lőtt vagy dobott; lengés. */
+  cut: number; cutT: number; settle: number; shotT: number; shots: number; sway: number;
   /** Mióta nem csinál semmit, és melyik tétlenkedés jön. */
   idleT: number; idleKind: number;
 }
@@ -374,6 +403,7 @@ function animOf(p: Player): Anim {
       t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, tilt: 0, spawn: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [],
       spin: 0, kind: '', to: 0, ft: 0, dur: 1, tumble: 0, rate: 0, flailT: 0, flail: 0, tuck: 0, jumps: p.jumps, swing: p.swing,
       punch: 0, slideKind: 0, tk: 0, pushPrev: 0, tacklePrev: 0, idleT: 0, idleKind: 0,
+      cut: 0, cutT: 9, settle: 0, shotT: 9, shots: p.shots, sway: 0,
     };
     anims.set(p, a);
   }
@@ -390,7 +420,8 @@ function animate(p: Player, time: number): Anim {
   if (!p.alive || dt === 0) return a;
   const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
   if (p.grounded && !a.grounded) a.crouch = Math.max(a.crouch, Math.min(1, (a.vy - 3) / 14));
-  if (p.jolts !== a.jolts) {
+  const jolted = p.jolts !== a.jolts;
+  if (jolted) {
     a.jolts = p.jolts; a.hurt = 1;
     // Erős ütéstől bukfencezve repül, gyengébbtől (lökés) csak kapálózik
     const v = Math.hypot(p.vx, p.vy);
@@ -408,10 +439,20 @@ function animate(p: Player, time: number): Anim {
     } else if (p.jumpKind === 2) startSpin(a, 'flip', dir * Math.PI * 2, 0.42);
   }
   // Kardcsapás: a levegőben körbeforduló pörgő vágás, a földön kitörés előre (a kesztyűs ütésnél is)
+  a.cutT += dt; a.shotT += dt;
+  a.settle = ease(a.settle, 0, 12);
+  if (p.weapon === 'sword' && a.swing > 0 && p.swing <= 0) a.settle = p.facing * (cutAngle(a.cut, 1) - SWORD_REST);
+  if (p.shots !== a.shots) { a.shots = p.shots; a.shotT = 0; }
+  a.sway = ease(a.sway, Math.max(-0.12, Math.min(0.18, p.vy * 0.015)) * a.air + 0.06 * Math.sin(p.phase * 2) * Math.min(1, Math.abs(p.vx) / 6) * (1 - a.air), 18);
   if ((p.weapon === 'sword' || p.weapon === 'glove') && p.swing > a.swing + 1e-6) {
-    if (p.weapon === 'sword' && !p.grounded && a.tumble <= 0) startSpin(a, 'slash', p.facing * Math.PI * 2, 0.32);
+    // Egymás utáni csapásnál a következő vágás jön, szünet után elölről; a levegőben mindig az első
+    a.cut = p.weapon !== 'sword' || !p.grounded || a.cutT > 1.1 ? 0 : (a.cut + 1) % 3;
+    a.cutT = 0;
+    if (p.weapon === 'sword' && !p.grounded && a.tumble <= 0 && !jolted) startSpin(a, 'slash', p.facing * Math.PI * 2, 0.32);
     else if (p.grounded) { a.push = 1; a.punch = p.weapon === 'glove' ? 1 + Math.round(Math.random()) : 0; }
   }
+  // Suhintás közben meglökték (összecsendült egy másik karddal): a penge visszapattan
+  if (jolted && p.weapon === 'sword' && p.swing > 0) { a.cut = 3; a.kind = ''; }
   a.swing = p.swing;
   // Új lökés vagy becsúszás: mindig más mozdulat jön, mint legutóbb
   if (p.pushAnim > a.pushPrev + 1e-6) a.punch = other(a.punch, 4);
@@ -502,7 +543,7 @@ export function poseOf(p: Player): Pose {
     speed: p.tackle > 0 || p.down > 0 ? 0 : Math.min(1, Math.abs(p.vx) / 6.5),   // csúszva/fekve nem fut a lába
     facing: a.face, air: a.air, fall: a.fall, slide: a.slide, push: a.push, crouch: a.crouch, hurt: a.hurt,
     t: Math.max(0, a.t),
-    aimA: armAngle(p),
+    aimA: armAngle(p, a),
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
     dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo ? p.facing : 1 } : undefined,
@@ -512,8 +553,9 @@ export function poseOf(p: Player): Pose {
   };
 }
 
-/** Fegyver rajzolása: (hx, hy) a fogás helye pixelben, (dx, dy) egységnyi irány, f: melyik oldalra néz (a markolat lefelé lóg). */
-export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: number, hy: number, dx: number, dy: number, f: number, s: number) {
+/** Fegyver rajzolása: (hx, hy) a fogás helye pixelben, (dx, dy) egységnyi irány, f: melyik oldalra néz (a markolat lefelé lóg).
+ *  act: a mozgó rész állása (pisztoly szánja és a sörétes pumpája hátul: 1; lézer: mennyire töltött). */
+export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: number, hy: number, dx: number, dy: number, f: number, s: number, act = kind === 'laser' ? 1 : 0) {
   const nx = -dy * f, ny = dx * f;   // merőleges, „lefelé”
   // Helyi koordináták: a = előre (a cső iránya), n = merőlegesen lefelé; egység = karaktermagasság
   const X = (a: number, n: number) => hx + (dx * a + nx * n) * s, Y = (a: number, n: number) => hy + (dy * a + ny * n) * s;
@@ -538,17 +580,18 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
     case 'pistol':
       poly('#6a707c', [-0.03, 0.02], [0.06, 0.02], [0.03, 0.16], [-0.06, 0.15]);   // markolat
       line(0.05, 0.04, 0.1, 0.07, 0.025, '#8a909c');                               // elsütő
-      rect(-0.05, 0.27, -0.045, 0.03, '#d4d8e2');                                   // szán
-      line(-0.02, -0.01, 0.2, -0.01, 0.02, '#9aa0ac');                              // recék
-      rect(0.25, 0.29, -0.035, 0.02, '#ffffff');                                    // csőtorkolat
+      line(0.02, -0.005, 0.27, -0.005, 0.03, '#8a909c');                            // cső (a hátracsapódó szán alól látszik ki)
+      rect(-0.05 - 0.1 * act, 0.27 - 0.1 * act, -0.045, 0.03, '#d4d8e2');           // szán
+      line(-0.02 - 0.1 * act, -0.01, 0.2 - 0.1 * act, -0.01, 0.02, '#9aa0ac');      // recék
+      rect(0.25 - 0.1 * act, 0.29 - 0.1 * act, -0.035, 0.02, '#ffffff');            // csőtorkolat
       break;
     case 'shotgun':
       poly('#8a5a30', [-0.3, 0.03], [-0.05, -0.03], [-0.03, 0.05], [-0.28, 0.12]);   // tus
       rect(-0.06, 0.1, -0.045, 0.05, '#5c626e');                                     // tok
       line(0.1, -0.025, 0.55, -0.025, 0.035, '#c4c8d2');                             // két cső
       line(0.1, 0.012, 0.53, 0.012, 0.035, '#a8acb8');
-      rect(0.2, 0.36, 0.02, 0.075, '#a86e3c');                                       // pumpa
-      line(0.24, 0.047, 0.32, 0.047, 0.015, '#6a4424');
+      rect(0.2 - 0.12 * act, 0.36 - 0.12 * act, 0.02, 0.075, '#a86e3c');             // pumpa
+      line(0.24 - 0.12 * act, 0.047, 0.32 - 0.12 * act, 0.047, 0.015, '#6a4424');
       break;
     case 'sword':
       line(-0.1, 0, 0.04, 0, 0.05, '#7a4a28');                                       // markolat
@@ -583,8 +626,8 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       poly('#6a707c', [-0.02, 0.03], [0.06, 0.03], [0.03, 0.15], [-0.05, 0.14]);   // markolat
       poly('#4a2f78', [-0.08, -0.05], [0.26, -0.045], [0.3, 0], [0.26, 0.045], [-0.08, 0.045]);   // test
       const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 90);
-      for (const a of [0.02, 0.1, 0.18]) dot(a, 0, 0.022, '#ff60ff');               // izzó tekercsek
-      ctx.globalAlpha *= pulse; dot(0.33, 0, 0.04, '#ffb0ff'); ctx.globalAlpha /= pulse;   // sugárzó csúcs
+      [0.02, 0.1, 0.18].forEach((a, i) => dot(a, 0, 0.022, act * 3.2 > i + 1 ? '#ff60ff' : '#6a4a80'));   // tekercsek: lövés után sorban gyulladnak ki
+      ctx.globalAlpha *= pulse; dot(0.33, 0, 0.015 + 0.025 * act, '#ffb0ff'); ctx.globalAlpha /= pulse;   // sugárzó csúcs
       break;
     }
     case 'hook':
@@ -672,20 +715,20 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - (1.3 + p.mods.head) * sc, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
-  if (!p.weapon || pose.aimA === null) return;
+  if (!p.weapon || p.away || pose.aimA === null) return;
 
   // Fegyver a kézben
   const hand = figureParts(pose).hand;
   const hx = X + hand.x * sc, hy = Y + hand.y * sc;
   const wa = p.weapon === 'hammer' ? hammerAngle(p, pose.aimA) : pose.aimA;
-  const dx = Math.sin(wa), dy = Math.cos(wa);
+  const dx = Math.sin(wa), dy = Math.cos(wa), trick = trickOf(p, a, pose.idle);
   ctx.save();
   // Forgó kardcsapás: a penge hegye kört ír le a test körül (a pörgés előtti, álló képen rajzolva)
   if (a.kind === 'slash' && p.weapon === 'sword') {
     const k = Math.min(1, a.ft / a.dur), tx = hand.x + dx * 0.95, ty = hand.y + dy * 0.95 + SPIN_C;
     const at = Math.atan2(tx, ty) - pose.spin!, back = Math.sign(a.to) * Math.min(2.6, 0.4 + k * 6);
-    arc(ctx, X, Y - SPIN_C * sc, Math.hypot(tx, ty) * sc, at + back, at, '#cfe8ff', 0.55 * (1 - k * 0.6) * alpha, 0.16 * ppu);
-    arc(ctx, X, Y - SPIN_C * sc, Math.hypot(tx, ty) * sc * 0.8, at + back * 0.7, at, '#ffffff', 0.35 * (1 - k * 0.6) * alpha, 0.06 * ppu);
+    crescent(ctx, X, Y - SPIN_C * sc, Math.hypot(tx, ty) * sc, at + back, at, '#8cc4ff', 0.6 * (1 - k * 0.6) * alpha, 0.42 * sc);
+    crescent(ctx, X, Y - SPIN_C * sc, Math.hypot(tx, ty) * sc, at + back * 0.7, at, '#ffffff', 0.75 * (1 - k * 0.6) * alpha, 0.17 * sc);
   }
   if (pose.spin) spinAbout(ctx, X, Y, sc, pose.spin);
   // Az utolsó 3 másodpercben villog: mindjárt eltűnik
@@ -704,22 +747,39 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     drawWeapon(ctx, 'glove', hx + dx * ext, hy + dy * ext, dx, dy, p.facing, sc * 1.25);
   } else {
     // Felvételkor felugrik: kicsit nagyobb, és fehéren felvillan körülötte
-    const k = p.pop / P.POP;
-    drawWeapon(ctx, p.weapon, hx, hy, dx, dy, p.facing, sc * (1 + 0.6 * k * k));
+    const k = p.pop / P.POP, wt = wa + trick.spin, since = a.shotT / WEAPONS[p.weapon].cooldown;
+    // Mozgó részek: a pisztoly szánja, a sörétes pumpája (lövés után hátra, előre), a lézer töltése
+    const act = p.weapon === 'pistol' ? p.kick : p.weapon === 'shotgun' ? Math.max(0, 1 - Math.abs(since - 0.55) / 0.18) : Math.min(1, since);
+    // A következő gránát, hógolyó, banán a dobás után „nő bele” a kezébe
+    const grow = p.weapon === 'grenade' || p.weapon === 'snowball' || p.weapon === 'banana' ? Math.min(1, a.shotT / 0.25) : 1;
+    drawWeapon(ctx, p.weapon, hx, hy - trick.lift * sc, Math.sin(wt), Math.cos(wt), p.facing, sc * (1 + 0.6 * k * k) * grow, act);
     if (k > 0) {
       ctx.save(); ctx.globalAlpha *= k; ctx.strokeStyle = ctx.shadowColor = '#ffffff'; ctx.lineWidth = Math.max(1.5, 0.03 * ppu);
       ctx.beginPath(); ctx.arc(hx, hy, (0.15 + 0.35 * (1 - k)) * ppu, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
   }
   const base = ctx.globalAlpha;
-  // Kardsuhintás: halványuló ív a penge útján
-  if (p.weapon === 'sword' && p.swing > 0) {
-    const k = 1 - p.swing / P.SWING, from = Math.atan2(p.aimX, p.aimY) + p.facing * 1.3;
-    arc(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, (0.36 + 0.65) * sc, from, pose.aimA, '#cfe8ff', base * 0.45 * (1 - k), 0.14 * ppu);
+  // Kardvágás: a penge útján elkeskenyedő félhold (a csapás után még kicsit látszik), szúrásnál fénycsík a hegy előtt
+  if (p.weapon === 'sword' && a.cutT < CUT_TRAIL && a.kind !== 'slash') {
+    const k = Math.min(1, a.cutT / P.SWING), aim = Math.atan2(p.aimX, p.aimY), al = base * (1 - a.cutT / CUT_TRAIL);
+    const cx = X + (hand.x - dx * 0.36) * sc, cy = Y + (hand.y - dy * 0.36) * sc, r = 1.22 * sc;
+    if (a.cut < 2) {
+      const from = aim + p.facing * cutAngle(a.cut, Math.max(0, k - 0.45)), to = aim + p.facing * cutAngle(a.cut, k);
+      crescent(ctx, cx, cy, r, from, to, '#8cc4ff', al * 0.55, 0.5 * sc);
+      crescent(ctx, cx, cy, r, from + (to - from) * 0.3, to, '#ffffff', al * 0.8, 0.2 * sc);
+    } else if (a.cut === 2 && k > 0.25) {
+      const sx = Math.sin(aim), sy = Math.cos(aim), L = r * (1 + 0.3 * k);
+      ctx.fillStyle = ctx.shadowColor = '#cfe8ff'; ctx.globalAlpha = al * 0.9;
+      ctx.beginPath(); ctx.moveTo(cx + sx * L, cy + sy * L);
+      ctx.lineTo(cx + sx * r * 0.6 + sy * 0.12 * sc, cy + sy * r * 0.6 - sx * 0.12 * sc);
+      ctx.lineTo(cx + sx * r * 0.2, cy + sy * r * 0.2);
+      ctx.lineTo(cx + sx * r * 0.6 - sy * 0.12 * sc, cy + sy * r * 0.6 + sx * 0.12 * sc);
+      ctx.closePath(); ctx.fill();
+    }
   }
   // Kalapács: lecsapáskor ív a fej útján
   if (p.weapon === 'hammer' && p.windup > 0 && p.windup < P.WINDUP * 0.3) {
-    arc(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, (0.36 + 0.6) * sc, p.facing * (Math.PI + 0.45), pose.aimA, '#b8bccc', base * 0.5, 0.18 * ppu);
+    crescent(ctx, X + (hand.x - dx * 0.36) * sc, Y + (hand.y - dy * 0.36) * sc, 1.08 * sc, p.facing * (Math.PI + 0.45), pose.aimA, '#dfe4f4', base * 0.6, 0.42 * sc);
   }
   // Célzópontok, ha a jobb karral céloz (lőfegyvernél és dobásnál)
   if (p.aiming && !pose.spin && p.weapon !== 'sword' && p.weapon !== 'hammer' && p.weapon !== 'glove' && p.weapon !== 'banana') {
@@ -753,17 +813,16 @@ function drawBubble(ctx: CanvasRenderingContext2D, p: Player, ppu: number, time:
   ctx.restore();
 }
 
-/** Halványuló ív (suhintás nyoma) a (cx, cy) körül, a from szögtől a to szögig. */
-function arc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, from: number, to: number, color: string, alpha: number, width: number) {
+const CUT_TRAIL = 0.3;
+/** Félhold alakú csapásnyom: a from szögnél hegyes, a to szögnél (a pengénél) a legszélesebb. */
+function crescent(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, from: number, to: number, color: string, alpha: number, width: number) {
+  const N = 12, at = (i: number, w: number) => { const t = from + (to - from) * (i / N), q = r - w * Math.sin(((i / N) * Math.PI) / 2); ctx.lineTo(cx + Math.sin(t) * q, cy + Math.cos(t) * q); };
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, width); ctx.lineCap = 'round';
+  ctx.globalAlpha = Math.max(0, alpha); ctx.fillStyle = color; ctx.shadowBlur = 0;
   ctx.beginPath();
-  for (let i = 0; i <= 10; i++) {
-    const t = from + (to - from) * (i / 10), px = cx + Math.sin(t) * r, py = cy + Math.cos(t) * r;
-    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-  }
-  ctx.stroke();
+  for (let i = 0; i <= N; i++) at(i, 0);
+  for (let i = N; i >= 0; i--) at(i, width);
+  ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 

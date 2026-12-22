@@ -76,15 +76,25 @@ export class Shot {
       ctx.fillStyle = '#fff';
       ctx.shadowColor = '#fff'; ctx.shadowBlur = 0.2 * s;
       ctx.beginPath(); ctx.arc(this.x * s, this.y * s, 0.09 * s, 0, Math.PI * 2); ctx.fill();
+      // Lemaradó hópelyhek
+      ctx.shadowBlur = 0;
+      for (let i = 1; i <= 4; i++) {
+        const b = Math.min(this.age, i * 0.016);
+        ctx.globalAlpha = 0.5 - i * 0.1;
+        ctx.beginPath(); ctx.arc((this.x - this.vx * b) * s, (this.y - this.vy * b + 0.03 * Math.sin(this.age * 40 + i * 2)) * s, (0.075 - i * 0.012) * s, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
-      const v = Math.hypot(this.vx, this.vy) || 1, len = this.kind === 'bullet' ? 0.45 : 0.25;
-      ctx.strokeStyle = this.owner.color;
-      ctx.shadowColor = this.owner.color; ctx.shadowBlur = 0.15 * s;
-      ctx.lineWidth = Math.max(2, 0.05 * s); ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(this.x * s, this.y * s);
-      ctx.lineTo((this.x - (this.vx / v) * len) * s, (this.y - (this.vy / v) * len) * s);
-      ctx.stroke();
+      // Elkeskenyedő fénycsík, elöl fehér maggal
+      const v = Math.hypot(this.vx, this.vy) || 1, dx = this.vx / v, dy = this.vy / v, len = Math.min(this.travelled, this.kind === 'bullet' ? 0.9 : 0.4);
+      for (const [c, w, l] of [[this.owner.color, this.kind === 'bullet' ? 0.045 : 0.03, len], ['#ffffff', 0.022, len * 0.45]] as const) {
+        ctx.fillStyle = ctx.shadowColor = c; ctx.shadowBlur = 0.15 * s;
+        ctx.beginPath();
+        ctx.moveTo((this.x + dx * w * 1.5) * s, (this.y + dy * w * 1.5) * s);
+        ctx.lineTo((this.x - dy * w) * s, (this.y + dx * w) * s);
+        ctx.lineTo((this.x - dx * l) * s, (this.y - dy * l) * s);
+        ctx.lineTo((this.x + dy * w) * s, (this.y - dx * w) * s);
+        ctx.closePath(); ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -97,6 +107,7 @@ export class Grenade {
   fuse = FUSE;
   /** Ebben a lépésben pattant (hanghoz). */
   bounced = false;
+  private angle = 0;
   private p: Pt;
 
   constructor(public owner: Player, x: number, y: number, vx: number, vy: number, dt: number) {
@@ -119,20 +130,25 @@ export class Grenade {
     p.px = p.x; p.py = p.y;
     p.x += vx; p.y += vy + 30 * dt * dt;
     const speed = Math.hypot(vx, vy) / dt;
+    this.angle += vx * 5;
     this.bounced = collidePoint(p, 0.1, w, 0.45, 0.75) && speed > 3;
   }
 
   draw(ctx: CanvasRenderingContext2D, s: number, time: number) {
     ctx.save();
-    ctx.strokeStyle = '#9fd36b'; ctx.lineWidth = Math.max(2, 0.05 * s);
-    ctx.shadowColor = '#9fd36b'; ctx.shadowBlur = 0.15 * s;
-    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, 0.1 * s, 0, Math.PI * 2); ctx.stroke();
-    // Gyorsuló villogás a robbanás előtt
-    const rate = this.fuse < 0.6 ? 16 : 6;
-    if (Math.floor(time * rate) % 2 === 0) {
-      ctx.fillStyle = '#ff4040'; ctx.shadowColor = '#ff4040';
-      ctx.beginPath(); ctx.arc(this.x * s, (this.y - 0.12) * s, 0.035 * s, 0, Math.PI * 2); ctx.fill();
+    // Repülés közben halvány ív mögötte
+    for (let i = 1; i <= 4; i++) {
+      const b = Math.min(FUSE - this.fuse, i * 0.02);
+      ctx.globalAlpha = Math.max(0, 0.3 - i * 0.06); ctx.fillStyle = '#9fd36b';
+      ctx.beginPath(); ctx.arc((this.x - this.vx * b) * s, (this.y - this.vy * b) * s, (0.08 - i * 0.012) * s, 0, Math.PI * 2); ctx.fill();
     }
+    ctx.globalAlpha = 1;
+    drawWeapon(ctx, 'grenade', this.x * s, this.y * s, Math.cos(this.angle), Math.sin(this.angle), 1, s * 1.15);
+    // Gyorsuló villogás a robbanás előtt, a végén vörösen dagad
+    const hot = Math.max(0, 1 - this.fuse / 0.5), on = Math.floor(time * (this.fuse < 0.6 ? 16 : 6)) % 2 === 0;
+    ctx.fillStyle = ctx.shadowColor = '#ff4040'; ctx.shadowBlur = 0.25 * s;
+    ctx.globalAlpha = on ? 0.9 : 0.2;
+    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, (0.035 + 0.1 * hot) * s, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 }
@@ -201,6 +217,9 @@ export class Boomerang {
       ctx.globalAlpha = 0.08 + 0.05 * i;
       drawWeapon(ctx, 'boomerang', p.x * s, p.y * s, Math.cos(this.spin - (6 - i) * 0.35), Math.sin(this.spin - (6 - i) * 0.35), 1, s);
     });
+    // Örvénylő ívek a pörgés nyomán
+    ctx.strokeStyle = '#ffc070'; ctx.lineWidth = Math.max(1.5, 0.03 * s); ctx.lineCap = 'round'; ctx.globalAlpha = 0.45;
+    for (const o of [0, Math.PI]) { ctx.beginPath(); ctx.arc(this.x * s, this.y * s, 0.3 * s, this.spin + o - 1.3, this.spin + o - 0.2); ctx.stroke(); }
     ctx.globalAlpha = 1;
     drawWeapon(ctx, 'boomerang', this.x * s, this.y * s, Math.cos(this.spin), Math.sin(this.spin), 1, s);
     ctx.restore();
@@ -220,13 +239,17 @@ export class Tossed {
   private angle = 0;
   private spin: number;
 
-  constructor(readonly kind: WeaponKind, readonly owner: Player, x: number, y: number, vx: number, vy: number, dt: number, public harmful: boolean) {
+  constructor(readonly kind: WeaponKind, public owner: Player, x: number, y: number, vx: number, vy: number, dt: number, public harmful: boolean) {
     this.p = { x, y, px: x - vx * dt, py: y - vy * dt };
     this.spin = (vx >= 0 ? 1 : -1) * (harmful ? 16 : 7);
   }
 
   get x() { return this.p.x; }
   get y() { return this.p.y; }
+  /** Visszaütés (kard, kesztyű): az ütőé lesz, és az addigi gazdájára veszélyes. */
+  bat(by: Player, vx: number, vy: number, dt: number) { this.owner = by; this.harmful = true; this.age = 0; this.kick(vx, vy, dt); }
+  /** Meglökés (robbanás, kalapács). */
+  kick(vx: number, vy: number, dt: number) { this.p.px = this.p.x - vx * dt; this.p.py = this.p.y - vy * dt; this.spin = (vx >= 0 ? 1 : -1) * 14; }
   get dead() { return this.taken || this.age > (this.loot ? LOOT_LIFE : 2) || this.p.y > 50; }
 
   /** Mozgatás; az eltalált játékost adja vissza (csak az elsőt, utána ártalmatlan). */
@@ -273,6 +296,8 @@ export class Peel {
 
   get x() { return this.p.x; }
   get y() { return this.p.y; }
+  /** Meglökés (robbanás, kalapács). */
+  kick(vx: number, vy: number, dt: number) { this.p.px = this.p.x - vx * dt; this.p.py = this.p.y - vy * dt; }
   get dead() { return this.used || this.age > PEEL_LIFE || this.p.y > 50; }
 
   update(w: World, dt: number) {
@@ -315,6 +340,7 @@ export class Hook {
   /** Akit épp ránt. */
   target: Player | null = null;
   private dist = 0;
+  private age = 0;
 
   /** climb: mászóhorog (falba akad és a dobóját húzza, játékost nem talál); különben csáklya (játékost ránt). */
   constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number, readonly climb = false) {}
@@ -325,8 +351,9 @@ export class Hook {
   /** Egyenesen repül. Csáklya: falba ütközve visszajön, játékost eltalálva magához rántja (a Game indítja a húzást).
    *  Mászóhorog: falba akadva a dobóját húzza oda. */
   update(w: World, dt: number, targets: Player[]): Player | null {
-    if (!this.owner.alive) { this.dead = true; return null; }
+    if (this.dead || !this.owner.alive) { this.dead = true; return null; }
     this.hitWall = false;
+    this.age += dt;
     if (this.state === 'stuck') { if (!this.owner.climb) this.state = 'back'; return null; }
     if (this.state === 'drag') {
       const q = this.target!;
@@ -365,7 +392,14 @@ export class Hook {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#c8a070'; ctx.lineWidth = Math.max(1.5, 0.025 * s);
-    ctx.beginPath(); ctx.moveTo(h.x * s, h.y * s); ctx.lineTo(this.x * s, this.y * s); ctx.stroke();
+    const L = Math.hypot(this.x - h.x, this.y - h.y), taut = this.state === 'drag' || this.state === 'stuck';
+    const amp = taut ? 0.05 * Math.max(0, 1 - this.dist / 9) : Math.min(0.16, L * 0.06);
+    ctx.beginPath(); ctx.moveTo(h.x * s, h.y * s);
+    for (let i = 1; i <= 16; i++) {
+      const k = i / 16, w = amp * Math.sin(k * Math.PI) * Math.sin(k * 14 - this.age * 38);
+      ctx.lineTo((h.x + (this.x - h.x) * k - Math.sin(a) * w) * s, (h.y + (this.y - h.y) * k + Math.cos(a) * w) * s);
+    }
+    ctx.stroke();
     ctx.translate(this.x * s, this.y * s); ctx.rotate(a);
     ctx.strokeStyle = ctx.shadowColor = this.climb ? '#ffcf5a' : '#d8dce8'; ctx.shadowBlur = 0.1 * s; ctx.lineWidth = Math.max(2, 0.045 * s);
     ctx.beginPath();
@@ -399,19 +433,32 @@ export class Beam implements Effect {
   }
 }
 
+/** Robbanás: fehér villanás, szétgomolygó tűz, lökéshullám-gyűrű a hatótávig. */
 export class Blast implements Effect {
   private age = 0;
+  private lobes = Array.from({ length: 9 }, (_, i) => ({ a: (i / 9) * Math.PI * 2 + Math.random() * 0.5, d: 0.25 + Math.random() * 0.4, r: 0.2 + Math.random() * 0.14 }));
   constructor(private x: number, private y: number, private r: number) {}
-  update(dt: number) { return (this.age += dt) < 0.4; }
+  update(dt: number) { return (this.age += dt) < 0.5; }
   draw(ctx: CanvasRenderingContext2D, s: number) {
-    const k = this.age / 0.4;
+    const k = this.age / 0.5, out = easeOutQ(k), R = this.r * s, x = this.x * s, y = this.y * s;
     ctx.save();
-    ctx.globalAlpha = 1 - k;
-    ctx.fillStyle = '#fff3c0';
-    ctx.shadowColor = '#ffa030'; ctx.shadowBlur = 0.6 * s;
-    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, this.r * (0.3 + 0.7 * k) * s * (k < 0.15 ? 1 : 0.6), 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffa030'; ctx.lineWidth = Math.max(2, 0.08 * s);
-    ctx.beginPath(); ctx.arc(this.x * s, this.y * s, this.r * (0.4 + 0.6 * k) * s, 0, Math.PI * 2); ctx.stroke();
+    // Kívülről befelé: vörös, narancs, sárga; a belső hamarabb kihuny
+    ctx.shadowColor = '#ff7020';
+    for (const [c, size, end] of [['#d83a10', 1, 1], ['#ff8a20', 0.78, 0.85], ['#ffe08a', 0.5, 0.6]] as const) {
+      ctx.globalAlpha = 0.85 * Math.max(0, 1 - k / end); ctx.fillStyle = c; ctx.shadowBlur = size === 1 ? 0.5 * s : 0;
+      ctx.beginPath();
+      for (const l of this.lobes) {
+        const d = l.d * (0.35 + 0.65 * out) * R, r = l.r * size * (0.7 + 0.5 * out) * (1 - 0.75 * k * k) * R, px = x + Math.cos(l.a) * d, py = y + Math.sin(l.a) * d - k * 0.25 * R;
+        ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    // Az első pillanatban fehéren villan, és rögtön összehúzódik
+    const f = Math.max(0, 1 - k * 5);
+    ctx.globalAlpha = Math.min(1, f * 2); ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#fff0c0'; ctx.shadowBlur = 0.6 * s;
+    ctx.beginPath(); ctx.arc(x, y, R * 0.55 * f, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffc070'; ctx.lineWidth = Math.max(2, 0.09 * s * (1 - k));
+    ctx.beginPath(); ctx.arc(x, y, R * (0.3 + 0.7 * out), 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }
