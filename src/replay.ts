@@ -245,7 +245,7 @@ export class Replay {
     ctx.save();
     const { x, y, z, roll } = this.cam;
     ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.rotate(roll); ctx.translate(-x * ppu, -y * ppu);
-    playFrame(ctx, f, g, g.t > f.t ? Math.min(1, (this.t - f.t) / (g.t - f.t)) : 0, z);
+    playFrame(ctx, f, g, g.t > f.t ? Math.max(0, Math.min(1, (this.t - f.t) / (g.t - f.t))) : 0, z);
     ctx.restore();
     this.overlay(ctx, W, H, time);
   }

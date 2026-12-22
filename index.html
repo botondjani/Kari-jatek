@@ -70,7 +70,8 @@
   </div>
 
   <div id="games" class="overlay">
-    <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
+    <div id="corner"><button id="gift" title="Ajándékbontás és bemutató elölről">🎁 Ajándék</button>
+      <button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
       <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
       <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
       <span class="clabel">🎵 Zene (N)</span><button id="music" class="val"></button>
@@ -90,6 +91,7 @@
     <div id="setupRows">
       <div id="modeRow" class="srow" data-nav data-adj><span class="label">Mód</span><span class="opts"><button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapatban</button></span></div>
       <div id="goalRow" class="srow" data-nav data-adj><span class="label">Cél</span><button class="dn">−</button><span id="goal" class="val"></span><button class="up">+</button></div>
+      <div id="cupRow" class="srow" data-nav data-adj><span class="label">Hossz</span><button class="dn">−</button><span id="cupRounds" class="val"></span><button class="up">+</button></div>
       <div id="livesRow" class="srow" data-nav data-adj><span class="label">Életek</span><button class="dn">−</button><span id="lives" class="val"></span><button class="up">+</button></div>
       <div id="diffRow" class="srow" data-nav data-adj><span class="label">Robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
       <div id="timeRow" class="srow" data-nav data-adj><span class="label">Időkorlát</span><button class="dn">−</button><span id="time" class="val"></span><button class="up">+</button></div>
@@ -136,6 +138,28 @@
       <button id="rLobby" class="big" data-nav>◀ Játékosok</button>
     </div>
     <div class="hint">◀ ▶ és X: választás · OPTIONS: új kör ugyanitt · □: másik pálya · ○: játékosok</div>
+  </div>
+
+  <div id="cup" class="overlay">
+    <h1 id="cupTitle"></h1>
+    <div id="cupTrack"></div>
+    <div id="cupRows"></div>
+    <div id="cupNext"></div>
+    <div class="actions">
+      <button id="cupGo" class="primary big" data-nav></button>
+      <button id="cupLevel" class="big" data-nav>Másik pálya</button>
+      <button id="cupPlayers" class="big" data-nav>◀ Játékosok</button>
+    </div>
+    <div class="hint">◀ ▶ és X: választás · OPTIONS: kezdés</div>
+  </div>
+
+  <div id="podium" class="overlay">
+    <h1 id="podiumTitle"></h1>
+    <div id="awards"></div>
+    <div class="actions">
+      <button id="podAgain" class="primary big" data-nav>🏆 Új kupa</button>
+      <button id="podGames" class="big" data-nav>Másik játék</button>
+    </div>
   </div>
 
   <button id="menuBtn" title="Menü (Esc)">⚙</button>

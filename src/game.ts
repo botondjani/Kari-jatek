@@ -200,7 +200,8 @@ export class Game {
   private hitStop = 0;
   private slowSpot = { x: 0, y: 0 };
 
-  constructor(readonly world: World, readonly settings: Settings, roster: Entry[]) {
+  /** demo: bemutató (intró, dobogó): se visszaszámlálás, se kijelző, se repülő. */
+  constructor(readonly world: World, readonly settings: Settings, roster: Entry[], private demo = false) {
     this.kind = settings.game;
     this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
@@ -243,7 +244,7 @@ export class Game {
       this.soccer = new Soccer(this);
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
-    sfx.count();
+    if (demo) { this.countdown = 0; this.nextPlane = Infinity; } else sfx.count();
     let best = world.W / 2, bd = Infinity;
     for (const s of world.segs) {
       if (!s.walkable) continue;
@@ -372,6 +373,7 @@ export class Game {
     const dir = Math.sign(q.x - p.x) || p.facing, x = (p.x + q.x) / 2, y = (p.y + q.y) / 2 - 0.75;
     p.knockback(-dir * v, -3, 0.2); q.knockback(dir * v, -3, 0.2);
     this.clashes.set(p, { q, t: this.time }); this.clashes.set(q, { q: p, t: this.time });
+    p.blocks++; q.blocks++;
     this.effects.push(new Clash(x, y, color), new Sparks(x, y, '#fff6c0', 16, 9, 0.35));
     this.hitStop = Math.max(this.hitStop, 0.08);
     this.addShake(0.35);
@@ -976,6 +978,7 @@ export class Game {
         return d < (sword ? SWORD.REACH : GLOVE.REACH) && (d < 0.3 || (dx * ax + dy * ay) / d > (sword ? 0 : 0.5));
       };
       const ting = (x: number, y: number) => {
+        p.blocks++;
         (sword ? sfx.clang : sfx.hit)(this.pan(x));
         this.effects.push(new Clash(x, y, sword ? '#cfe8ff' : '#ff5050', 0.5), new Sparks(x, y, '#fff6c0', 8, 6, 0.25, 20, ax * 0.6, ay * 0.6));
       };
@@ -1682,6 +1685,7 @@ export class Game {
     r?.mark('crowns');
     for (const c of this.crowns) if (c.k < 1) crown(ctx, c.x * ppu, c.y * ppu, 0.14 * ppu, '#ffd23b');
     ctx.restore();
+    if (this.demo) return;
     if (this.slow > 0) this.drawSlow(screen, ppu);
     this.drawHud(screen, ppu);
   }

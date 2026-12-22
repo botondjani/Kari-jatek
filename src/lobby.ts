@@ -1,5 +1,6 @@
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { Bot } from './bot';
+import { CUP_ROUNDS } from './cup';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
@@ -12,6 +13,9 @@ export interface Settings {
   mode: Mode; game: GameKind; lives: number;
   /** Vegyes: minden kör más játék, véletlen sorrendben (a game akkor a soron következő). */
   mix?: boolean;
+  /** Kari-kupa: több különböző kör összesített pontokkal (ilyenkor a mix is igaz), és hány kör. */
+  cup?: boolean;
+  cupRounds?: number;
   /** perc, 0 = nincs időkorlát */ time: number;
   /** Láva: ennyi perc után kezd emelkedni (0: rögtön), -1: nincs. Bármelyik játékhoz (a gyakorláson kívül). */
   lava: number;
@@ -87,10 +91,11 @@ export interface Entry { src: InputSource; slot: number; team: number; name: str
 /** HTML-be írt szöveg (pl. játékosnév) biztonságosan. */
 export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** A játékosok neve színenként (helyenként); üresen „1. játékos”. */
-const NAMES_KEY = 'kari.names';
+/** A játékosok neve színenként (helyenként); átírható, üresen ezek. */
+const DEFAULT_NAMES = ['Julcsi', 'Domi', 'Sári', 'Barni'];
+const NAMES_KEY = 'kari.names2';
 const names: string[] = (() => { try { const n = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '[]'); return Array.isArray(n) ? n : []; } catch { return []; } })();
-export const nameOf = (slot: number) => names[slot]?.trim() || `${slot + 1}. játékos`;
+export const nameOf = (slot: number) => names[slot]?.trim() || DEFAULT_NAMES[slot];
 
 /** Esti összesítés: ki hányszor nyert (a böngészőfül bezárásáig megmarad). */
 const WINS_KEY = 'kari.wins';
@@ -114,7 +119,7 @@ function loadSettings(): Settings {
 }
 
 /** Színkeverés fehérrel (a csapattársak árnyalatai). */
-function tint(hex: string, t: number) {
+export function tint(hex: string, t: number) {
   const n = parseInt(hex.slice(1), 16);
   const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t));
   return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
@@ -128,11 +133,14 @@ const BOT_SKILL: Record<Diff, number> = { easy: 0.35, normal: 0.6, hard: 0.85 };
 const botOf = (e: Entry) => (e.src instanceof Bot ? e.src : null);
 const phoneMark = (s: InputSource) => s.id.startsWith('phone-') ? `<span class="${s.connected === false ? 'ph lost' : 'ph'}">📱</span> ` : '';
 /** A játék ikonja és neve külön (a kártyákon). */
-export function gameLabel(k: GameKind | 'mix'): [string, string] {
+export type Pick = GameKind | 'mix' | 'cup';
+export function gameLabel(k: Pick): [string, string] {
+  if (k === 'cup') return ['🏆', 'Kari-kupa'];
   if (k === 'mix') return ['🎲', 'Vegyes'];
   const g = GAMES[k], m = g.name.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
   return m ? [m[1], m[2]] : [g.icon ?? '', g.name];
 }
+const CUP_DESC = 'Több rövid, mindig más játék egymás után. Minden körben pontot kaptok a helyezésért, az utolsó kör duplán számít. A végén dobogó és díjak!';
 const MIX_DESC = 'Minden kör más játék, véletlen sorrendben (az együttműködősek nélkül). A célok a játékoknál beállítottak.';
 
 /**
@@ -154,12 +162,12 @@ export class Lobby {
   private more = false;
 
   constructor(private sources: InputSource[]) {
-    // Játékválasztó: kártyák három csoportban
-    const card = (k: GameKind | 'mix') => { const [ic, nm] = gameLabel(k); return `<button class="gcard" data-game="${k}" data-nav><span class="ic">${ic}</span><span class="nm">${nm}</span></button>`; };
-    const group = (title: string, cls: string, ks: (GameKind | 'mix')[]) => `<div class="ggroup ${cls}"><h3>${title}</h3><div class="gcards">${ks.map(card).join('')}</div></div>`;
-    $('gameGrid').innerHTML = group('Egymás ellen', 'vs', [...GAME_KINDS.filter((k) => !GAMES[k].coop && !GAMES[k].skill), 'mix'])
+    // Játékválasztó: kártyák csoportokban
+    const card = (k: Pick) => { const [ic, nm] = gameLabel(k); return `<button class="gcard" data-game="${k}" data-nav><span class="ic">${ic}</span><span class="nm">${nm}</span></button>`; };
+    const group = (title: string, cls: string, ks: Pick[]) => `<div class="ggroup ${cls}"><h3>${title}</h3><div class="gcards">${ks.map(card).join('')}</div></div>`;
+    $('gameGrid').innerHTML = group('Egymás ellen', 'vs', GAME_KINDS.filter((k) => !GAMES[k].coop && !GAMES[k].skill))
       + group('Ügyesség', 'skill', GAME_KINDS.filter((k) => GAMES[k].skill))
-      + group('Együtt a robotok ellen', 'coop', GAME_KINDS.filter((k) => GAMES[k].coop));
+      + `<div class="grow">${group('Együtt a robotok ellen', 'coop', GAME_KINDS.filter((k) => GAMES[k].coop))}${group('Több játék egymás után', 'many', ['mix', 'cup'])}</div>`;
     // Beállítás-sorok: ◀ ▶ (kontroller) vagy − + (egér)
     const row = (id: string, fn: (d: number) => void) => {
       const r = $(id);
@@ -172,6 +180,7 @@ export class Lobby {
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
       b.addEventListener('click', (e) => { e.stopPropagation(); this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
     row('goalRow', (d) => { const g = GAMES[this.settings.game].goal!; this.settings.goals[this.settings.game] = step(g.values, goalOf(this.settings), d); this.changed(); });
+    row('cupRow', (d) => { this.settings.cupRounds = step(CUP_ROUNDS, this.cupRounds, d); this.changed(); });
     row('livesRow', (d) => { this.settings.lives = Math.max(1, Math.min(9, this.settings.lives + d)); this.changed(); });
     row('diffRow', (d) => { this.settings.diff = step(DIFF_KINDS, this.settings.diff, d); this.changed(); });
     row('timeRow', (d) => { this.settings.time = step(TIMES, this.settings.time, d); this.changed(); });
@@ -257,9 +266,10 @@ export class Lobby {
   }
 
   /** A játékválasztón: ezt választották. */
-  pick(k: GameKind | 'mix') {
-    this.settings.mix = k === 'mix';
-    if (k !== 'mix') this.settings.game = k;
+  pick(k: Pick) {
+    this.settings.cup = k === 'cup';
+    this.settings.mix = k === 'mix' || k === 'cup';
+    if (k !== 'mix' && k !== 'cup') this.settings.game = k;
     this.more = false;
     this.changed();
   }
@@ -297,6 +307,11 @@ export class Lobby {
     }
   }
 
+  /** Az intró végén: ez a kontroller lesz ez a játékos. */
+  claim(src: InputSource, slot: number) { this.join(src, slot); }
+  /** Üres névsor (az intró végi bemutatkozás előtt). */
+  clear() { this.roster = []; this.botDiffs.clear(); this.recolor(); }
+
   /** Csapatok lépés: mindenki a saját ◀ ▶-jével vált csapatot. */
   updateTeams() {
     for (const src of this.sources) {
@@ -333,7 +348,8 @@ export class Lobby {
   }
 
   /** Csapatokra oszlanak-e (együttműködős játékban mindenki egy csapat). */
-  get teams() { const s = this.settings; return (s.mode === 'team' || this.teamOnly) && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
+  get teams() { const s = this.settings; return !s.cup && (s.mode === 'team' || this.teamOnly) && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
+  get cupRounds() { return this.settings.cupRounds ?? CUP_ROUNDS[1]; }
   /** Csak két csapattal játszható játék (Foci). */
   private get teamOnly() { return !this.settings.mix && !!GAMES[this.settings.game].teamOnly; }
   /** Hány csapat közül lehet választani. */
@@ -390,6 +406,7 @@ export class Lobby {
   private brief() {
     const s = this.settings, goal = s.mix ? undefined : GAMES[s.game].goal, practice = !s.mix && s.game === 'practice';
     const coop = isCoop(s);
+    if (s.cup) return ['🏆 Kari-kupa', `${this.cupRounds} kör`, 'mindig más játék'];
     const parts = [s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' '), coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : this.teams ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice && !timedOnly(s)) parts.push(`${s.lives} élet`);
     if (!practice && !(coop && s.game === 'horde')) parts.push(coop || timedOnly(s) ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
@@ -403,7 +420,7 @@ export class Lobby {
 
   /** A választott (vagy egérrel/kijelöléssel mutatott) játék leírása. */
   describe(k: string | undefined) {
-    $('gameDesc').textContent = k === 'mix' ? MIX_DESC : k && k in GAMES ? GAMES[k as GameKind].desc : '';
+    $('gameDesc').textContent = k === 'cup' ? CUP_DESC : k === 'mix' ? MIX_DESC : k && k in GAMES ? GAMES[k as GameKind].desc : '';
   }
 
   /** A menük felülete (HTML, a kivetített képen). */
@@ -415,22 +432,25 @@ export class Lobby {
     $('lobbyQuick').hidden = !this.hasLast;
     $('quickSum').textContent = this.brief().slice(0, 3).join(' · ');
     $('lobbyGame').textContent = this.brief().join(' · ');
-    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.mix ? 'mix' : s.game)));
+    document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.cup ? 'cup' : s.mix ? 'mix' : s.game)));
     // Beállítások
-    $('setupTitle').textContent = s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' ');
-    $('setupDesc').textContent = s.mix ? MIX_DESC : GAMES[s.game].desc;
+    $('setupTitle').textContent = s.cup ? '🏆 Kari-kupa' : s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' ');
+    $('setupDesc').textContent = s.cup ? CUP_DESC : s.mix ? MIX_DESC : GAMES[s.game].desc;
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
     const goal = s.mix ? undefined : GAMES[s.game].goal;
-    $('modeRow').hidden = coop || (!s.mix && (!!GAMES[s.game].ffaOnly || !!GAMES[s.game].teamOnly));
+    $('cupRow').hidden = !s.cup;
+    $('cupRounds').textContent = `${this.cupRounds} kör`;
+    $('modeRow').hidden = coop || !!s.cup || (!s.mix && (!!GAMES[s.game].ffaOnly || !!GAMES[s.game].teamOnly));
     $('goalRow').hidden = !goal;
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;
-    $('livesRow').hidden = !!goal || practice || timedOnly(s);
+    $('livesRow').hidden = !!goal || !!s.cup || practice || timedOnly(s);
     $('lives').textContent = String(s.lives);
     $('diffRow').hidden = !coop;
     $('diff').textContent = DIFFS[s.diff];
     // Az időkorlát a védekezős játékoknál fontos (elöl), máshol a további beállítások között
     const time = $('timeRow'), timed = coop || timedOnly(s);
     if (timed) $('moreRow').before(time); else $('lavaRow').before(time);
+    $('moreRow').hidden = !!s.cup;
     time.hidden = practice || (coop && s.game === 'horde');
     $('time').textContent = timed ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs';
     $('lavaRow').hidden = practice;
@@ -439,7 +459,7 @@ export class Lobby {
     $('ffRow').hidden = coop || (!s.mix && !!GAMES[s.game].skill);   // fegyver nélkül nincs mit beállítani
     $('ff').textContent = s.ff ? 'Bárkit, magadat is' : 'Csak az ellenfelet';
     document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.classList.toggle('active', s.chaos.includes(b.dataset.chaos as ChaosKind)));
-    $('moreBox').hidden = !this.more;
+    $('moreBox').hidden = !this.more || !!s.cup;
     $('moreArrow').textContent = this.more ? '▴' : '▾';
     const extra = [!timed && !practice && s.time ? `${s.time} perc` : '', !practice && s.lava >= 0 ? `🌋 ${lavaText(s.lava)}` : '',
       !$('ffRow').hidden && !s.ff ? 'csak az ellenfelet' : '', s.chaos.map((k) => CHAOS[k].name).join(' ')].filter(Boolean);
@@ -456,12 +476,14 @@ export class Lobby {
       ? `<div class="card bot${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}"${edit ? ` data-nav data-key="bot${e.slot}" title="Kattints: nehézség"` : ''}>${esc(e.name)} <small>${DIFFS[this.botDiffs.get(botOf(e)!)!]}</small>`
       : `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}"${edit ? ' title="Kattints a név beírásához"' : ''}>`)
       + (botOf(e) ? '' : edit && this.editing === e.slot
-        ? `<input class="nameEdit" maxlength="12" placeholder="${e.slot + 1}. játékos" value="${esc(names[e.slot] ?? '')}">`
+        ? `<input class="nameEdit" maxlength="12" placeholder="${DEFAULT_NAMES[e.slot]}" value="${esc(names[e.slot] ?? '')}">`
         : `${e === lead ? '<span class="lead" title="Ő lépked a menükben">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
       + (edit ? '<button class="kick" title="Kirúgás">×</button>' : '') + '</div>';
     $('addBot').hidden = this.roster.length >= MAX_PLAYERS;
     $('delBot').hidden = !this.roster.some((e) => botOf(e));
-    roster.innerHTML = this.roster.map((e) => card(e, true)).join('') || '<div class="empty">Nyomj X-et a csatlakozáshoz!</div>';
+    const free = [0, 1, 2, 3].findIndex((i) => !this.roster.some((e) => e.slot === i));
+    roster.innerHTML = this.roster.map((e) => card(e, true)).join('') 
+      + (free < 0 ? '' : `<div class="empty" style="--c:${COLORS[free]}">${esc(nameOf(free))}: nyomj X-et!</div>`);
     const used = this.teamOnly ? 1 : Math.max(1, ...this.roster.map((e) => e.team));
     $('teamCols').innerHTML = Array.from({ length: used + 1 }, (_, t) =>
       `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map((e) => card(e, false)).join('')}</div>`).join('');

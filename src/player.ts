@@ -124,6 +124,8 @@ export class Player {
   /** Hányszor ugrott, és az utolsó milyen volt (1 talajról, 2 falról, 3 ugródeszkáról): a rajzolás ebből indítja a szaltót. */
   jumps = 0;
   jumpKind = 0;
+  /** Hány ütést, lövést védett ki (összecsapás, hárítás): a kupa díjaihoz. */
+  blocks = 0;
   /** A meccs vége után ünnepel (csak a rajzolás és az ugrálás használja). */
   cheering = false;
   /** Rejtett életerő: nincs kiírva, csak felvillanás jelzi a találatot. */

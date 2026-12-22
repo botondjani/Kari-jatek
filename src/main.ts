@@ -1,14 +1,17 @@
 import { Bot } from './bot';
+import { Cup } from './cup';
 import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
+import { Intro, introSeen } from './intro';
 import { type InputSource, keyboardSources } from './input';
 import { renderSVG } from 'uqr';
-import { addWins, esc, type GameKind, Lobby, wins } from './lobby';
+import { addWins, esc, gameLabel, GAMES, Lobby, type Pick, wins } from './lobby';
 import { initLights, lightCount, lightsSupported, requestLights } from './lights';
 import { Player } from './player';
 import { drawFigure, IDLE } from './render';
 import { PhoneHost } from './phonehost';
+import { Podium } from './podium';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
@@ -26,7 +29,7 @@ const editor = new Editor(canvas);
 const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 
 /** Menü: játék → beállítások → játékosok → (csapatok) → pálya (→ szerkesztő) → meccs → eredmény. */
-type Screen = 'lobby' | 'games' | 'setup' | 'teams' | 'levels' | 'edit' | 'match' | 'results';
+type Screen = 'lobby' | 'games' | 'setup' | 'teams' | 'levels' | 'edit' | 'match' | 'results' | 'cup' | 'podium' | 'intro';
 const STEPS: Screen[] = ['games', 'setup', 'lobby', 'teams', 'levels'];
 let screen: Screen = 'games';
 migrateCurrent();
@@ -34,24 +37,33 @@ seedPresets();
 let level: Level | null = null;
 let game: Game | null = null;
 let paused = false;
+/** Kari-kupa: a futó kupa; a végén a dobogó; az ajándékbontás. */
+let cup: Cup | null = null;
+let podium: Podium | null = null;
+let intro: Intro | null = null;
+/** Mikor léptünk a képernyőre (a meccs végén nyomkodott gomb ne lépjen rögtön tovább). */
+let enteredAt = 0;
+const justEntered = () => performance.now() - enteredAt < 1200;
 let showSolid = true;
 const lobby = new Lobby(sources);
 const picker = new LevelPicker(
-  (name, l) => { level = l; setLastLevelName(name); startMatch(); },
+  (name, l) => { level = l; setLastLevelName(name); if (lobby.settings.cup) openCup(); else startMatch(); },
   (name) => { editor.open(name); setScreen('edit'); },
   () => { editor.open(null); editor.generate(); setScreen('edit'); },
-  () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'));
+  () => (!lobby.roster.length ? 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'
+    : lobby.settings.cup && lobby.roster.length < 2 ? 'A kupához legalább két játékos kell (robot is lehet)!' : null));
 const $ = (id: string) => document.getElementById(id)!;
 /** Kijelölés képernyőnként; a játékleírás a kijelölt kártyát követi. */
 const navs: Partial<Record<Screen, Nav>> = {
   lobby: new Nav($('lobby')), games: new Nav($('games'), (el) => lobby.describe(el.dataset.game)), setup: new Nav($('setup')),
   teams: new Nav($('teams')), levels: new Nav($('levels')), results: new Nav($('results')),
+  cup: new Nav($('cup')), podium: new Nav($('podium')),
 };
 const pauseNav = new Nav($('pause'));
 /** Hova kerül a kijelölés, amikor a képernyőre lépünk. */
 const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
   lobby: () => $('lobbyStart'), games: () => document.querySelector<HTMLElement>('#gameGrid .active'), setup: () => $('setupNext'),
-  teams: () => $('teamsNext'), levels: () => picker.initial(), results: () => $('rAgain'),
+  teams: () => $('teamsNext'), levels: () => picker.initial(), results: () => $('rAgain'), cup: () => $('cupGo'), podium: () => $('podAgain'),
 };
 /** Lépések a menüben: tovább és vissza. */
 const afterPlayers = () => setScreen(lobby.teams ? 'teams' : 'levels');
@@ -60,10 +72,10 @@ function afterTeams() {
   setScreen('levels');
 }
 function back() {
-  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', teams: 'lobby', levels: lobby.teams ? 'teams' : 'lobby', results: 'lobby' };
+  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', teams: 'lobby', levels: lobby.teams ? 'teams' : 'lobby', results: 'lobby', cup: 'levels', podium: 'games' };
   if (to[screen]) setScreen(to[screen]!);
 }
-document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { lobby.pick(b.dataset.game as GameKind | 'mix'); setScreen('setup'); }));
+document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { cup = null; lobby.pick(b.dataset.game as Pick); setScreen('setup'); }));
 editor.onDone = () => setScreen('levels');
 editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
@@ -90,7 +102,11 @@ function setScreen(s: Screen) {
   replay.stop();
   document.body.classList.remove('paused', 'replay');
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
-  if (s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
+  podium?.dispose(); podium = null; intro?.dispose(); intro = null;
+  if (s === 'podium') podium = new Podium(canvas, cup!);
+  if (s === 'intro') intro = new Intro(canvas, sources, lobby);
+  enteredAt = performance.now();
+  if (s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
   if (s === 'levels') { picker.enter(); $('levelsGame').textContent = lobby.summary(); }
   lobby.render();
   const nav = navs[s];
@@ -118,15 +134,44 @@ const replay = new Replay();
 function startMatch() {
   game?.dispose(); game = null;
   resize();
-  game = new Game(new World(level!, canvas.width, canvas.height), { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
+  const world = new World(level!, canvas.width, canvas.height);
+  game = cup ? new Game(world, cup.settings(lobby.settings), cup.roster(lobby.roster)) : new Game(world, { ...lobby.settings, game: lobby.nextGame() }, lobby.roster);
   for (const e of lobby.roster) if (e.src instanceof Bot) e.src.attach(game);
   setScreen('match');
   replay.reset(game);
 }
 
+/** A kupa állása és a következő kör (új kupánál az első). */
+function openCup() {
+  if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = new Cup(lobby.cupRounds);
+  cup.enroll(lobby.roster);
+  const c = cup, last = c.done.at(-1), top = Math.max(1, ...c.members.map((m) => m.total)), g = GAMES[c.kind];
+  $('cupTitle').textContent = last ? last.title : '🏆 Kari-kupa';
+  $('cupTitle').style.color = last ? last.color : '#ffd23b';
+  $('cupTrack').innerHTML = c.track().map((t, i) => `<div class="${t.state}"><span class="ic">${t.icon}</span>${t.name}${i === c.rounds - 1 ? ' <b>2×</b>' : ''}</div>`).join('');
+  $('cupRows').innerHTML = last ? c.standings.map((m) => `<div class="crow" style="--c:${m.color}"><span class="pl">${c.placeOf(m)}.</span><span class="nm">${esc(m.name)}</span>`
+    + `<span class="bar"><i style="width:${(m.total / top) * 100}%"></i></span><span class="plus">+${m.last}</span><span class="tot">${m.total}</span></div>`).join('')
+    : '<div class="rule">Minden kör más játék. Helyezésenként 5, 3, 2, 1 pont jár, a döntő duplán számít.</div>';
+  const teams = c.teams?.map((t, i) => `<span style="color:${i ? '#3b8bff' : '#ff3b3b'}">${t.map((m) => esc(m.name)).join(' + ')}</span>`).join(' – ');
+  $('cupNext').innerHTML = `<h2>${c.double ? 'Döntő, dupla pontért' : `${c.round + 1}. kör`}: ${gameLabel(c.kind).join(' ')}</h2>${teams ? `<div class="teams">${teams}</div>` : ''}<p>${g.desc}</p>`;
+  $('cupGo').textContent = `${c.double ? 'Döntő' : `${c.round + 1}. kör`} ▶`;
+  setScreen('cup');
+}
+
+/** Kupa vége: dobogó és díjak. */
+function openPodium() {
+  const c = cup!, first = c.standings.filter((m) => c.placeOf(m) === 1), awards = c.awards();
+  $('podiumTitle').textContent = `🏆 ${first.map((m) => m.name).join(' és ')} nyerte a Kari-kupát!`;
+  $('podiumTitle').style.color = first.length > 1 ? '#ffd23b' : first[0].color;
+  $('awards').innerHTML = c.standings.map((m, i) => { const a = awards.get(m.slot)!; return `<div class="award" style="--c:${m.color};animation-delay:${0.3 + i * 0.5}s"><span class="ic">${a.icon}</span><b>${esc(m.name)}</b><span class="ti">${a.title}</span><small>${a.text}</small><small class="pts">${m.total} pont</small></div>`; }).join('');
+  $('podium').classList.remove('ready');
+  setScreen('podium');
+}
+
 function showResults() {
   const r = game!.result();
   addWins(r.winners);
+  if (cup) { cup.finish(game!); if (cup.over) openPodium(); else openCup(); return; }
   const title = document.getElementById('resultTitle')!;
   title.textContent = r.title;
   title.style.color = r.color;
@@ -161,6 +206,14 @@ click('rAgain', () => { if (screen === 'results') startMatch(); });
 click('rLevels', () => setScreen('levels'));
 click('rGames', () => setScreen('games'));
 click('rLobby', () => setScreen('lobby'));
+// Kupa, ajándékbontás
+click('cupGo', () => { if (screen === 'cup') startMatch(); });
+click('cupLevel', () => setScreen('levels'));
+click('cupPlayers', () => setScreen('lobby'));
+click('podAgain', () => { if (podium?.ready) { cup = null; openCup(); } });
+click('podGames', () => { if (podium?.ready) { cup = null; setScreen('games'); } });
+click('gift', () => setScreen('intro'));
+addEventListener('pointerdown', () => intro?.poke());
 // Menülépések
 click('lobbyStart', afterPlayers);
 click('lobbyBack', back);
@@ -214,6 +267,21 @@ function step(dt: number) {
       move(nav, m);
       if (m.start) startMatch(); else if (m.alt) setScreen('levels'); else if (m.back) setScreen('lobby'); else if (m.ok) nav!.activate();
       return;
+    case 'cup':
+      if (justEntered()) return;
+      move(nav, m);
+      if (m.start) startMatch(); else if (m.ok) nav!.activate();
+      return;
+    case 'podium':
+      podium!.update(dt);
+      if (!podium!.ready) return;
+      $('podium').classList.add('ready');
+      move(nav, m);
+      if (m.ok) nav!.activate();
+      return;
+    case 'intro':
+      if (intro!.update(dt)) setScreen('games');
+      return;
     case 'match':
       if (!game) return;
       if (replay.playing) {
@@ -228,6 +296,7 @@ function step(dt: number) {
       }
       if (m.anyStart) { togglePause(); return; }
       game.step(dt);
+      cup?.watch(game, dt);
       if (game.readyForResults) { if (replay.start()) document.body.classList.add('replay'); else showResults(); }
   }
 }
@@ -282,8 +351,11 @@ addEventListener('keydown', (e) => {
   const nav = screen === 'match' ? (paused ? pauseNav : undefined) : navs[screen];
   if (nav && ARROWS[e.code]) { nav.move(...ARROWS[e.code]); return; }
   if (e.defaultPrevented) return;
+  if (intro && !e.repeat && e.code === 'Enter') { intro.poke(); return; }
+  if (intro && e.code === 'Escape') { setScreen('games'); return; }
   if (e.code === 'KeyF' && screen !== 'match') fullscreen();
   else if (e.code === 'Enter') {
+    if (screen === 'cup' && justEntered()) return;
     if (screen === 'edit') editor.done();
     else if (screen === 'teams') afterTeams();
     else if (nav) nav.activate();
@@ -321,12 +393,15 @@ function draw() {
   if (isXmas()) drawSnow(ctx, canvas.width, canvas.height, performance.now() / 1000);
   if (STEPS.includes(screen)) { lobby.render(); navs[screen]?.ensure(); }
   if (screen === 'lobby') drawRunners();
+  podium?.draw(ctx);
+  intro?.draw(ctx, performance.now() / 1000);
   if (replay.playing) replay.render(ctx, performance.now() / 1000);
   else if (game) replay.draw(ctx, game, showSolid);
 }
 
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
 function currentMood() {
+  if (intro) return intro.mood;
   if (screen !== 'match') return 'lobby';   // menük, szerkesztő, eredmény
   if (!game) return 'off';
   if (paused) return 'pause';
@@ -350,6 +425,8 @@ function watchFps(dt: number) {
 
 let last = performance.now(), acc = 0;
 function frame(t: number) {
+  // Legelöl: egy rajzolási hiba ne állítsa meg a játékot
+  requestAnimationFrame(frame);
   const dt = (t - last) / 1000;
   watchFps(dt);
   acc += Math.min(0.1, dt);
@@ -359,13 +436,12 @@ function frame(t: number) {
   setMood(currentMood(), game?.intensity ?? 0);
   // 60-nál gyorsabb kijelzőn nincs mit újrarajzolni, ha nem lépett a játék
   if (stepped) draw();
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
-(window as any).kari = { editor, lobby, Player, World, Game, replay, get game() { return game; }, get screen() { return screen; }, get lowFx() { return lowFx; } };
-setScreen('games');
+(window as any).kari = { editor, lobby, Player, World, Game, replay, get game() { return game; }, get screen() { return screen; }, get cup() { return cup; }, get intro() { return intro; }, get podium() { return podium; }, get lowFx() { return lowFx; } };
+setScreen(introSeen() ? 'games' : 'intro');
 
 // Offline működés (csak a kész, élesített változatban)
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

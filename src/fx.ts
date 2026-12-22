@@ -170,3 +170,30 @@ export class CutRope implements Effect {
     ctx.restore();
   }
 }
+
+/** Konfetti: szétlövődik, aztán pörögve, lebegve hullik. */
+export class Confetti implements Effect {
+  private age = 0;
+  private bits: { x: number; y: number; vx: number; vy: number; c: string; ph: number }[];
+  constructor(x: number, y: number, n: number, v: number, private life = 5) {
+    const colors = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b', '#ff7ae0', '#ffffff'];
+    this.bits = Array.from({ length: n }, (_, i) => {
+      const a = -Math.PI / 2 + rnd(-1.1, 1.1), k = v * rnd(0.35, 1);
+      return { x, y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, c: colors[i % colors.length], ph: rnd(0, TAU) };
+    });
+  }
+  update(dt: number) {
+    const drag = Math.exp(-dt * 1.8);
+    for (const b of this.bits) { b.vx *= drag; b.vy = b.vy * drag + 5 * dt; b.x += (b.vx + Math.sin(this.age * 3 + b.ph) * 0.6) * dt; b.y += b.vy * dt; }
+    return (this.age += dt) < this.life;
+  }
+  draw(ctx: Ctx, s: number) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (this.life - this.age) * 1.5);
+    for (const b of this.bits) {
+      const w = 0.16 * s, h = 0.09 * s * Math.cos(this.age * 9 + b.ph);
+      ctx.fillStyle = b.c; ctx.fillRect(b.x * s - w / 2, b.y * s - h / 2, w, h);
+    }
+    ctx.restore();
+  }
+}

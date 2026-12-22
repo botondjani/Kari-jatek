@@ -20,16 +20,21 @@ A valódi bútorok teteje lesz a pálya.
    - **◀ Vissza**: mentés nélkül vissza (ha változott a pálya, rákérdez).
    - **✓ Kész** (vagy Enter / Esc): név szerint menti, és visszavisz a pályaválasztóba.
 
+## Ajándékbontás
+Az első induláskor egy becsomagolt doboz várja a testvéreket: **mindenki nyomkodja a gombokat** (kontroller, Enter vagy kattintás), és 24 nyomásra kirobban belőle a négy figura: **Julcsi, Domi, Sári, Barni**. Rövid bemutató film mutatja meg, mi ez a játék (OPTIONS / Enter: ugrás a végére), a végén a **Ki kicsoda?** sorban kéri mindenkitől az X-et, így a kontrollerek rögtön a megfelelő névhez kerülnek. Telefonnal később, a Játékosoknál lehet csatlakozni.
+
+Esc bármikor kilép. A játékválasztón a **🎁 Ajándék** gombbal bármikor elölről lejátszható (kipróbálás után is). A film nem videó: a játék saját motorja játssza le a jeleneteket (`src/intro.ts`, `src/stage.ts`).
+
 ## Menü
 Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Beállítások › 3. Játékosok › Csapatok › 4. Pálya), a korábbi lépésekre kattintva vissza lehet ugrani, a bal felső **◀ Vissza** egyet lép vissza.
 
 **Ki lépked?** A menükben csak az **1. játékos** (★ a kártyáján) mozgatja a sárga kijelölést: kar / D-pad (nyomva tartva ismétel), X kiválaszt, ○ vissza, OPTIONS tovább. Így nem kavarnak bele egymásnak. Amíg még senki sem csatlakozott, bármelyik kontroller lépkedhet, és **aki elsőként X-et nyom, csatlakozik és ő lesz a ★**. A laptopon a nyilak, az Enter és az Esc ugyanezt teszi, és egérrel is minden kattintható. Szünetet meccs közben bárki kérhet (OPTIONS).
 
-1. **Játék** (ezzel indul): nagy kártyák három csoportban (Egymás ellen, Ügyesség, Együtt a robotok ellen); alattuk a kijelölt játék leírása. **⚡ Mint legutóbb** (OPTIONS): az előző játék és beállítások, egyből a Játékosokhoz. Jobb fent: teljes képernyő, kontroller fények, hang, zene, karácsony.
+1. **Játék** (ezzel indul): nagy kártyák csoportokban (Egymás ellen, Ügyesség, Együtt a robotok ellen, Több játék egymás után); alattuk a kijelölt játék leírása. **⚡ Mint legutóbb** (OPTIONS): az előző játék és beállítások, egyből a Játékosokhoz. Jobb fent: teljes képernyő, kontroller fények, hang, zene, karácsony.
 2. **Beállítások:** csak ami az adott játékhoz kell: mód (mindenki / csapatban), cél vagy életek, robotok nehézsége (és védekezésnél az idő). ▲ ▼ sort vált, ◀ ▶ értéket. A ritkábbak (idő, láva, baráti tűz, káosz) a **További beállítások ▾** alatt; csukva is kiírja, ami be van kapcsolva.
 3. **Játékosok:** felül a választott játék. Mindenki X-szel csatlakozik (telefonnal a QR-kóddal), ○ kilép. **Tovább** (OPTIONS) a csapatokhoz vagy a pályához, **◀ Beállítások** vissza.
    - **Telefon:** a telefon a laptoppal **ugyanazon a Wi-Fi-n** legyen (mobilnetről nem megy: a PeerJS ingyenes közvetítője megszűnt). Ha nem jön létre a kapcsolat, a telefon 12 mp után kiírja, és újrapróbálja.
-   - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi.
+   - **Név:** kattints a játékos kártyájára, és írd be (Enter: kész, Esc: mégse). A játék megjegyzi. Alapból sorban Julcsi, Domi, Sári, Barni; a halvány kártya mutatja, kié a következő szabad hely.
    - **+ 🤖 Robot:** gépi játékos a szabad helyre (összesen legfeljebb 4 játékos), bármelyik játékban játszik: egymás ellen ellenfél vagy csapattárs, az együttműködős játékokban veletek van a robotok ellen. A kártyájára kattintva (vagy rajta X) a nehézsége: Könnyű / Közepes / Nehéz. **− 🤖** kiveszi az utolsót. Ha tele van, és még valaki csatlakozik (X), egy robot átadja a helyét. A ★ mindig emberen van.
    - **×** a kártya sarkában: kirúgja a játékost. Beépítve jár egy **Nappali – kályha és vitrin** pálya (meccs közbeni fotó alapján bemérve; a ✥ Mozgatással finomítható). Ha törlöd, nem jön vissza; új változatnál frissül, a saját módosításod „(régi)” néven megmarad.
 4. **Csapatok** (csak csapatban, és mindig a Focinál): mindenki a saját kontrollerén ◀ ▶-tel választ csapatot (vagy kattints a kártyára). Legalább két csapat kell. A robotok maguktól kiegyenlítenek: mindig a kisebb csapatba kerülnek (pl. két gyerek együtt a két robot ellen).
@@ -38,6 +43,7 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Be�
 7. **Eredmény után:** Új kör ugyanitt (OPTIONS) · Másik pálya (□ / L) · Másik játék · Játékosok (○ / Esc).
    - **Gyakorlás:** nem lehet kiesni, a figura fölött sorban jönnek a feladatok (futás, ugrás, átesés, falugrás, ugródeszka, lökés, becsúszás, láda, lövés, eldobás). Ha mindenki kész, vége.
    - **🎲 Vegyes:** minden kör más játék, véletlen sorrendben; mielőtt egy ismétlődne, mind sorra kerül (az ügyességi játékok is, az együttműködősek nem).
+   - **🏆 Kari-kupa:** 3, 5 vagy 7 rövid kör, mindig más játék (felváltva harcos és ügyességi, a döntő mindig Utolsó túlélő). Helyezésenként 5, 3, 2, 1 pont jár, a **döntő duplán számít**. A Foci csapatban megy: az első az utolsóval, a két középső együtt; a győztesek 4, a vesztesek 1 pontot kapnak, döntetlennél mindenki 2-t. Két kör között látszik az állás és a következő játék; lehet pályát váltani, és új játékos is beszállhat (0 pontról). Szünetben az Újrakezdés és a Másik pálya ugyanazt a kört játssza újra. A végén dobogó, és mindenki kap egy **díjat** (Kenguru, Parkett ördöge, Mesterkivédő…) aszerint, miben emelkedett ki. Legalább két játékos kell (robot is lehet).
    - A 🏆 szám az aznapi győzelmeket mutatja (a böngészőfül bezárásáig megmarad).
 
 ## Irányítás
