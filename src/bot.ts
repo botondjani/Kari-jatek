@@ -10,13 +10,15 @@ import type { Player } from './player';
 import type { WeaponKind } from './weapons';
 import { crossT } from './pointphys';
 import { World } from './world';
-import { ctrl, DT, type Edge, navFor, type Plan, segAt, segBelow, simulate } from './nav';
+import { ctrl, DT, type Edge, navFor, type Plan, type PlanState, segAt, segBelow, simulate } from './nav';
 
 export class Bot implements InputSource {
   game: Game | null = null;
   p!: Player;
   private c: Controls = { ...NO_CONTROLS };
   private plan: Plan = { dir: 0, jump: false, commit: false, drop: false };
+  private st: PlanState = { side: 0 };
+  private stPlan: Plan | null = null;
   private planT = 0;
   private nextThink = 0;
   goal: [number, number] = [0, 0];
@@ -67,7 +69,8 @@ export class Bot implements InputSource {
     if (g.time >= this.nextThink) { this.think(); this.nextThink = g.time + 0.08 + Math.random() * 0.15 * (1.4 - this.skill); }
     const t = this.target;
     if (t?.alive && this.p.weapon && this.p.weapon !== 'banana' && (this.c.aimX || this.c.aimY)) this.aim(t);
-    const m = ctrl(this.plan, this.planT, this.p);
+    if (this.planT === 0 || this.plan !== this.stPlan) { this.st = { side: 0 }; this.stPlan = this.plan; }
+    const m = ctrl(this.plan, this.planT, this.p, this.st);
     this.planT += DT;
     return { ...this.c, ...m };
   }
@@ -215,18 +218,22 @@ export class Bot implements InputSource {
     const p = this.p, w = this.game!.world, nav = navFor(w);
     if (!p.grounded) {
       // Levegőben: a megkezdett ugrás célja felé kormányoz
-      if (this.edge) { const s = w.segs[this.edge.to]; return this.choosePlan(this.edge.lx, Math.min(s.ay, s.by), this.edge.to); }
+      if (this.edge?.plan.wall) return;   // falugrás közben nem kormányoz át
+      if (this.edge) { const s = nav.segs[this.edge.to]; return this.choosePlan(this.edge.lx, Math.min(s.ay, s.by), this.edge.to); }
       return this.choosePlan(gx, gy);
     }
     this.edge = null;
     const cur = segAt(w, p.x, p.y), goal = segBelow(w, gx, gy);
     const e = cur >= 0 && goal >= 0 && cur !== goal ? nav.next(cur, goal, p.x) : null;
     if (!e) return this.choosePlan(gx, gy);
-    if (Math.abs(p.x - e.x) > 0.3) return this.choosePlan(e.x, World.yAt(w.segs[cur], e.x), cur, true);
+    if (Math.abs(p.x - e.x) > 0.3) return this.choosePlan(e.x, World.yAt(nav.segs[cur], e.x), cur, true);
     const o = simulate(p, e.plan, w);
     if (!o.dead && o.seg === e.to) { this.edge = e; this.plan = e.plan; this.planT = 0; return; }
-    // Túl gyors: fékez, és a következő gondolkodásnál újra próbálja
-    this.plan = { dir: 0, jump: false, commit: false, drop: false }; this.planT = 0;
+    // Innen (vagy ezzel a lendülettel) nem jönne ki a gráf ugrása: pontosan az elrugaszkodási pontra lép; ha az nem
+    // megy, helyben tervez, egyenesen a következő vonalra
+    if (Math.abs(p.x - e.x) > 0.05) { this.choosePlan(e.x, World.yAt(nav.segs[cur], e.x), cur, true); if (this.plan.dir) return; }
+    const s = nav.segs[e.to];
+    this.choosePlan(e.lx, World.yAt(s, e.lx), e.to);
   }
 
   /** A legközelebbi járható pont a megadott magasság fölött (ha nincs ilyen, a legmagasabb). */
@@ -247,7 +254,7 @@ export class Bot implements InputSource {
     const p = this.p, w = this.game!.world;
     const plans: Plan[] = [];
     for (const dir of [-1, 0, 1]) for (const jump of walkOnly ? [false] : [false, true]) for (const commit of dir ? [false, true] : [false]) plans.push({ dir, jump, commit, drop: false });
-    if (p.grounded) plans.push({ dir: -1, jump: false, commit: false, drop: false, dur: 0.1 }, { dir: 1, jump: false, commit: false, drop: false, dur: 0.1 });
+    if (p.grounded) for (const dur of walkOnly ? [0.1, 0.04] : [0.1]) plans.push({ dir: -1, jump: false, commit: false, drop: false, dur }, { dir: 1, jump: false, commit: false, drop: false, dur });
     if (p.grounded && p.groundOneway && !walkOnly) plans.push({ dir: 0, jump: true, commit: false, drop: true });
     let best = this.plan, bestScore = Infinity, bestDeath = -1, fallback = this.plan;
     for (const pl of plans) {
@@ -258,7 +265,7 @@ export class Bot implements InputSource {
       if (o.dead) { if (o.t > bestDeath) { bestDeath = o.t; fallback = pl; } continue; }
       if (walkOnly && o.seg !== wantSeg) continue;
       let s = (wantSeg >= 0 && o.seg === wantSeg ? -3 : 0) + Math.abs(o.x - gx) + 1.5 * Math.abs(o.y - gy) + (o.grounded ? 0 : 3) + (pl.jump ? 0.15 : 0) + o.t * 0.3;
-      if (pl.dir && pl.dir === this.plan.dir && pl.jump === this.plan.jump) s -= 0.25;   // ne kapkodjon (de egy helyben állni ne ragadjon)
+      if (!walkOnly && pl.dir && pl.dir === this.plan.dir && pl.jump === this.plan.jump) s -= 0.25;   // ne kapkodjon (de egy helyben állni ne ragadjon)
       if (s < bestScore) { bestScore = s; best = pl; }
     }
     if (bestScore === Infinity) best = fallback;

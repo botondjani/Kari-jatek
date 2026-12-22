@@ -4,6 +4,8 @@
 import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
+import { navFor, segAt } from './nav';
+import { crossT } from './pointphys';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 
@@ -12,7 +14,7 @@ const CELL = 0.5, FOOT_R = 0.45, WALL_R = 0.75;
 /** Festékbomba: első és köztes idő, meddig marad kint, sugár; leesésnél ekkora folt szürkül vissza. */
 const BOMB_FIRST = 8, BOMB_GAP = 13, BOMB_LIFE = 15, BOMB_R = 2.6, LOSS_R = 1.8;
 
-interface Cell { x: number; y: number; ax: number; ay: number; bx: number; by: number; wall: boolean; owner: number }
+interface Cell { x: number; y: number; ax: number; ay: number; bx: number; by: number; wall: boolean; owner: number; /** A vonal sorszáma. */ seg: number }
 
 export class Paint {
   cells: Cell[] = [];
@@ -22,6 +24,7 @@ export class Paint {
   private count = new Map<number, number>();
 
   constructor(private g: Game) {
+    navFor(g.world);   // a pályagráf most készüljön el, ne az első robotnál
     // Járható felületek és falak (a mennyezetek nem: oda nem lehet eljutni)
     for (const s of g.world.segs) {
       const len = Math.hypot(s.bx - s.ax, s.by - s.ay), wall = !s.walkable;
@@ -29,7 +32,10 @@ export class Paint {
       const n = Math.max(1, Math.round(len / CELL));
       for (let i = 0; i < n; i++) {
         const t0 = i / n, t1 = (i + 1) / n, ax = s.ax + (s.bx - s.ax) * t0, ay = s.ay + (s.by - s.ay) * t0, bx = s.ax + (s.bx - s.ax) * t1, by = s.ay + (s.by - s.ay) * t1;
-        this.cells.push({ x: (ax + bx) / 2, y: (ay + by) / 2, ax, ay, bx, by, wall, owner: -1 });
+        const x = (ax + bx) / 2, y = (ay + by) / 2;
+        // Bútor belsejében futó padlódarab (fölötte és két oldalán is tömör vonal): oda nem lehet eljutni
+        if (!wall && enclosed(g, x, y - 0.3)) continue;
+        this.cells.push({ x, y, ax, ay, bx, by, wall, owner: -1, seg: wall ? -1 : segAt(g.world, x, y) });
       }
     }
     for (const t of g.scores.keys()) this.count.set(t, 0);
@@ -43,7 +49,7 @@ export class Paint {
       else if (p.wallDir) this.paintAround(p.x, p.y - 0.5, WALL_R, p, true);
     }
     // Festékbomba
-    if (!this.bomb && g.time >= this.bombAt) { const q = g.world.randomFloorPoint(); this.bomb = { x: q.x, y: q.y - 0.4 }; this.bombAt = g.time; sfx.respawn(this.pan(q.x)); }
+    if (!this.bomb && g.time >= this.bombAt) { const q = this.bombSpot(); this.bomb = { x: q.x, y: q.y - 0.4 }; this.bombAt = g.time; sfx.respawn(this.pan(q.x)); }
     // Ha senki sem veszi fel, eltűnik, és máshol jön új
     if (this.bomb && g.time - this.bombAt > BOMB_LIFE) { this.bomb = null; this.bombAt = g.time + 2; }
     const b = this.bomb;
@@ -89,20 +95,33 @@ export class Paint {
     this.g.effects.push(new Sparks(o.x, o.y, '#888888', 25, 6, 0.6), new FloatText(`−${n}`, o.x, o.y - 1, p.color));
   }
 
+  /** Festékbomba helye: véletlen talajpont, lehetőleg nem egy játékos mellett (azt ne ingyen kapja meg). */
+  private bombSpot(): Vec {
+    const g = this.g, near = (q: Vec) => Math.min(Infinity, ...g.players.filter((s) => s.p.alive).map((s) => Math.hypot(s.p.x - q.x, s.p.y - q.y)));
+    let best = g.world.randomFloorPoint();
+    for (let i = 0; i < 12 && near(best) < 4; i++) { const q = g.world.randomFloorPoint(); if (near(q) > near(best)) best = q; }
+    return best;
+  }
+
   private pan(x: number) { return ((x / this.g.world.W) * 2 - 1) * 0.8; }
 
-  /** A gépi játékos célja: közeli festékbomba, különben a legközelebbi nem saját talajdarab (kicsit véletlenül, hogy ne
-   *  mind ugyanoda menjenek). */
+  /** A gépi játékos célja: közeli festékbomba, különben egy közeli nem saját talajdarab, ahol nincs más játékos (hogy ne
+   *  tülekedjenek egy helyen, egymás festékét átfestve). */
   private aims = new Map<Player, { c: Cell; until: number }>();
   goalFor(p: Player): Vec | null {
     const g = this.g, b = this.bomb;
-    if (b && Math.hypot(b.x - p.x, b.y - p.y) < 9) return { x: b.x, y: b.y + 0.4 };
+    // Csak ahová innen el lehet jutni (ha épp a levegőben van, bárhová)
+    const here = segAt(g.world, p.x, p.y), ok = here >= 0 ? navFor(g.world).reachable(here) : null;
+    if (b && Math.hypot(b.x - p.x, b.y - p.y) < 9 && (!ok || ok.has(segAt(g.world, b.x, b.y + 0.4)))) return { x: b.x, y: b.y + 0.4 };
     const cur = this.aims.get(p);
-    if (cur && cur.c.owner !== p.team && g.time < cur.until) return cur.c;
+    if (cur && cur.c.owner !== p.team && g.time < cur.until && (!ok || ok.has(cur.c.seg))) return cur.c;
+    const others = g.players.filter((o) => o.p !== p && o.p.alive).map((o) => o.p);
     let best: Cell | null = null, bs = Infinity;
     for (const c of this.cells) {
-      if (c.wall || c.owner === p.team) continue;
-      const s = Math.hypot(c.x - p.x, (c.y - p.y) * 1.5) - (c.owner >= 0 ? 1 : 0) + Math.random() * 3;
+      // A robot nem megy 0,8-nál közelebb a pálya széléhez: az onnan el nem érhető széli darabot ne válassza
+      if (c.wall || c.owner === p.team || (ok && !ok.has(c.seg)) || c.x < 0.8 + FOOT_R * 0.5 || c.x > g.world.W - 0.8 - FOOT_R * 0.5) continue;
+      const crowd = others.filter((o) => Math.hypot(o.x - c.x, o.y - c.y) < 3).length;
+      const s = Math.hypot(c.x - p.x, (c.y - p.y) * 1.5) + crowd * 5 + Math.random() * 2;
       if (s < bs) { bs = s; best = c; }
     }
     if (!best) return null;
@@ -139,4 +158,10 @@ export class Paint {
     }
     ctx.restore();
   }
+}
+
+/** Tömör vonal zárja-e körbe a pontot (fölötte, balra és jobbra is, közelről). */
+function enclosed(g: Game, x: number, y: number) {
+  const hit = (dx: number, dy: number) => g.world.segs.some((o) => o.kind === 'solid' && crossT(x, y, x + dx, y + dy, o.ax, o.ay, o.bx, o.by) !== null);
+  return hit(0, -6) && hit(-6, 0) && hit(6, 0);
 }

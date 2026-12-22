@@ -8,7 +8,7 @@ export type ReachProblem = 'unreachable' | 'trapped' | 'isolated';
  * (a leghosszabb ilyen). Ami ezen kívül esik: ide nem lehet feljutni, innen nem lehet visszajutni, vagy egyik sem.
  */
 export function reachProblems(w: World): Map<number, ReachProblem> {
-  const nav = new Nav(w, REACH_PLANS);
+  const nav = new Nav(w, REACH_PLANS, w.segs);
   const walk = w.segs.map((s, i) => (s.walkable ? i : -1)).filter((i) => i >= 0);
   const out = new Map<number, ReachProblem>();
   if (walk.length < 2) return out;

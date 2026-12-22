@@ -184,3 +184,4 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 #games #lobbyQuick { font-size: 2.4vh; padding: 0.8vh 3vh; }
 #games #lobbyQuick small { display: inline; margin: 0 0 0 1.5vh; }
 @media (max-aspect-ratio: 3/2) { #games h1, #games > .sub { display: none; } #games { justify-content: flex-end; padding-bottom: 1vh; } }
+#lobbyHint { max-width: 68vw; }

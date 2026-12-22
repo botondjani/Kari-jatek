@@ -17,6 +17,8 @@ const GOAL = { H: 2.1, D: 1.1 };
 /** Rúgás: ekkora sebességgel, ilyen közelről; ugyanaz a játékos ennyi időnként érhet a labdához; gól után ennyivel jön új
  *  labda; ha ennyi ideig senki sem ér hozzá, középen újra. */
 const KICK_V = 15, KICK_REACH = 1.1, TOUCH_GAP = 0.12, RESET = 1.8, STALE = 15;
+/** A labda sebességcsökkenése egy tervezési lépés (1/30 mp) alatt: két képkockányi 0,999. */
+const DRAG = 0.999 ** 2;
 
 export interface Goal { x: number; y: number; side: -1 | 1; /** Melyik csapat kapuja (ide a másik rúg); egy csapatnál null: bárki. */ team: number | null }
 
@@ -29,6 +31,7 @@ export class Soccer {
   private segs: { segs: WSeg[] };
 
   constructor(private g: Game) {
+    navFor(g.world);   // a pályagráf most készüljön el, ne az első robotnál / labdánál
     for (const side of [-1, 1] as const) this.goals.push(this.place(side));
     const teams = [...new Set(g.players.map((s) => s.p.team))].sort((a, b) => a - b);
     if (teams.length === 2) { this.goals[0].team = teams[0]; this.goals[1].team = teams[1]; }
@@ -56,7 +59,7 @@ export class Soccer {
         if (w.segs.some((o) => o !== s && Math.max(o.ax, o.bx) > x0 && Math.min(o.ax, o.bx) < x1 && Math.max(o.ay, o.by) > top && Math.min(o.ay, o.by) < y - 0.15)) continue;
         // Felülről nyitott (ne bútor belsejében)
         if ([x, x + side * GOAL.D].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
-        cands.push({ x, y, sc: -edge * 0.3 + y * 0.15 });
+        cands.push({ x, y, sc: -edge * 0.3 + y * 0.6 });
       }
     }
     if (!cands.length) return { x: side < 0 ? 2.5 : w.W - 2.5, y: w.H - 1, side, team: null };
@@ -165,6 +168,8 @@ export class Soccer {
       for (let t = dt; t < 2.5; t += dt) {
         const nx = x + vx * dt, ny = y + uy * dt + 0.5 * GRAV * dt * dt;
         uy += GRAV * dt;
+        vx *= DRAG; uy *= DRAG;   // a labda lassul (mint a valódi mozgásnál, képkockánként 0,999)
+        if (ny < 0.5) return Infinity;   // ne repüljön ki a képből felül (ott nem látszik, és a nagy ív pontatlan)
         // A gólvonalon át: a kapu nyílásában (a labda sugarával beljebb)
         if ((nx - o.x) * dir >= 0) {
           const k = (o.x - x) / (nx - x), cy = y + (ny - y) * k;
@@ -212,9 +217,9 @@ export class Soccer {
   private get kickoff(): Vec {
     if (this.k0) return this.k0;
     const w = this.g.world, nav = navFor(w), from = this.goals.map((o) => segAt(w, o.x, o.y - 0.1));
-    const reach = (a: number, b: number) => a === b || (a >= 0 && b >= 0 && nav.next(a, b, w.segs[a].ax) !== null);
+    const reach = (a: number, b: number) => a === b || (a >= 0 && b >= 0 && nav.next(a, b, nav.segs[a].ax) !== null);
     let best: Vec = { x: w.W / 2, y: 1 }, bs = -Infinity;
-    for (const [i, s] of w.segs.entries()) {
+    for (const [i, s] of nav.segs.entries()) {
       if (!s.walkable || Math.abs(s.bx - s.ax) < 1.5) continue;
       const ok = from.every((f) => reach(f, i) && reach(i, f));
       // A középhez legközelebbi, felülről nyitott pont a vonalon (ne bútor belsejében)
@@ -245,7 +250,11 @@ export class Soccer {
     const mates = g.players.filter((s) => s.p.alive && s.p.team === p.team).map((s) => s.p);
     const closest = mates.sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
     const own = this.goals.find((o) => o.team === p.team);
-    if (closest !== p && own) return { x: (b.x + own.x) / 2, y: own.y };
+    // Védő: a saját kapu előtt, a kapu talaján, a labda felé eltolva
+    if (closest !== p && own) {
+      const s = navFor(g.world).segs[segAt(g.world, own.x, own.y)], x = (b.x + own.x) / 2;
+      return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.4, Math.min(Math.max(s.ax, s.bx) - 0.4, x)) : x, y: own.y };
+    }
     return { x: b.x - dir * 0.5, y: b.y + BALL_R };
   }
 
@@ -288,9 +297,14 @@ export class Soccer {
       for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     } else if (time < this.nextAt) {
+      // Ide jön az új labda: halvány kör, körülötte fogyó visszaszámláló ív
+      const k = this.kickoff, left = Math.min(1, (this.nextAt - time) / RESET);
       ctx.save();
-      ctx.globalAlpha = 0.3 + 0.3 * Math.sin(time * 14); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, ppu * 0.04);
-      ctx.beginPath(); ctx.arc(this.kickoff.x * ppu, this.kickoff.y * ppu, BALL_R * ppu, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.45 + 0.25 * Math.sin(time * 14); ctx.lineWidth = Math.max(2, ppu * 0.04);
+      ctx.beginPath(); ctx.arc(k.x * ppu, k.y * ppu, BALL_R * ppu, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.9; ctx.lineWidth = Math.max(3, ppu * 0.07); ctx.shadowColor = '#fff'; ctx.shadowBlur = ppu * 0.3;
+      ctx.beginPath(); ctx.arc(k.x * ppu, k.y * ppu, BALL_R * 2 * ppu, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }
