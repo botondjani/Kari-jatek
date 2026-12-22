@@ -207,9 +207,9 @@ export function figureParts(p: Pose): Parts {
     // Kapálózás: a karok fent, összevissza hadonásznak
     if (flail) h = mixV(h, { x: sh.x + sgn * 0.26 + 0.08 * Math.sin(p.t * 24 + i * 2.1), y: sh.y - 0.22 + 0.1 * Math.cos(p.t * 19 + i) }, flail);
     if (id) {
-      const t = id.kind === 0 ? { x: head.x + f * sgn * 0.03, y: head.y - hr - 0.04 }   // nyújtózik: összekulcsolt kéz a feje fölött
+      const t = id.kind === 0 ? { x: sh.x + f * sgn * 0.27, y: sh.y - 0.25 }   // nyújtózik: két kar ferdén a magasba
         : id.kind === 1 ? { x: hip.x + f * sgn * 0.08, y: hip.y - 0.03 }   // csípőre tett kéz
-        : id.kind === 3 ? { x: sh.x + f * sgn * 0.09, y: sh.y + 0.06 + 0.02 * Math.sin(id.t * 14 + i * Math.PI) }   // ököl a mellkasa előtt
+        : id.kind === 3 ? { x: sh.x + f * sgn * 0.2, y: sh.y + 0.03 + 0.02 * Math.sin(id.t * 14 + i * Math.PI) }   // ököl a mellkasa előtt
         : h;
       h = mixV(h, t, ik);
     }
@@ -276,7 +276,7 @@ export function figureParts(p: Pose): Parts {
       }
     }
     if (i === 0 && p.aimA !== null) h = { x: sh.x + Math.sin(p.aimA) * 0.36, y: sh.y + Math.cos(p.aimA) * 0.36 };
-    const [elbow, end] = limb(sh, h, UPPER, FORE, front ? sgn : out ? sgn * side : -side);   // táncolva és állva a könyök kifelé
+    const [elbow, end] = limb(sh, h, UPPER, FORE, front ? sgn : out ? (id?.kind === 3 && ik > 0.5 ? -sgn : sgn) * side : -side);   // táncolva és állva a könyök kifelé (ököllel lefelé)
     seg(sh, elbow, i === 1); seg(elbow, end, i === 1);
     if (i === 0) hand = end;
   });
