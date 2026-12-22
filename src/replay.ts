@@ -13,7 +13,7 @@ export const MAX_CLIPS = 5;
 /** Ennyi játékidőt őriz (mp); egy jelenet az első ütés előtt PRE-vel kezdődik, és az utolsó esemény után POST-ig tart. */
 const KEEP = 8, PRE = 1.35, POST = 0.8, POST_FINAL = 1.1;
 /** Az ütésnél ennyi ideig (valódi mp) áll a kép; két jelenet közt ennyi ideig tart az átkötés. */
-const FREEZE = 0.16, WIPE = 0.5;
+const FREEZE = 0.16, WIPE = 0.8;
 /** Csak ezután lehet továbbnyomni (hogy a meccs végén nyomkodott gomb ne ugorja át). */
 const SKIP_AFTER = 0.6;
 const LS = 'kari.highlights';
@@ -132,7 +132,7 @@ export class Replay {
 
   /** Továbbnyomás a következő jelenetre. */
   next() { if (this.playing && this.real > SKIP_AFTER && !this.wipe) this.cut(); }
-  private cut() { this.wipe = WIPE; sfx.whoosh(0, 0.4); }
+  private cut() { this.wipe = WIPE; sfx.whoosh(0, 0.15); }
 
   /** Ennyiszeres sebességgel megy: az ütés előtt lelassul, utána visszagyorsul; több ütésnél az utolsó a leglassabb. */
   private speed(): number {
@@ -252,6 +252,8 @@ export class Replay {
 
   private overlay(ctx: CanvasRenderingContext2D, W: number, H: number, time: number) {
     const p = this.clip!.play, u = H / 100, color = p.who?.color ?? '#ffd23b', last = this.hits >= p.moments.length;
+    // Átkötés: a jelenet lágyan feketébe úszik, majd onnan a következő elő (a fejléc a helyén marad)
+    const vis = this.wipe > 0 ? smooth(Math.abs(2 * this.wipe / WIPE - 1)) : 1;
     ctx.save();
     // Ütés: villanás és a kép széléről befutó vonalak
     if (this.since < 0.3) {
@@ -268,6 +270,7 @@ export class Replay {
       }
       ctx.fill();
     }
+    if (vis < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - vis})`; ctx.fillRect(0, 0, W, H); }
     // Mozivászon-sávok, bennük a fejléc
     const bar = u * 9 * smooth(this.at ? 1 : this.real / 0.4);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
@@ -285,7 +288,7 @@ export class Replay {
     ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `${Math.round(u * 2.2)}px system-ui, sans-serif`;
     ctx.fillText(`${this.at < n - 1 ? 'X: következő · ' : ''}OPTIONS / Enter: eredmény`, W - u * 4, bottom);
     // Név (és hogy kivel történt) becsúszik; a felirat az utolsó ütéssel csattan be
-    ctx.textAlign = 'left';
+    ctx.textAlign = 'left'; ctx.globalAlpha = vis;
     const slide = smooth((this.real - 0.15) / 0.35);
     if (p.who && slide > 0) {
       const x0 = u * 5 - (1 - slide) * u * 60;
@@ -302,27 +305,11 @@ export class Replay {
       const label = p.label.toUpperCase() + '!';
       ctx.font = `900 italic ${Math.round(u * 9.5)}px system-ui, sans-serif`;
       ctx.translate(u * 5, H - bar - u * 7); ctx.scale(s, s); ctx.rotate(-0.03);
-      ctx.globalAlpha = k;
+      ctx.globalAlpha = k * vis;
       ctx.lineJoin = 'round'; ctx.lineWidth = u * 1.8; ctx.strokeStyle = '#000'; ctx.strokeText(label, 0, 0);
       ctx.shadowColor = color; ctx.shadowBlur = u * 2.5;
       ctx.fillStyle = '#fff'; ctx.fillText(label, 0, 0);
     }
-    ctx.restore();
-    if (this.wipe > 0) this.drawWipe(ctx, W, H, 1 - this.wipe / WIPE, color);
-  }
-
-  /** Átkötés: ferde sávok söpörnek végig (k = 0,5-nél teljes a takarás). */
-  private drawWipe(ctx: CanvasRenderingContext2D, W: number, H: number, k: number, color: string) {
-    const skew = H * 0.35, L = W + skew;
-    ctx.save();
-    [color, '#ffffff', '#101018'].forEach((c, i) => {
-      // Az első fele: balról betakar; a második: jobbra kifut
-      const lag = i * 0.12, q = (v: number) => smooth(Math.max(0, Math.min(1, v)));
-      const right = -skew + (L + skew) * q((k - lag) / (0.5 - 0.24)), left = -skew + (L + skew) * q((k - 0.5 - (0.24 - lag)) / (0.5 - 0.24));
-      if (right <= left) return;
-      ctx.fillStyle = c;
-      ctx.beginPath(); ctx.moveTo(left + skew, 0); ctx.lineTo(right + skew, 0); ctx.lineTo(right, H); ctx.lineTo(left, H); ctx.fill();
-    });
     ctx.restore();
   }
 }
