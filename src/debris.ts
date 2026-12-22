@@ -1,5 +1,5 @@
 import type { Player } from './player';
-import { figureParts, poseOf, strokeStyle } from './render';
+import { figureParts, poseOf, spinPoint, strokeStyle } from './render';
 import { collidePoint, type Pt } from './pointphys';
 import type { World } from './world';
 
@@ -18,10 +18,12 @@ export class Debris {
   private age = 0;
 
   constructor(p: Player, readonly color: string, dt: number, burst = 1) {
-    const parts = figureParts(poseOf(p));
+    const pose = poseOf(p), parts = figureParts(pose), spin = pose.spin ?? 0;
     const cx = p.x, cy = p.y - 0.5;
     const k = p.mods.scale;   // törpéknél kisebb
     const pt = (lx: number, ly: number, vx: number, vy: number): Pt => {
+      // Pörgés (szaltó, bukfenc) közben is onnan essen szét, ahol a test épp látszik
+      if (spin) [lx, ly] = spinPoint(lx, ly, spin);
       const x = p.x + lx * k, y = p.y + ly * k;
       return { x, y, px: x - vx * dt, py: y - vy * dt };
     };

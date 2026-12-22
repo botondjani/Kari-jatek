@@ -53,6 +53,8 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Be�
 | OPTIONS | menüben tovább / indítás (1. játékos), meccs közben menü (szünet, bárki) |
 | ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést (1. játékos) |
 
+**Mozdulatok:** ugródeszkáról szaltóval repül (állva hátra, futva előre, néha duplát), falugrásnál gyors előreszaltó; a levegőben a kard körbeforduló pörgő vágás, a földön előrelendül vele. Erős ütéstől (kard, kalapács, kesztyű) bukfencezve repül, lökéstől kapálózik; sima ugrás csúcsán felhúzza a térdét.
+
 Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás, Q eldobás, R tánc · nyilak, pont, perjel, vessző, pontosvessző · M némítás · Esc menü / vissza.
 
 ### Hang

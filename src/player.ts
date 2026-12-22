@@ -110,6 +110,9 @@ export class Player {
   pushAnim = 0;
   /** Hányszor lökték meg vagy találták el (a rajzolás ebből tudja, mikor ránduljon). */
   jolts = 0;
+  /** Hányszor ugrott, és az utolsó milyen volt (1 talajról, 2 falról, 3 ugródeszkáról): a rajzolás ebből indítja a szaltót. */
+  jumps = 0;
+  jumpKind = 0;
   /** A meccs vége után ünnepel (csak a rajzolás és az ugrálás használja). */
   cheering = false;
   /** Rejtett életerő: nincs kiírva, csak felvillanás jelzi a találatot. */
@@ -406,7 +409,7 @@ export class Player {
         this.lock = P.WALLJUMP_LOCK;
         jumped = true; this.jumped = 2;
       }
-      if (jumped) { this.buffer = this.coyote = this.wallCoyote = 0; this.canCut = true; this.grounded = false; this.tackle = 0; }
+      if (jumped) { this.jumps++; this.jumpKind = this.jumped; this.buffer = this.coyote = this.wallCoyote = 0; this.canCut = true; this.grounded = false; this.tackle = 0; }
     }
     if (this.canCut && !c.jump && this.vy < 0) { this.vy *= P.JUMP_CUT; this.canCut = false; }
     if (this.vy >= 0) this.canCut = false;
@@ -438,7 +441,7 @@ export class Player {
     if (this.grounded && this.onSpring) {
       this.vy = -P.SPRING_V * this.mods.jump;
       this.grounded = false; this.canCut = false;
-      this.jumped = 3; this.bounced = this.onSpring;
+      this.jumped = 3; this.bounced = this.onSpring; this.jumps++; this.jumpKind = 3;
     }
     if (this.sliding) this.facing = this.wallDir;
     if (this.grounded) this.phase += Math.abs(this.vx) * dt * 2.2;
