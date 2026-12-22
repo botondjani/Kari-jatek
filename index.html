@@ -53,32 +53,34 @@
   <!-- Felső sáv a menükben: vissza gomb és hol tartunk -->
   <nav id="topbar">
     <button id="levelsBack" class="back" title="○ vagy Esc">◀ Vissza</button>
-    <div id="steps"><button data-step="lobby">1. Játékosok</button><span class="sep">›</span><button data-step="games">2. Játék</button><span class="sep">›</span><button data-step="setup">3. Beállítások</button><span class="sep teamStep">›</span><button data-step="teams" class="teamStep">Csapatok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
+    <div id="steps"><button data-step="games">1. Játék</button><span class="sep">›</span><button data-step="setup">2. Beállítások</button><span class="sep">›</span><button data-step="lobby">3. Játékosok</button><span class="sep teamStep">›</span><button data-step="teams" class="teamStep">Csapatok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
   </nav>
 
   <div id="lobby" class="overlay">
-    <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
-      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
-      <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
-      <span class="clabel">🎵 Zene (N)</span><button id="music" class="val"></button>
-      <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button></div>
-    <h1>Kari-játék</h1>
-    <div class="sub">Ki játszik? Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
+    <h1>Ki játszik?</h1>
+    <div class="sub"><span id="lobbyGame"></span> · Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
     <div id="roster"></div>
     <div id="botRow"><button id="addBot" data-nav>+ 🤖 Robot</button><button id="delBot" data-nav>− 🤖</button></div>
     <div class="actions">
-      <button id="lobbyStart" class="primary big" data-nav>Tovább: mit játsszunk? ▶</button>
-      <button id="lobbyQuick" class="big" data-nav>⚡ Mint legutóbb<small id="quickSum"></small></button>
+      <button id="lobbyBack" class="big" data-nav>◀ Beállítások</button>
+      <button id="lobbyStart" class="primary big" data-nav>Tovább ▶</button>
     </div>
     <div id="lobbyHint" class="hint"></div>
     <div id="phoneBox"><div id="qr"></div><div id="phoneTxt"></div></div>
   </div>
 
   <div id="games" class="overlay">
-    <h1>Mit játsszunk?</h1>
+    <div id="corner"><button data-act="fullscreen" title="F">⛶ Teljes képernyő</button>
+      <button id="lights" title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
+      <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val"></button>
+      <span class="clabel">🎵 Zene (N)</span><button id="music" class="val"></button>
+      <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" title="Mikulássapka a figurákon, hóesés a háttérben"></button></div>
+    <h1 id="hello">Kari-játék</h1>
+    <div class="sub">Mit játsszunk?</div>
     <div id="gameGrid"></div>
     <div id="gameDesc"></div>
-    <div class="hint">◀ ▶ ▲ ▼: választás · X: ezt! · ○: vissza</div>
+    <button id="lobbyQuick" data-nav>⚡ Mint legutóbb<small id="quickSum"></small></button>
+    <div class="hint">◀ ▶ ▲ ▼: választás · X: ezt! (az első X-et nyomó kontroller lesz a ★ 1. játékos) · OPTIONS: mint legutóbb</div>
   </div>
 
   <div id="setup" class="overlay">

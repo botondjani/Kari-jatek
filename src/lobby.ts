@@ -272,6 +272,15 @@ export class Lobby {
     this.recolor();
   }
 
+  /** Játék és Beállítások lépés: ha még senki sincs, az első X-et nyomó kontroller csatlakozik (★). */
+  autoJoin() {
+    for (const src of this.sources) {
+      const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS;
+      this.prev.set(src, c);
+      if (!this.leader && !src.id.startsWith('kb') && c.jump && !p.jump && this.roster.length < MAX_PLAYERS) this.join(src);
+    }
+  }
+
   /** Játékosok lépés: X csatlakozás, ○ kilépés. */
   updateJoin() {
     for (const src of this.sources) {
@@ -405,6 +414,7 @@ export class Lobby {
     // Játékosok
     $('lobbyQuick').hidden = !this.hasLast;
     $('quickSum').textContent = this.brief().slice(0, 3).join(' · ');
+    $('lobbyGame').textContent = this.brief().join(' · ');
     document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.classList.toggle('active', b.dataset.game === (s.mix ? 'mix' : s.game)));
     // Beállítások
     $('setupTitle').textContent = s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' ');
@@ -434,7 +444,8 @@ export class Lobby {
     const extra = [!timed && !practice && s.time ? `${s.time} perc` : '', !practice && s.lava >= 0 ? `🌋 ${lavaText(s.lava)}` : '',
       !$('ffRow').hidden && !s.ff ? 'csak az ellenfelet' : '', s.chaos.map((k) => CHAOS[k].name).join(' ')].filter(Boolean);
     $('moreSum').textContent = this.more ? '' : extra.length ? extra.join(' · ') : 'idő, láva, káosz…';
-    $('setupNext').textContent = this.teams ? 'Tovább: csapatok ▶' : 'Tovább: pálya ▶';
+    $('setupNext').textContent = 'Tovább: játékosok ▶';
+    $('lobbyStart').textContent = this.teams ? 'Tovább: csapatok ▶' : 'Tovább: pálya ▶';
     document.body.classList.toggle('teamFlow', this.teams);
     // Kártyák (játékosok és csapatok)
     const roster = $('roster');
@@ -457,7 +468,7 @@ export class Lobby {
     $('teamsMsg').textContent = this.teamsProblem() ?? '';
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = this.roster.length
-      ? 'X: csatlakozás · ○: kilépés · ★ (1. játékos) lépked a menükben: ◀ ▶ és X · OPTIONS: mint legutóbb · kártyára kattintva: név · robot kártyáján X: nehézség'
+      ? 'X: csatlakozás · ○: kilépés · ★ (1. játékos) lépked a menükben: ◀ ▶ és X · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség'
       : 'X: csatlakozás · Enter / kattintás: tovább játékosok nélkül (pl. pályát rajzolni)';
   }
 }

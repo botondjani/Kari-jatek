@@ -25,10 +25,10 @@ const ctx = canvas.getContext('2d')!;
 const editor = new Editor(canvas);
 const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 
-/** Menü: játékosok → játék → beállítások → (csapatok) → pálya (→ szerkesztő) → meccs → eredmény. */
+/** Menü: játék → beállítások → játékosok → (csapatok) → pálya (→ szerkesztő) → meccs → eredmény. */
 type Screen = 'lobby' | 'games' | 'setup' | 'teams' | 'levels' | 'edit' | 'match' | 'results';
-const STEPS: Screen[] = ['lobby', 'games', 'setup', 'teams', 'levels'];
-let screen: Screen = 'lobby';
+const STEPS: Screen[] = ['games', 'setup', 'lobby', 'teams', 'levels'];
+let screen: Screen = 'games';
 migrateCurrent();
 seedPresets();
 let level: Level | null = null;
@@ -40,7 +40,7 @@ const picker = new LevelPicker(
   (name, l) => { level = l; setLastLevelName(name); startMatch(); },
   (name) => { editor.open(name); setScreen('edit'); },
   () => { editor.open(null); editor.generate(); setScreen('edit'); },
-  () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: a Játékosoknál (1.) nyomjatok X-et a kontrolleren!'));
+  () => (lobby.roster.length ? null : 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'));
 const $ = (id: string) => document.getElementById(id)!;
 /** Kijelölés képernyőnként; a játékleírás a kijelölt kártyát követi. */
 const navs: Partial<Record<Screen, Nav>> = {
@@ -54,13 +54,13 @@ const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
   teams: () => $('teamsNext'), levels: () => picker.initial(), results: () => $('rAgain'),
 };
 /** Lépések a menüben: tovább és vissza. */
-const afterSetup = () => setScreen(lobby.teams ? 'teams' : 'levels');
+const afterPlayers = () => setScreen(lobby.teams ? 'teams' : 'levels');
 function afterTeams() {
   if (lobby.teamsProblem()) { sfx.blip(); return; }
   setScreen('levels');
 }
 function back() {
-  const to: Partial<Record<Screen, Screen>> = { games: 'lobby', setup: 'games', teams: 'setup', levels: lobby.teams ? 'teams' : 'setup', results: 'lobby' };
+  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', teams: 'lobby', levels: lobby.teams ? 'teams' : 'lobby', results: 'lobby' };
   if (to[screen]) setScreen(to[screen]!);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { lobby.pick(b.dataset.game as GameKind | 'mix'); setScreen('setup'); }));
@@ -90,7 +90,7 @@ function setScreen(s: Screen) {
   replay.stop();
   document.body.classList.remove('paused');
   if (s !== 'match' && s !== 'results') { game?.dispose(); game = null; resize(); }
-  if (s === 'lobby' || s === 'teams') lobby.enter();
+  if (s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
   if (s === 'levels') { picker.enter(); $('levelsGame').textContent = lobby.summary(); }
   lobby.render();
   const nav = navs[s];
@@ -165,9 +165,10 @@ click('rLevels', () => setScreen('levels'));
 click('rGames', () => setScreen('games'));
 click('rLobby', () => setScreen('lobby'));
 // Menülépések
-click('lobbyStart', () => setScreen('games'));
-click('lobbyQuick', afterSetup);
-click('setupNext', afterSetup);
+click('lobbyStart', afterPlayers);
+click('lobbyBack', back);
+click('lobbyQuick', () => setScreen('lobby'));
+click('setupNext', () => setScreen('lobby'));
 click('teamsNext', afterTeams);
 click('levelsBack', back);
 // Felső sáv: a korábbi lépésekre vissza lehet ugrani
@@ -192,15 +193,21 @@ function step(dt: number) {
     case 'lobby':
       lobby.updateJoin();
       move(nav, m);
-      if (m.start) { if (lobby.hasLast) afterSetup(); else setScreen('games'); } else if (m.ok) nav!.activate();
+      if (m.start) afterPlayers(); else if (m.ok) nav!.activate();
       return;
-    case 'games': case 'levels':
+    case 'games':
+      lobby.autoJoin();
       move(nav, m);
-      if (m.back) back(); else if (m.ok || m.start) nav!.activate(); else if (m.edit && screen === 'levels') picker.edit(nav!.el);
+      if (m.start && lobby.hasLast) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
+      return;
+    case 'levels':
+      move(nav, m);
+      if (m.back) back(); else if (m.ok || m.start) nav!.activate(); else if (m.edit) picker.edit(nav!.el);
       return;
     case 'setup':
+      lobby.autoJoin();
       move(nav, m);
-      if (m.back) back(); else if (m.start) afterSetup(); else if (m.ok) nav!.activate();
+      if (m.back) back(); else if (m.start) setScreen('lobby'); else if (m.ok) nav!.activate();
       return;
     case 'teams':
       lobby.updateTeams();   // itt mindenki (a ★ is) a saját csapatát váltja ◀ ▶-tel
@@ -259,7 +266,7 @@ const musicBtns = [document.getElementById('music')!, document.getElementById('p
 const updateMusicBtn = () => { for (const b of musicBtns) b.textContent = isMusicOn() ? 'Be' : 'Ki'; };
 updateMusicBtn();
 for (const b of musicBtns) b.onclick = () => { b.blur(); toggleMusic(); updateMusicBtn(); };
-const xmasBtn = document.getElementById('xmas')!, title = document.querySelector('#lobby h1')!;
+const xmasBtn = document.getElementById('xmas')!, title = $('hello');
 const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
 updateXmas();
 xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
@@ -359,7 +366,7 @@ requestAnimationFrame(frame);
 
 // Automatikus tesztekhez
 (window as any).kari = { editor, lobby, Player, World, Game, get game() { return game; }, get screen() { return screen; }, get lowFx() { return lowFx; } };
-setScreen('lobby');
+setScreen('games');
 
 // Offline működés (csak a kész, élesített változatban)
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});
