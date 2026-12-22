@@ -45,6 +45,12 @@ export class Stage {
   x(i: number) { return this.p[i].x - this.half; }
   /** Irányítás: csak a megadott gombok vannak nyomva. */
   hold(i: number, c: Partial<Controls>) { this.c[i] = { ...NO_CONTROLS, ...c }; }
+  /** Megállás nélkül táncol: két-három másodpercenként másik táncra vált (minden lépésben hívni kell). */
+  dance(i: number) {
+    const p = this.p[i];
+    if (p.danced) p.dance = 2.2 + i * 0.35;
+    this.hold(i, { taunt: p.grounded && p.dance <= 0 && !this.c[i].taunt });
+  }
 
   draw(ctx: CanvasRenderingContext2D, cam: Cam = { x: 0, y: STAGE_H / 2, z: 1 }) {
     // Közelítésnél a játék mértékét növeljük, így a vonalak és a ragyogás is arányosan nő

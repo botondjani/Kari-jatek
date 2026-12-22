@@ -191,14 +191,14 @@ export class Intro {
     if (this.lid) { const l = this.lid; l.vy += 20 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 7 * dt; }
     if (this.phase === 'join' || this.phase === 'gift') return false;
     if (this.phase === 'names') {
-      for (let i = 0; i < 4; i++) s.hold(i, { taunt: this.n === 110 + i * 22 });
-      if (this.n > 330) this.film(0);
+      for (let i = 0; i < 4; i++) if (this.n > 110 + i * 10) s.dance(i);
+      if (this.n > 420) this.film(0);
     } else if (this.phase === 'film') {
       const f = FILM[this.scene];
       f.run(s, this.n);
       if (this.n >= f.frames) { if (this.scene + 1 < FILM.length) this.film(this.scene + 1); else this.title(); }
     } else {
-      for (let i = 0; i < 4; i++) s.hold(i, { taunt: this.phase === 'title' ? this.n === 50 + i * 12 : this.isReady(i) && this.n % 110 === i * 9 });
+      for (let i = 0; i < 4; i++) s.dance(i);
       if (this.phase === 'title' && this.n > 330) { this.phase = 'ready'; this.n = 0; }
     }
     this.stage.g.step(dt);
@@ -253,6 +253,7 @@ export class Intro {
     this.ready.add(src);
     sfx.join(i);
     const p = this.stage.p[i];
+    p.dance = 0;   // rögtön új táncba kezd
     this.stage.g.effects.push(new Ring(p.x, p.y - 0.5, p.color), new Confetti(p.x, p.y - 1, 30, 9, 3));
     this.doneAt = this.lobby.roster.every((e) => this.ready.has(e.src)) ? this.n + 110 : Infinity;
   }
