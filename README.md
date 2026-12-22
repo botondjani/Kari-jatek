@@ -24,11 +24,10 @@ A valódi bútorok teteje lesz a pálya.
 ## Ajándékbontás
 Az első induláskor (később a játékválasztón a **🎁 Ajándék** gombbal, akár kipróbálás után is elölről):
 
-0. **🎯 Behangolás** (bal alul, még a vendégek előtt): pályaválasztás, igazítás a bútorokhoz, **✓ Kész**, és vissza ide. A behangolt pályán indul majd a gyakorlás.
-1. **Csatlakozás:** mindenki X-et nyom, sorban kapják a neveket: **Julcsi, Domi, Sári, Barni** (a telefonos QR-kód is itt van). Újabb X-re a saját névkártya ugrik, így látszik, kié melyik kontroller: ha nem stimmel a név, cseréljetek kontrollert. ○: kilépés. Ha mindenki megvan: OPTIONS, Enter vagy **Kezdés ▶**.
-2. **A doboz:** mindenki nyomkodja a gombokat, 24 nyomásra kirobban belőle a négy figura, és rövid film mutatja meg, mi ez a játék (OPTIONS / Enter: ugrás a végére).
-3. **Bemutatkozás név szerint:** „Julcsi, nyomj X-et!” – aki sorra kerül, eltáncolja a saját táncát, aztán a következőre mutat. Más hiába nyom X-et, kiírjuk neki, hogy várjon.
-4. Az utolsó tánc után rögtön indul a **vezetett Gyakorlás:** felül egyszerre egy feladat látszik mindenkinek, és akkor jön a következő, ha már mindenkinek sikerült (45 mp után mindenképp). A fegyveres ládák csak a ládás feladatnál érkeznek. Utána a játékválasztó jön.
+0. **🎯 Behangolás** (bal alul, még a vendégek előtt): pályaválasztás, igazítás a bútorokhoz, **✓ Kész**, és vissza ide. A behangolt pályán indul majd a gyakorlás. Aki telefonnal játszik, itt olvassa be a QR-kódot (jobb alul).
+1. **A doboz:** mindenki nyomkodja a gombokat, 24 nyomásra kirobban belőle a négy figura, és rövid film mutatja meg, mi ez a játék (OPTIONS / Enter: ugrás a végére).
+2. **Csatlakozás név szerint:** „Julcsi, nyomj X-et!” – aki megnyomja, az lesz Julcsi: eltáncolja a saját táncát, aztán a következőre mutat (Domi, Sári, Barni). Mindenkinek egyszer kell X-et nyomnia. Ha négynél kevesebben vagytok: OPTIONS.
+3. Az utolsó tánc után rögtön indul a **vezetett Gyakorlás:** felül egyszerre egy feladat látszik mindenkinek, és akkor jön a következő, ha már mindenkinek sikerült (45 mp után mindenképp). A fegyveres ládák csak a ládás feladatnál érkeznek. Utána a játékválasztó jön.
 
 Esc bármikor kilép. A film nem videó: a játék saját motorja játssza le a jeleneteket (`src/intro.ts`, `src/stage.ts`).
 

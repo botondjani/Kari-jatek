@@ -116,7 +116,7 @@ function setScreen(s: Screen) {
   podium?.dispose(); podium = null; intro?.dispose(); intro = null;
   if (s === 'podium') podium = new Podium(canvas, cup!);
   if (s === 'intro') intro = new Intro(canvas, sources, lobby);
-  document.body.classList.toggle('joining', !!intro);
+  document.body.classList.toggle('wrapped', !!intro);
   enteredAt = performance.now();
   if (s === 'intro' || s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby') lobby.enter();
   if (s === 'levels') { picker.enter(!!tuning); $('levelsGame').textContent = tuning ? 'Utána a szerkesztőben a bútorok sarkaihoz húzhatod.' : lobby.summary(); }
@@ -235,12 +235,11 @@ click('cupLevel', () => setScreen('levels'));
 click('cupPlayers', () => setScreen('lobby'));
 click('podAgain', () => { if (podium?.ready) { cup = null; openCup(); } });
 click('podGames', () => { if (podium?.ready) { cup = null; setScreen('games'); } });
-click('gift', () => { lobby.clear(); setScreen('intro'); });
-click('introGo', () => intro?.begin());
+click('gift', () => setScreen('intro'));
 const tune = () => { tuning = screen; setScreen('levels'); };
 click('tune', tune);
 click('introTune', tune);
-addEventListener('pointerdown', () => intro?.poke());
+addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button')) intro?.poke(); });
 // Menülépések
 click('lobbyStart', afterPlayers);
 click('lobbyBack', back);
@@ -302,7 +301,7 @@ function step(dt: number) {
       if (m.ok) nav!.activate();
       return;
     case 'intro':
-      if (intro!.update(dt)) startPractice(); else document.body.classList.toggle('joining', intro!.joining);
+      if (intro!.update(dt)) startPractice(); else document.body.classList.toggle('wrapped', intro!.wrapped);
       return;
     case 'match':
       if (!game) return;
@@ -374,7 +373,7 @@ addEventListener('keydown', (e) => {
   const nav = screen === 'match' ? (paused ? pauseNav : undefined) : navs[screen];
   if (nav && ARROWS[e.code]) { nav.move(...ARROWS[e.code]); return; }
   if (e.defaultPrevented) return;
-  if (intro && !e.repeat && e.code === 'Enter') { if (intro.joining) intro.begin(); else intro.poke(); return; }
+  if (intro && !e.repeat && e.code === 'Enter') { intro.poke(); return; }
   if (intro && e.code === 'Escape') { setScreen('games'); return; }
   if (e.code === 'KeyF' && screen !== 'match') fullscreen();
   else if (e.code === 'Enter') {

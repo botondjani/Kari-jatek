@@ -1,6 +1,6 @@
-/** Ajándékbontás és bemutató: mindenki X-szel csatlakozik (sorban kapják a neveket), együtt gombnyomásokkal kibontanak egy
- *  dobozt, kiugrik belőle a négy figura, rövid film mutatja meg, mi ez a játék, aztán név szerint, sorban mindenki X-re
- *  bemutatkozik a saját táncával, és jön a gyakorlás (main.ts). */
+/** Ajándékbontás és bemutató: együtt gombnyomásokkal kibontanak egy dobozt, kiugrik belőle a négy figura, rövid film mutatja
+ *  meg, mi ez a játék, aztán név szerint, sorban mindenki X-szel csatlakozik (aki megnyomja, azé a név), bemutatkozik a saját
+ *  táncával, és jön a gyakorlás (main.ts). */
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
@@ -137,10 +137,10 @@ const FILM: Scene[] = [
   },
 ];
 
-type Phase = 'join' | 'gift' | 'names' | 'film' | 'title' | 'ready';
+type Phase = 'gift' | 'names' | 'film' | 'title' | 'ready';
 
 export class Intro {
-  private phase: Phase = 'join';
+  private phase: Phase = 'gift';
   private stage: Stage;
   /** A jelenet (vagy szakasz) kezdete óta eltelt képkockák; hányadik filmjelenet. */
   private n = 0;
@@ -151,19 +151,15 @@ export class Intro {
   private side = 1;
   private prev = new Map<InputSource, Controls>();
   private lid: { x: number; y: number; vx: number; vy: number; a: number } | null = null;
-  /** Csatlakozásnál: mióta ugrott a játékos kártyája (X-re ugrik, így látszik, kié melyik kontroller). */
-  private hop = [9, 9, 9, 9];
-  /** A végén: ki nyomott már X-et. */
-  private ready = new Set<InputSource>();
-  /** Ki táncol éppen, és mikortól; ki mutat a következőre; ki nyomott X-et, mielőtt sorra került. */
+  /** Ki táncol éppen, és mikortól; ki mutat a következőre. */
   private solo: { slot: number; at: number } | null = null;
   private pointer = -1;
   /** Bemutatkozásnál a kamera: arra közelít, aki táncol, aztán arra a kettőre, akik közt a mutatás megy. */
   private focus = { x: 0, z: 1 };
-  private early: { slot: number; at: number } | null = null;
   private doneAt = Infinity;
 
   constructor(private cv: HTMLCanvasElement, private sources: InputSource[], private lobby: Lobby) {
+    lobby.clear();   // mindenki itt, a nevén szólítva csatlakozik
     this.stage = new Stage(cv, FLAT, family());
     for (const s of sources) this.prev.set(s, s.read());
   }
@@ -171,35 +167,27 @@ export class Intro {
   /** A zenéhez: a film alatt pörgős. */
   get mood() { return this.phase === 'gift' ? 'off' : this.phase === 'film' ? 'match' : 'lobby'; }
 
-  /** Csatlakozás közben látszanak a gombok (behangolás, kezdés) és a telefonos QR-kód. */
-  get joining() { return this.phase === 'join'; }
+  /** A doboz mellett látszik a behangolás gombja és a telefonos QR-kód. */
+  get wrapped() { return this.phase === 'gift'; }
   /** Laptopról (Enter, kattintás): bontás közben egy ütés, film közben ugrás a végére, a végén tovább. */
-  poke() { if (this.phase === 'gift') this.hit(); else if (this.phase !== 'join') this.skip(); }
-  /** Mindenki csatlakozott: jöhet a doboz. */
-  begin() { if (this.phase === 'join') { this.phase = 'gift'; this.n = 0; } }
+  poke() { if (this.phase === 'gift') this.hit(); else this.skip(); }
   private skip() { if (this.phase === 'ready') this.doneAt = Math.min(this.doneAt, this.n); else if (this.phase !== 'title') this.title(); }
-  private slotOf(s: InputSource) { return this.lobby.roster.find((e) => e.src === s)?.slot; }
+  private has(slot: number) { return this.lobby.roster.some((e) => e.slot === slot); }
 
   /** Egy lépés; true: vége. */
   update(dt: number): boolean {
-    this.n++; this.jolt += dt; this.hop = this.hop.map((t) => t + dt);
-    if (this.phase === 'join') this.lobby.updateJoin();
+    this.n++; this.jolt += dt;
     for (const s of this.sources) {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
       this.prev.set(s, c);
-      if (this.phase === 'join') {
-        const slot = this.slotOf(s);
-        if (slot === undefined) continue;
-        if (c.jump && !p.jump) { this.hop[slot] = 0; sfx.join(slot); s.rumble?.(0.3, 0.4, 120); }
-        if (c.start && !p.start) { this.begin(); break; }
-      } else if (this.phase === 'gift') {
+      if (this.phase === 'gift') {
         for (const k of ['jump', 'slide', 'fire', 'drop', 'taunt', 'start'] as const) if (c[k] && !p[k]) { this.hit(); s.rumble?.(0.4, 0.5, 90); break; }
       } else if (c.start && !p.start) this.skip();
-      if (this.phase === 'ready' && c.jump && !p.jump && !this.ready.has(s)) this.setReady(s);
+      if (this.phase === 'ready' && c.jump && !p.jump) this.join(s);
     }
     const s = this.stage;
     if (this.lid) { const l = this.lid; l.vy += 20 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 7 * dt; }
-    if (this.phase === 'join' || this.phase === 'gift') return false;
+    if (this.phase === 'gift') return false;
     if (this.phase === 'names') {
       for (let i = 0; i < 4; i++) if (this.n > 110 + i * 10) s.dance(i);
       if (this.n > 420) this.film(0);
@@ -253,11 +241,8 @@ export class Intro {
     sfx.fanfare();
   }
 
-  /** Akitől épp az X-et kérjük (sorban a nevek szerint), vagy -1, ha már mindenki megvolt. */
-  private get turn() {
-    const r = this.lobby.roster, left = r.filter((e) => !this.ready.has(e.src)).map((e) => e.slot);
-    return left.length ? Math.min(...left) : r.length ? -1 : 0;
-  }
+  /** Akitől épp az X-et kérjük (az első szabad név), vagy -1, ha már mindenki megvolt. */
+  private get turn() { return [0, 1, 2, 3].findIndex((i) => !this.has(i)); }
 
   /** Bemutatkozás: aki sorra került, eltáncolja a sajátját, aztán a következőre mutat; az utolsó után kezdődik a gyakorlás. */
   private introduce() {
@@ -281,18 +266,12 @@ export class Intro {
     }
   }
 
-  private isReady(slot: number) { return this.lobby.roster.some((e) => e.slot === slot && this.ready.has(e.src)); }
-
-  private setReady(src: InputSource) {
-    // Aki az elején kimaradt, itt még beszállhat
-    if (this.slotOf(src) === undefined) this.lobby.claim(src);
-    const i = this.slotOf(src);
-    if (i === undefined) return;
-    // Csak az jön, akit szólítunk; a többieknek kiírjuk, hogy várjanak
-    if (this.solo || i !== this.turn) { this.early = { slot: i, at: this.n }; return; }
-    this.ready.add(src);
-    this.solo = { slot: i, at: this.n }; this.pointer = -1; this.early = null;
-    sfx.join(i);
+  /** Akit szólítottunk, X-re csatlakozik: az lesz a neve, aki megnyomta (aki már megvan, vagy tánc közben nyomja, azt nem számítja). */
+  private join(src: InputSource) {
+    const i = this.turn;
+    if (this.solo || i < 0 || this.lobby.roster.some((e) => e.src === src)) return;
+    this.lobby.claim(src);
+    this.solo = { slot: i, at: this.n }; this.pointer = -1;
     const p = this.stage.p[i];
     this.stage.g.effects.push(new Ring(p.x, p.y - 0.5, p.color), new Confetti(p.x, p.y - 1, 30, 9, 3));
   }
@@ -303,7 +282,6 @@ export class Intro {
     const f = FILM[this.scene], near = this.phase === 'names' ? smooth((this.n - 70) / 60) : 1;
     const cam = this.phase === 'film' ? f.cam(s, this.n) : { x: 0, y: WIDE.y + (NEAR.y - WIDE.y) * near, z: 1 + (NEAR.z - 1) * near };
     if (this.phase === 'ready') { cam.x = this.focus.x; cam.z *= this.focus.z; cam.y = FLOOR - (FLOOR - cam.y) / this.focus.z; }
-    if (this.phase === 'join') { this.drawJoin(ctx, time); return; }
     if (this.phase === 'gift') {
       this.drawBox(ctx, time);
       for (const e of s.g.effects) e.draw(ctx, s.g.world.ppu);
@@ -337,40 +315,14 @@ export class Intro {
       const next = this.turn, solo = this.solo;
       if (solo) glowText(ctx, `${nameOf(solo.slot)}!`, W / 2, 20 * u, 14 * (1 + 0.6 * Math.max(0, 1 - (this.n - solo.at) / 12)), COLORS[solo.slot]);
       else if (next >= 0) glowText(ctx, `${nameOf(next)}, nyomj X-et!`, W / 2, 13 * u, 9.5 + 0.4 * Math.sin(time * 6), COLORS[next]);
-      const e = this.early;
-      if (e && this.n - e.at < 100 && !this.isReady(e.slot)) glowText(ctx, `Te ${nameOf(e.slot)} vagy: mindjárt te jössz!`, W / 2, 95 * u, 4, COLORS[e.slot], (100 - this.n + e.at) / 20);
+      if (!solo && next > 0) glowText(ctx, 'Ha nincs több játékos: OPTIONS', W / 2, 96 * u, 2.6, '#aaaaaa');
       for (let i = 0; i < 4; i++) {
-        const here = this.lobby.roster.some((e) => e.slot === i), ok = this.isReady(i);
-        const asked = i === next;
-        if (solo?.slot !== i) tag(i, ok || asked ? 1 : here ? 0.6 : 0.25);   // a táncosé nagyban van fent
+        const ok = this.has(i), asked = i === next;
+        if (solo?.slot !== i) tag(i, ok || asked ? 1 : 0.4);   // a táncosé nagyban van fent
         if (solo) continue;
         const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 2.6 - (ok ? 0 : 0.15 * Math.sin(time * 6)), cam);
         if (ok || asked) glowText(ctx, ok ? '✓' : 'X', X, Y, ok ? 4 : 6, COLORS[i]);
       }
-    }
-  }
-
-  /** Csatlakozás: négy névkártya; akié a kontroller, annak a kártyája X-re ugrik. */
-  private drawJoin(ctx: CanvasRenderingContext2D, time: number) {
-    const W = ctx.canvas.width, u = ctx.canvas.height / 100, w = Math.min(36 * u, (W - 8 * u) / 4), h = 22 * u, y0 = 37 * u;
-    const roster = this.lobby.roster, next = [0, 1, 2, 3].find((i) => !roster.some((e) => e.slot === i));
-    glowText(ctx, 'Csatlakozzatok!', W / 2, 13 * u, 9, '#ffffff');
-    glowText(ctx, 'Nyomjatok X-et a kontrolleren!', W / 2, 25 * u, 4.4, '#9fd3ff', 0.7 + 0.3 * Math.sin(time * 5));
-    for (let i = 0; i < 4; i++) {
-      const e = roster.find((r) => r.slot === i), t = this.hop[i], x = W / 2 + (i - 1.5) * w, y = y0 - (e ? Math.abs(Math.sin(t * 9)) * Math.exp(-t * 5) * 9 * u : 0);
-      ctx.save();
-      ctx.strokeStyle = COLORS[i]; ctx.lineWidth = 0.5 * u; ctx.globalAlpha = e ? 1 : i === next ? 0.6 : 0.25;
-      if (e) { ctx.shadowColor = COLORS[i]; ctx.shadowBlur = (2 + 5 * Math.exp(-t * 4)) * u; } else ctx.setLineDash([2 * u, 1.5 * u]);
-      ctx.fillStyle = '#101018';
-      ctx.beginPath(); ctx.roundRect(x - w / 2 + 1.2 * u, y, w - 2.4 * u, h, 2 * u); ctx.fill(); ctx.stroke();
-      ctx.restore();
-      glowText(ctx, nameOf(i), x, y + 8.5 * u, 6.4, COLORS[i], e ? 1 : i === next ? 0.6 : 0.3);
-      const id = e?.src.id ?? '';
-      glowText(ctx, e ? `${id.startsWith('kb') ? '⌨️' : id.startsWith('gp') ? '🎮' : '📱'} csatlakozott` : i === next ? 'nyomj X-et!' : '…', x, y + 16.5 * u, 2.6, e ? '#ffffff' : '#aaaaaa');
-    }
-    if (roster.length) {
-      glowText(ctx, 'Nyomj újra X-et: a te kártyád ugrik. Nem a te neved? Cseréljetek kontrollert!', W / 2, 67 * u, Math.min(3, (W / u) * 0.0235), '#ffffff');
-      glowText(ctx, 'Ha mindenki megvan: OPTIONS', W / 2, 75 * u, 4, '#ffd23b', 0.7 + 0.3 * Math.sin(time * 5));
     }
   }
 

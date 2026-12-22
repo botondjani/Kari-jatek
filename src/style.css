@@ -190,7 +190,7 @@ body.paused #pause { animation: fadeIn 0.2s ease-out both; }
 .overlay button.primary { box-shadow: 0 0 1.6vh #1f8f4e; }
 
 /* Telefonos csatlakozás: QR-kód a lobbi jobb alsó sarkában (fehér alapon, hogy a kamera biztosan felismerje) */
-body:not([data-screen="lobby"], .joining) #phoneBox, body:not(.joining) #introBar { display: none; }
+body:not([data-screen="lobby"], .wrapped) #phoneBox, body:not(.wrapped) #introBar { display: none; }
 #introBar { position: fixed; left: 2vh; bottom: 2vh; display: flex; gap: 1.2vh; }
 #introBar button { font-size: 2.4vh; padding: 1vh 2vh; }
 #toolbar #fitHelp { font-size: 15px; color: #ffd23b; }
