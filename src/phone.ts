@@ -42,6 +42,13 @@ function connect() {
   conn?.close();
   const cn = peer.connect(hostId);
   conn = cn;
+  // Ha a közvetlen kapcsolat nem jön létre (pl. a telefon mobilneten van), ne ragadjon „Kapcsolódás…”-on
+  setTimeout(() => {
+    if (conn !== cn || cn.open) return;
+    conn = null; cn.close();
+    setStatus('Nem jön létre a kapcsolat. A telefon ugyanarra a Wi-Fi-re csatlakozzon, mint a laptop (mobilnetről nem megy). Újrapróbálom…');
+    later(connect, 3000);
+  }, 12000);
   cn.on('open', () => { cn.send({ t: 'hi', id: myId! } satisfies ToHost); setStatus('Csatlakozva: nyomd meg az Ugrást!', true); send(true); });
   cn.on('data', (raw) => {
     const m = raw as ToPhone;

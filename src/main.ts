@@ -77,7 +77,7 @@ function showPhoneBox() {
   const n = phones.phones.filter((p) => p.connected).length;
   document.getElementById('phoneBox')!.dataset.status = phones.status;
   document.getElementById('phoneTxt')!.textContent = phones.status === 'ready'
-    ? `Telefonnal is lehet: olvasd be!${n ? ` (${n} telefon)` : ''}`
+    ? `Telefonnal is lehet: olvasd be! (a laptoppal egy Wi-Fi-n)${n ? ` · ${n} telefon` : ''}`
     : phones.status === 'connecting' ? 'Telefonos kapcsolat előkészítése…' : 'Telefonhoz internet kell';
 }
 showPhoneBox();
