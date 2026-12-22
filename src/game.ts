@@ -1,5 +1,5 @@
 import { Crate, CrateBurst, Plane } from './crate';
-import { Debris } from './debris';
+import { Debris, LostHat } from './debris';
 import { closestSegSeg, distPointSeg } from './geom';
 import { crossT } from './pointphys';
 import { type InputSource, NO_CONTROLS } from './input';
@@ -12,12 +12,13 @@ import { Potato } from './potato';
 import { Hoops } from './hoops';
 import { Soccer } from './soccer';
 import { Paint } from './paint';
-import { DANCES, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
+import { CLAPS, DANCES, DUO_T, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR, VICTORY } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
-import { drawPlayer, drawWorld, strokeStyle } from './render';
+import { crown, drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
 import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
-import type { World } from './world';
+import { World } from './world';
+import { isXmas } from './xmas';
 
 const PUSH = { REACH: 0.85, HEIGHT: 0.9, VX: 8, VY: 4.5, STUN: 0.22 };
 /** Becsúszás: ilyen közel érve gáncsol el (vízszintesen, függőlegesen). */
@@ -52,6 +53,10 @@ const CREDIT_TIME = 6;
 const RECOVER = 1;
 /** A „Vége!” felirat ideje az eredmények előtt. */
 const END_DELAY = 2;
+/** Ennél nagyobb sebességű ütéstől lerepül a mikulássapka (ugyanettől bukfencezik is). */
+const HAT_V = 10;
+/** Ilyen közel egymáshoz egyszerre táncolva közös tánc indul. */
+const DUO_NEAR = 1.6;
 /** Visszaszámlálás a meccs elején (3, 2, 1, Harc!). */
 const COUNTDOWN = 3;
 /** Könnyítés: ennyiszeres sebzést és lökést kap. */
@@ -133,6 +138,11 @@ export class Game {
   finished = false;
   private cheer: Set<Player> | null = null;
   private endDelay = END_DELAY;
+  /** A vezető csapat (döntetlennél marad, akié eddig volt), és a tagjai koronái; repülés közben k < 1. */
+  private lead: number | null = null;
+  private crowns: { p: Player; x0: number; y0: number; x: number; y: number; k: number }[] = [];
+  /** Az ütések számlálója játékosonként: ebből látszik, ki kapott most ütést (a sapkához). */
+  private jolts = new Map<Player, number>();
   countdown = COUNTDOWN;
   /** Képrázás erőssége (0..1); a pálya vonalai nem rázkódnak, hogy a valódi bútorokon maradjanak. */
   private shake = 0;
@@ -363,13 +373,14 @@ export class Game {
       this.cheer ??= new Set(this.players.filter((s) => this.result().winners.includes(s.name)).map((s) => s.p));
       for (const p of this.cheer) {
         if (!p.alive || (!p.grounded && p.vy >= 0 && !p.cheering)) continue;
-        // A győztesek táncolnak (mindenki egy véletlen táncot)
-        if (!p.cheering) { p.danceKind = Math.floor(Math.random() * DANCES); p.danceT = 0; }
+        // A győztesek pózolnak vagy táncolnak (véletlenül); ha ketten egymás mellett vannak, közös tánc lesz belőle
+        if (!p.cheering) { p.danceKind = Math.random() < 0.6 ? VICTORY[Math.floor(Math.random() * VICTORY.length)] : Math.floor(Math.random() * DANCES); p.danceT = 0; }
         p.cheering = true;
-        p.vx = 0;
+        if (!p.duo) p.vx = 0;
         p.dance = 99;
         p.update(NO_CONTROLS, this.world, dt);
       }
+      this.updateDuos(dt);
     } else {
       const sec = Math.ceil(this.timeLeft);
       this.timeLeft -= dt;
@@ -382,8 +393,9 @@ export class Game {
         if (was > 0 && this.lava.startsIn(this.time - COUNTDOWN) <= 0) { sfx.siren(); this.addShake(0.4); }
       }
       for (const s of this.players) {
-        const { src, p } = s;
+        const { src, p } = s, gripped = p.gripping;
         p.update(src.read(), this.world, dt);
+        if (p.gripping && p.sliding) this.gripFx(p, dt, !gripped);
         if (p.steady >= RECOVER) p.lastHitBy = null;   // magához tért: a későbbi kiesése már a sajátja
         if (z && p.alive && (p.x < z[0] || p.x > z[1])) p.die();
         if (this.lava?.kills(p)) { p.die(); sfx.sizzle(this.pan(p.x)); }
@@ -410,6 +422,7 @@ export class Game {
         s.wasAlive = p.alive;
         if (this.kind === 'practice') this.updateLesson(s, dt);
       }
+      this.updateDuos(dt);
       this.updateModes(dt);
       this.horde?.update(dt);
       this.updateEvent();
@@ -428,6 +441,10 @@ export class Game {
       this.updateLegend(dt);
       // A lövésektől, ütésektől most meghaltak (még a vége-ellenőrzés előtt, hogy a döntő kiütés is számítson)
       for (const s of this.players) if (s.wasAlive && !s.p.alive) { this.onDeath(s, dt); s.wasAlive = false; }
+      for (const { p } of this.players) {
+        if (p.jolts !== (this.jolts.get(p) ?? 0) && p.alive && Math.hypot(p.vx, p.vy) > HAT_V) this.throwHat(p, dt);
+        this.jolts.set(p, p.jolts);
+      }
       // A kiütött robotok eltűnnek (a darabjaik maradnak)
       if (this.horde) this.players = this.players.filter((s) => !s.p.robot || s.p.alive);
       this.checkEnd();
@@ -444,9 +461,94 @@ export class Game {
         }
       }
     }
+    this.updateCrowns(dt);
     for (const d of this.debris) d.update(this.world, dt);
     this.debris = this.debris.filter((d) => !d.dead);
     this.effects = this.effects.filter((e) => e.update(dt));
+  }
+
+  /** Falba kapaszkodás: szikra a kéznél (annál több, minél gyorsabban csúszik), por a talpnál. */
+  private gripFx(p: Player, dt: number, start: boolean) {
+    const fast = Math.min(1, Math.max(0, (p.vy - P.WALL_SLIDE) / 8)), x = p.x - p.wallDir * P.R, k = p.mods.scale;
+    if (start && fast > 0.4) sfx.slide(this.pan(p.x));
+    if (Math.random() < dt * (12 + 60 * fast)) this.effects.push(new Sparks(x, p.y - 0.95 * k, '#ffd27a', 2 + Math.round(3 * fast), 1.8 + 2 * fast, 0.3, 14, p.wallDir * 0.6, -0.7));
+    if (Math.random() < dt * (7 + 25 * fast)) this.effects.push(new Dust(x, p.y - 0.15 * k, 2, 0.8, 0, 1));
+  }
+
+  /** A mikulássapka lerepül (ha van rajta; a korona alatt nem látszik, onnan nem repül). */
+  private throwHat(p: Player, dt: number) {
+    if (!isXmas() || !p.hat || p.crown || p.robot) return;
+    this.effects.push(new LostHat(p, this.world, p.vx * 0.5 + (Math.random() - 0.5) * 3, Math.min(0, p.vy) * 0.5 - 7, dt));
+  }
+
+  /** Közös tánc: ha ketten egymás mellett, egy szinten, egyszerre táncolnak; ha az egyik abbahagyja, a másik is. */
+  private updateDuos(dt: number) {
+    const ps = this.players.map((s) => s.p);
+    for (const p of ps) {
+      const q = p.duo;
+      if (!q) continue;
+      if (!p.alive || !q.alive || p.dance <= 0 || q.dance <= 0) { p.duo = q.duo = null; if (!p.cheering) p.dance = q.dance = 0; continue; }
+      p.facing = Math.sign(q.x - p.x) || (ps.indexOf(p) < ps.indexOf(q) ? 1 : -1);
+      // Csattanás a két tenyér között (páronként egyszer)
+      if (p.danceKind === 7 && p.facing > 0) {
+        const u = p.danceT % (DUO_T / 2), i = CLAPS.findIndex((c) => u >= c && u - dt < c);
+        if (i >= 0) {
+          this.effects.push(new Sparks((p.x + q.x) / 2, (p.y + q.y) / 2 - [0.95, 0.52, 1.1][i] * p.mods.scale, '#fff3c0', i === 2 ? 14 : 8, 4, 0.3, 6));
+          sfx.land(this.pan(p.x));
+        }
+      }
+    }
+    const free = ps.filter((p) => p.alive && p.grounded && p.dance > 0 && !p.duo);
+    for (const p of free) {
+      const q = free.find((o) => o !== p && !o.duo && !p.duo && Math.abs(o.x - p.x) < DUO_NEAR && Math.abs(o.y - p.y) < 0.4 && this.floorBetween(p, o));
+      if (!q) continue;
+      p.duo = q; q.duo = p;
+      p.danceKind = q.danceKind = Math.random() < 0.5 ? 7 : 8;
+      p.danceT = q.danceT = 0;
+      if (!p.cheering) p.dance = q.dance = DUO_T;
+      this.effects.push(new FloatText(p.danceKind === 7 ? '✋' : '♫ ♫', (p.x + q.x) / 2, Math.min(p.y, q.y) - 1.7, '#ffffff'));
+    }
+  }
+
+  /** Végig járható-e a talaj kettejük között (és kicsit mellettük), hogy a tánchoz beállva ne essenek le. */
+  private floorBetween(p: Player, q: Player) {
+    const mid = (p.x + q.x) / 2, y = (p.y + q.y) / 2, half = Math.max(0.4, Math.abs(p.x - q.x) / 2);
+    for (let i = -4; i <= 4; i++) {
+      const x = mid + (half * i) / 4;
+      if (!this.world.segs.some((g) => g.walkable && x >= Math.min(g.ax, g.bx) && x <= Math.max(g.ax, g.bx) && Math.abs(World.yAt(g, x) - y) < 0.35)) return false;
+    }
+    return true;
+  }
+
+  /** A vezető csapat, vagy null. Döntetlennél marad az eddigi, ha ő is az élen áll. */
+  private leadTeam(): number | null {
+    if (this.coop || this.kind === 'practice') return null;
+    const teams = [...this.contenders()].map(([t, ps]) => ({ t, v: this.usesLives ? ps.reduce((a, p) => a + Math.max(0, p.lives), 0) : Math.floor(this.scores.get(t) ?? 0) }));
+    const top = Math.max(...teams.map((o) => o.v)), best = teams.filter((o) => o.v === top);
+    if (top <= 0 || teams.length < 2) return null;
+    return best.length === 1 ? best[0].t : best.some((o) => o.t === this.lead) ? this.lead : null;
+  }
+
+  /** Korona a vezetőn (csapatban mindenkin); ha más veszi át a vezetést, átrepül hozzá. */
+  private updateCrowns(dt: number) {
+    const lead = this.leadTeam();
+    if (lead !== this.lead) {
+      this.lead = lead;
+      const old = this.crowns, to = this.players.map((s) => s.p).filter((p) => p.team === lead);
+      for (const c of old) { c.p.crown = false; if (c.k >= 1) { c.x = c.p.x; c.y = c.p.y - 1.15 * c.p.mods.scale; } }
+      this.crowns = to.map((p, i) => {
+        const o = old[i], x = o ? o.x : p.x, y = o ? o.y : p.y - 3;   // új korona fentről ereszkedik a fejére
+        return { p, x0: x, y0: y, x, y, k: 0 };
+      });
+    }
+    for (const c of this.crowns) {
+      if (c.k >= 1) continue;
+      c.k = Math.min(1, c.k + dt / 0.7);
+      const e = c.k * c.k * (3 - 2 * c.k), ty = c.p.y - 1.15 * c.p.mods.scale;
+      c.x = c.x0 + (c.p.x - c.x0) * e;
+      c.y = c.y0 + (ty - c.y0) * e - Math.sin(Math.PI * c.k) * Math.min(2, Math.abs(c.p.x - c.x0) * 0.3);
+      if (c.k >= 1) { c.p.crown = true; if (c.p.alive) this.effects.push(new Sparks(c.p.x, ty, '#ffd23b', 8, 3, 0.35, 8)); }
+    }
   }
 
   private onDeath(s: Slot, dt: number) {
@@ -454,6 +556,7 @@ export class Game {
     // Forró krumpliban csak a bomba visz el életet, a leesés nem
     if (this.potato) { if (this.potato.exploding === p) this.potato.exploding = null; else p.lives++; }
     this.paint?.lost(p);
+    this.throwHat(p, dt);
     this.debris.push(new Debris(p, p.color, dt));
     s.src.rumble?.(1, 1, 350);
     sfx.death(this.pan(p.x));
@@ -1449,6 +1552,7 @@ export class Game {
     for (const b of this.bolts) drawBoltWarning(ctx, ppu, b, firstLineBelowTop(this.world, b.x), this.time);
     this.lava?.draw(ctx, ppu, this.time);
     for (const e of this.effects) e.draw(ctx, ppu);
+    for (const c of this.crowns) if (c.k < 1) crown(ctx, c.x * ppu, c.y * ppu, 0.14 * ppu, '#ffd23b');
     ctx.restore();
     if (this.slow > 0) this.drawSlow(ctx, ppu);
     this.drawHud(ctx, ppu);
@@ -1517,8 +1621,7 @@ export class Game {
    *  dombnál jel, ki áll a zónában; zászlórablásnál a zászló állapota. */
   private drawBoard(ctx: CanvasRenderingContext2D, ppu: number, x0: number) {
     const teams = [...this.scores.keys()].sort((a, b) => a - b), colW = ppu * 2.2, y = ppu * 0.42;
-    const vals = teams.map((t) => Math.floor(this.scores.get(t)!)), top = Math.max(...vals);
-    const leader = top > 0 && vals.filter((v) => v === top).length === 1 ? teams[vals.indexOf(top)] : null;
+    const vals = teams.map((t) => Math.floor(this.scores.get(t)!));
     const inZone = new Set(this.hill ? this.players.filter((s) => this.hill!.contains(s.p)).map((s) => s.p.team) : []);
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1535,7 +1638,7 @@ export class Game {
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 0.22; ctx.fillRect(cx - bw / 2, by, bw, bh);
       ctx.globalAlpha = 1; ctx.fillRect(cx - bw / 2, by, bw * k, bh);
-      if (t === leader) crown(ctx, cx - ppu * 0.6, y, ppu * 0.17, '#ffd23b');
+      if (t === this.lead) crown(ctx, cx - ppu * 0.6, y, ppu * 0.17, '#ffd23b');
       if (inZone.has(t)) {
         // A zónában áll: lüktető zóna-jel (ha többen vannak benne, piros-fehér)
         ctx.globalAlpha = 0.55 + 0.45 * Math.sin(this.time * 10);
@@ -1706,16 +1809,4 @@ export class Game {
     }
     ctx.restore();
   }
-}
-
-/** Kis korona (a vezető mellett). */
-function crown(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
-  ctx.save();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = ctx.shadowColor = color; ctx.shadowBlur = s * 0.8;
-  ctx.beginPath();
-  ctx.moveTo(x - s, y + s * 0.6); ctx.lineTo(x + s, y + s * 0.6); ctx.lineTo(x + s, y - s * 0.5);
-  ctx.lineTo(x + s * 0.5, y); ctx.lineTo(x, y - s * 0.8); ctx.lineTo(x - s * 0.5, y); ctx.lineTo(x - s, y - s * 0.5);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
 }

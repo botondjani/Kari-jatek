@@ -8,6 +8,12 @@ import { World, WALK_NY, type WSeg } from './world';
 
 /** Ennyi féle csúfolódó tánc van (a rajzolás tudja, melyik milyen). */
 export const DANCES = 7;
+/** Közös táncok (ketten egymás mellett): 7 pacsi, 8 kánkán; ekkora távolságra állnak be hozzá. */
+export const DUO_GAP: Record<number, number> = { 7: 0.6, 8: 0.5 };
+/** A közös tánc hossza (a pacsi-sor kétszer 1,5 mp), és a csattanások ideje egy soron belül. */
+export const DUO_T = 3, CLAPS = [0.4, 0.8, 1.25];
+/** Győzelmi pózok a meccs végén: 9 bicepsz, 10 meghajlás, 11 magasba emelt karok. */
+export const VICTORY = [9, 10, 11];
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
@@ -22,7 +28,9 @@ export const P = {
   SPRING_V: 19,    // ugródeszka: ~4,75 karaktermagasság
   JUMP_CUT: 0.45,  // korán elengedett ugrás
   MAX_FALL: 18,
-  WALL_SLIDE: 3.5,
+  /** Falba kapaszkodva (a fal felé nyomva a kart) erre a sebességre fékeződik, ekkora lassulással. */
+  WALL_SLIDE: 1.8,
+  WALL_BRAKE: 160,
   WALLJUMP_VX: 7.5,
   WALLJUMP_VY: 12.5,
   WALLJUMP_LOCK: 0.18,
@@ -158,6 +166,11 @@ export class Player {
   dance = 0;
   danceT = 0;
   danceKind = 0;
+  /** Akivel épp közösen táncol (a Game párosítja őket). */
+  duo: Player | null = null;
+  /** Rajta van-e a mikulássapka (erős ütéstől lerepül), és viseli-e a vezető koronáját: csak látvány. */
+  hat = true;
+  crown = false;
   /** A tánc kezdetén már nyomta a kart: addig nem szakítja meg vele, amíg el nem engedi. */
   private danceHeld = false;
   /** Ebben a lépésben kezdett táncolni. */
@@ -218,6 +231,7 @@ export class Player {
     this.lastHitBy = null;
     this.frost = 0;
     this.shield = 0; this.pull = this.climb = null; this.dance = 0;
+    this.hat = true;
   }
 
   /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
@@ -254,6 +268,9 @@ export class Player {
     return true;
   }
 
+  /** A falba kapaszkodik (lefelé csúszva a fal felé nyomja a kart). */
+  gripping = false;
+
   /** Lökés vagy találat: a lendület felülírja a mozgást, rövid ideig gyengébb az irányítás. */
   knockback(vx: number, vy: number, stun: number) {
     this.vx = vx; this.vy = vy;
@@ -281,6 +298,7 @@ export class Player {
     this.jumped = 0;
     this.landed = 0;
     this.bounced = null;
+    this.gripping = false;
     if (!this.alive) {
       this.respawnTimer -= dt;
       return;
@@ -300,7 +318,10 @@ export class Player {
     }
     if (this.dance > 0) {
       this.dance = Math.max(0, this.dance - dt); this.danceT += dt;
-      c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
+      // Közös tánchoz beállnak egymás mellé
+      const dx = this.duo ? this.duo.x - this.x : 0, off = this.duo ? Math.abs(dx) - DUO_GAP[this.danceKind] * this.mods.scale : 0;
+      const moveX = Math.abs(off) > 0.03 ? Math.sign(dx) * Math.max(-0.35, Math.min(0.35, off * 2)) : 0;
+      c = { ...c, moveX, moveY: 0, jump: false, fire: false, slide: false, drop: false };
     }
     // Elgáncsolva vagy csáklyán: nem irányít
     if (this.pull) c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };
@@ -391,7 +412,9 @@ export class Player {
 
     // Gravitáció, falon csúszás (lecsapáskor gyorsabban zuhan)
     this.vy = Math.min(this.vy + P.GRAVITY * m.grav * dt, this.pound ? P.POUND_V : P.MAX_FALL * Math.sqrt(m.grav));
-    if (this.sliding && c.moveX * this.wallDir < 0) this.vy = Math.min(this.vy, P.WALL_SLIDE);
+    // Kapaszkodás: nem azonnal áll meg, hanem fékeződik (addig szikrázik)
+    this.gripping = this.sliding && c.moveX * this.wallDir < 0;
+    if (this.gripping && this.vy > P.WALL_SLIDE) this.vy = Math.max(P.WALL_SLIDE, this.vy - P.WALL_BRAKE * dt);
     // Csáklya: a rántó felé húzza; odaérve (vagy ha letelt, vagy a rántó meghalt) elengedi
     if (this.pull) {
       const by = this.pull.by, dx = by.x - this.x;

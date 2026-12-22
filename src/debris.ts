@@ -1,7 +1,9 @@
 import type { Player } from './player';
 import { figureParts, poseOf, spinPoint, strokeStyle } from './render';
 import { collidePoint, type Pt } from './pointphys';
+import type { Effect } from './projectiles';
 import type { World } from './world';
+import { drawHat } from './xmas';
 
 interface Stick { a: Pt; b: Pt; len: number }
 
@@ -73,6 +75,46 @@ export class Debris {
     ctx.beginPath();
     ctx.arc(this.head.x * ppu, this.head.y * ppu, this.headR * ppu, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** Lerepült mikulássapka: pörögve a földre esik, és ott marad; a gazdája fölveszi, ha hozzáér (újraéledve magától visszakerül). */
+export class LostHat implements Effect {
+  private pt: Pt;
+  private age = 0;
+  private a = 0;
+  private spin: number;
+  private dir: number;
+
+  constructor(private owner: Player, private w: World, vx: number, vy: number, dt: number) {
+    const x = owner.x, y = owner.y - 1.05 * owner.mods.scale;
+    this.pt = { x, y, px: x - vx * dt, py: y - vy * dt };
+    this.spin = Math.sign(vx || 1) * (9 + Math.random() * 6);
+    this.dir = owner.facing;
+    owner.hat = false;
+  }
+
+  update(dt: number) {
+    const p = this.pt, o = this.owner;
+    this.age += dt;
+    if (!o.hat && o.alive && this.age > 0.8 && Math.abs(o.x - p.x) < 0.4 && p.y < o.y + 0.2 && p.y > o.y - 1.2) o.hat = true;
+    if (o.hat || p.y > this.w.H + 1) return false;
+    const vx = (p.x - p.px) * 0.985, vy = (p.y - p.py) * 0.985;
+    p.px = p.x; p.py = p.y;
+    p.x += vx; p.y += vy + GRAVITY * 0.6 * dt * dt;
+    if (collidePoint(p, 0.06, this.w, 0.35, 0.7)) this.spin *= 0.6;
+    this.a += this.spin * dt;
+    // Megállva talpra billen
+    if (Math.abs(this.spin) < 1.5) { this.spin = 0; this.a += (Math.round(this.a / (Math.PI * 2)) * Math.PI * 2 - this.a) * Math.min(1, dt * 10); }
+    return true;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, ppu: number) {
+    const r = 0.11 * ppu * this.owner.mods.scale;
+    ctx.save();
+    ctx.translate(this.pt.x * ppu, this.pt.y * ppu); ctx.rotate(this.a);
+    drawHat(ctx, 0, r * 0.5, r, this.dir);
     ctx.restore();
   }
 }
