@@ -6,6 +6,9 @@ import { WEAPON_TIME, WEAPONS, type WeaponKind } from './weapons';
 export type HitHow = WeaponKind | 'push' | 'slide' | 'toss';
 import { World, WALK_NY, type WSeg } from './world';
 
+/** Ennyi féle csúfolódó tánc van (a rajzolás tudja, melyik milyen). */
+export const DANCES = 7;
+
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
   R: 0.2,          // test sugara (kapszula)
@@ -155,6 +158,8 @@ export class Player {
   dance = 0;
   danceT = 0;
   danceKind = 0;
+  /** A tánc kezdetén már nyomta a kart: addig nem szakítja meg vele, amíg el nem engedi. */
+  private danceHeld = false;
   /** Ebben a lépésben kezdett táncolni. */
   danced = false;
   private prevTaunt = false;
@@ -283,9 +288,16 @@ export class Player {
     // Tánc (L1): a földön, ha épp nem csinál mást; a 3 tánc közül véletlenül jön egy
     const busyNow = this.tackle > 0 || this.down > 0 || this.windup > 0 || this.pound || !!this.pull || !!this.climb;
     if (c.taunt && !this.prevTaunt && this.grounded && !busyNow && this.dance <= 0) {
-      this.dance = P.DANCE; this.danceT = 0; this.danceKind = Math.floor(Math.random() * 3); this.danced = true;
+      this.dance = P.DANCE; this.danceT = 0; this.danceKind = Math.floor(Math.random() * DANCES); this.danced = true;
+      this.danceHeld = Math.abs(c.moveX) > 0.3;
     }
     this.prevTaunt = c.taunt;
+    // Bármi más gomb vagy a kar elmozdítása félbeszakítja a táncot (és a mozdulat rögtön végre is hajtódik)
+    if (this.dance > 0 && !this.cheering) {
+      if (Math.abs(c.moveX) < 0.3) this.danceHeld = false;
+      if ((c.jump && !this.prevJump) || (c.fire && !this.prevFire) || (c.slide && !this.prevSlide) || (c.drop && !this.prevDrop)
+        || (Math.abs(c.moveX) > 0.5 && !this.danceHeld)) this.dance = 0;
+    }
     if (this.dance > 0) {
       this.dance = Math.max(0, this.dance - dt); this.danceT += dt;
       c = { ...c, moveX: 0, moveY: 0, jump: false, fire: false, slide: false, drop: false };

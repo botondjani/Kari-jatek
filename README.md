@@ -49,11 +49,11 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Be�
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés. Akit meglöknek, elejti a zászlót és a fegyverét (a megmaradt lövésekkel); 8 mp-ig a földön marad, és bárki felveheti, akinél nincs fegyver, így el is lehet lopni. Aki elejtette, csak kicsit később veheti vissza |
 | □ | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
-| L1 | csúfolódó tánc (3 közül véletlenül jön egy, kb. 1,5 mp; közben bárki eltalálhat). A meccs végén a győztesek maguktól táncolnak |
+| L1 | csúfolódó tánc (7 közül véletlenül jön egy: diszkó, terpeszugrás, nyenyenye, csirketánc, floss, robottánc, fejenpörgés; kb. 1,5 mp; közben bárki eltalálhat). Bármelyik másik gomb vagy a kar elmozdítása félbeszakítja, és a mozdulat rögtön végre is hajtódik. A meccs végén a győztesek maguktól táncolnak |
 | OPTIONS | menüben tovább / indítás (1. játékos), meccs közben menü (szünet, bárki) |
 | ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést (1. játékos) |
 
-**Mozdulatok:** ugródeszkáról szaltóval repül (állva hátra, futva előre, néha duplát), falugrásnál gyors előreszaltó; a levegőben a kard körbeforduló pörgő vágás, a földön előrelendül vele. Erős ütéstől (kard, kalapács, kesztyű) bukfencezve repül, lökéstől kapálózik; sima ugrás csúcsán felhúzza a térdét.
+**Mozdulatok:** ugródeszkáról szaltóval repül (állva hátra, futva előre, néha duplát), falugrásnál gyors előreszaltó; a levegőben a kard körbeforduló pörgő vágás, a földön előrelendül vele. Erős ütéstől (kard, kalapács, kesztyű) bukfencezve repül, lökéstől kapálózik; sima ugrás csúcsán felhúzza a térdét. A lökés minden alkalommal más mozdulat (kétkezes lökés, egyenes, felütés, rúgás), a becsúszás is (lábbal előre, fejest, térdcsúszás).
 
 Billentyűzet (teszthez): A/D/S + W vagy Szóköz, F lökés/lövés, E becsúszás, Q eldobás, R tánc · nyilak, pont, perjel, vessző, pontosvessző · M némítás · Esc menü / vissza.
 

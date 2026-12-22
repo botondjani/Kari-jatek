@@ -12,7 +12,7 @@ import { Potato } from './potato';
 import { Hoops } from './hoops';
 import { Soccer } from './soccer';
 import { Paint } from './paint';
-import { type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
+import { DANCES, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
@@ -364,7 +364,7 @@ export class Game {
       for (const p of this.cheer) {
         if (!p.alive || (!p.grounded && p.vy >= 0 && !p.cheering)) continue;
         // A győztesek táncolnak (mindenki egy véletlen táncot)
-        if (!p.cheering) { p.danceKind = Math.floor(Math.random() * 3); p.danceT = 0; }
+        if (!p.cheering) { p.danceKind = Math.floor(Math.random() * DANCES); p.danceT = 0; }
         p.cheering = true;
         p.vx = 0;
         p.dance = 99;
@@ -396,7 +396,7 @@ export class Game {
         if (p.landed > 6) this.effects.push(new Dust(p.x, p.y, Math.round(4 + p.landed / 3), Math.min(5, p.landed / 3.5)));
         if (p.landed > 9) sfx.land(this.pan(p.x));
         if (p.tackled) { sfx.slide(this.pan(p.x)); this.effects.push(new Dust(p.x, p.y, 6, 3)); }
-        if (p.danced) { sfx.taunt(this.pan(p.x)); this.effects.push(new FloatText(['♪', '♫ ♪', '😝'][p.danceKind], p.x, p.y - 1.5, p.color)); }
+        if (p.danced) { sfx.taunt(this.pan(p.x)); this.effects.push(new FloatText(['♪', '♫ ♪', '😝', '🐔', '♫', '🤖', '🌀'][p.danceKind], p.x, p.y - 1.5, p.color)); }
         if (p.lostWeapon) this.weaponGone(p);
         if (p.tossed && !this.fixedWeapon) this.toss(p, p.tossed);
         if (p.slammed) this.slam(s, p.slammed === 2);
