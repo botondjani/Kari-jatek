@@ -29,9 +29,9 @@ const ctx = canvas.getContext('2d')!;
 const editor = new Editor(canvas);
 const sources: InputSource[] = [...keyboardSources(), ...gamepadSources()];
 
-/** Menü: játék → beállítások → játékosok → (csapatok) → pálya (→ szerkesztő) → meccs → eredmény. */
-type Screen = 'lobby' | 'games' | 'setup' | 'teams' | 'levels' | 'edit' | 'match' | 'results' | 'cup' | 'podium' | 'intro';
-const STEPS: Screen[] = ['games', 'setup', 'lobby', 'teams', 'levels'];
+/** Menü: játék → cél és idő → játékosok (és csapatok) → pálya (→ szerkesztő) → meccs → eredmény. */
+type Screen = 'lobby' | 'games' | 'setup' | 'levels' | 'edit' | 'match' | 'results' | 'cup' | 'podium' | 'intro';
+const STEPS: Screen[] = ['games', 'setup', 'lobby', 'levels'];
 let screen: Screen = 'games';
 migrateCurrent();
 seedPresets();
@@ -62,24 +62,23 @@ const $ = (id: string) => document.getElementById(id)!;
 /** Kijelölés képernyőnként; a játékleírás a kijelölt kártyát követi. */
 const navs: Partial<Record<Screen, Nav>> = {
   lobby: new Nav($('lobby')), games: new Nav($('games'), (el) => lobby.describe(el.dataset.game)), setup: new Nav($('setup')),
-  teams: new Nav($('teams')), levels: new Nav($('levels')), results: new Nav($('results')),
+  levels: new Nav($('levels')), results: new Nav($('results')),
   cup: new Nav($('cup')), podium: new Nav($('podium')),
 };
 const pauseNav = new Nav($('pause'));
 /** Hova kerül a kijelölés, amikor a képernyőre lépünk. */
 const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
   lobby: () => $('lobbyStart'), games: () => document.querySelector<HTMLElement>('#gameGrid .active'), setup: () => $('setupNext'),
-  teams: () => $('teamsNext'), levels: () => picker.initial(), results: () => $('rAgain'), cup: () => $('cupGo'), podium: () => $('podAgain'),
+  levels: () => picker.initial(), results: () => $('rAgain'), cup: () => $('cupGo'), podium: () => $('podAgain'),
 };
 /** Lépések a menüben: tovább és vissza. */
-const afterPlayers = () => setScreen(lobby.teams ? 'teams' : 'levels');
-function afterTeams() {
+function afterPlayers() {
   if (lobby.teamsProblem()) { sfx.blip(); return; }
   setScreen('levels');
 }
 function back() {
   if (tuning && screen === 'levels') { setScreen(tuning); return; }
-  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', teams: 'lobby', levels: lobby.teams ? 'teams' : 'lobby', results: 'lobby', cup: 'levels', podium: 'games' };
+  const to: Partial<Record<Screen, Screen>> = { setup: 'games', lobby: 'setup', levels: 'lobby', results: 'lobby', cup: 'levels', podium: 'games' };
   if (to[screen]) setScreen(to[screen]!);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => { cup = null; lobby.pick(b.dataset.game as Pick); setScreen('setup'); }));
@@ -119,7 +118,7 @@ function setScreen(s: Screen) {
   if (s === 'intro') intro = new Intro(canvas, sources, lobby);
   document.body.classList.toggle('joining', !!intro);
   enteredAt = performance.now();
-  if (s === 'intro' || s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby' || s === 'teams') lobby.enter();
+  if (s === 'intro' || s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby') lobby.enter();
   if (s === 'levels') { picker.enter(!!tuning); $('levelsGame').textContent = tuning ? 'Utána a szerkesztőben a bútorok sarkaihoz húzhatod.' : lobby.summary(); }
   lobby.render();
   const nav = navs[s];
@@ -247,7 +246,6 @@ click('lobbyStart', afterPlayers);
 click('lobbyBack', back);
 click('lobbyQuick', () => setScreen('lobby'));
 click('setupNext', () => setScreen('lobby'));
-click('teamsNext', afterTeams);
 click('levelsBack', back);
 // Felső sáv: a korábbi lépésekre vissza lehet ugrani
 document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => {
@@ -286,10 +284,6 @@ function step(dt: number) {
       lobby.autoJoin();
       move(nav, m);
       if (m.back) back(); else if (m.start) setScreen('lobby'); else if (m.ok) nav!.activate();
-      return;
-    case 'teams':
-      lobby.updateTeams();   // itt mindenki (a ★ is) a saját csapatát váltja ◀ ▶-tel
-      if (m.back) back(); else if (m.ok || m.start) afterTeams();
       return;
     case 'results':
       move(nav, m);
@@ -386,7 +380,6 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Enter') {
     if (screen === 'cup' && justEntered()) return;
     if (screen === 'edit') editor.done();
-    else if (screen === 'teams') afterTeams();
     else if (nav) nav.activate();
   } else if (e.code === 'Escape') {
     if (screen === 'edit') editor.done();

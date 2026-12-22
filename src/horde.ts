@@ -396,22 +396,6 @@ export class Horde {
     ctx.fillText(this.pause > 0 ? `következő hullám: ${Math.ceil(this.pause)}` : `🤖 ${this.robotsLeft} robot`, x0, y + hp * 0.5);
     ctx.restore();
   }
-
-  /** Középen felvillanó felirat (hullám kezdete, vége). */
-  drawBanner(ctx: CanvasRenderingContext2D, bp: number, time: number) {
-    const b = this.banner;
-    if (!b || time - b.at > 2.5) return;
-    const t = time - b.at, pop = 1 + 0.5 * Math.exp(-t * 8), W = ctx.canvas.width, H = ctx.canvas.height;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.globalAlpha = Math.min(1, (2.5 - t) * 2);
-    ctx.fillStyle = b.alarm ? '#ff6a6a' : '#9fe8ff'; ctx.shadowColor = b.alarm ? '#ff2a2a' : '#3fb0ff'; ctx.shadowBlur = bp * 0.35;
-    ctx.font = `bold ${Math.round(bp * 1.1 * pop)}px system-ui, sans-serif`;
-    ctx.fillText(b.text, W / 2, H * 0.3);
-    ctx.font = `bold ${Math.round(bp * 0.45)}px system-ui, sans-serif`; ctx.fillStyle = '#e8f8ff';
-    ctx.fillText(b.sub, W / 2, H * 0.3 + bp * 0.8);
-    ctx.restore();
-  }
 }
 
 function loadBest(): Partial<Record<Diff, number>> {

@@ -25,7 +25,7 @@ body[data-screen="match"] #playHint { display: block; }
 .overlay .hint { color: #888; font-size: 2vh; }
 .overlay button { font-size: 2.4vh; padding: 0.6vh 1.4vh; }
 .overlay button.big { font-size: 3vh; padding: 1vh 4vh; }
-body[data-screen="lobby"] #lobby, body[data-screen="games"] #games, body[data-screen="setup"] #setup, body[data-screen="teams"] #teams,
+body[data-screen="lobby"] #lobby, body[data-screen="games"] #games, body[data-screen="setup"] #setup,
 body[data-screen="levels"] #levels, body[data-screen="results"] #results,
 body[data-screen="cup"] #cup, body[data-screen="podium"] #podium { display: flex; }
 #results { background: rgba(0, 0, 0, 0.88); }
@@ -42,7 +42,6 @@ body[data-screen="games"] #levelsBack { display: none; }
 #steps .last { padding: 0 0.8vh; }
 body[data-screen="lobby"] #steps [data-step="lobby"], body[data-screen="games"] #steps [data-step="games"], body[data-screen="setup"] #steps [data-step="setup"],
 body[data-screen="teams"] #steps [data-step="teams"], body[data-screen="levels"] #steps [data-step="levels"] { color: #fff; font-weight: bold; border-bottom: 0.3vh solid #5c95ef; border-radius: 0; }
-body:not(.teamFlow) #steps .teamStep { display: none; }
 #levelsGame { color: #9fd3ff; font-size: 2.4vh; }
 body.paused #pause { display: flex; background: rgba(0, 0, 0, 0.75); }
 #pause .menu { display: flex; flex-direction: column; gap: 1.4vh; min-width: 40vh; }
@@ -95,14 +94,13 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 
 /* Játékosok és csapatok */
 #roster { display: flex; gap: 3vh; min-height: 10vh; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 80vw; }
-#teamCols { display: flex; gap: 6vh; min-height: 18vh; align-items: flex-start; }
-#teamCols .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
-#teamCols h3 { margin: 0 0 0.5vh; font-size: 3vh; }
-#teamCols .card { pointer-events: auto; cursor: pointer; }
+#roster.cols { align-items: flex-start; min-height: 18vh; }
+#roster .col { display: flex; flex-direction: column; gap: 1.2vh; min-width: 22vh; }
+#roster h3 { margin: 0 0 0.5vh; font-size: 3vh; }
 #teamsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
 .card .lead { color: #ffd23b; }
 #lobbyQuick small { display: block; font-size: 1.9vh; color: #bbb; margin-top: 0.4vh; }
-#roster .card, #teamCols .card {
+#roster .card {
   border: 0.3vh solid var(--c); color: var(--c); box-shadow: 0 0 1.5vh var(--c);
   border-radius: 1vh; padding: 1vh 2vh; font-size: 3vh; font-weight: bold;
 }
@@ -111,6 +109,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
   position: absolute; right: 0.8vh; top: 50%; transform: translateY(-50%); width: 3.2vh; height: 3.2vh; padding: 0;
   border-radius: 50%; font-size: 2.4vh; line-height: 1; color: #bbb; background: #222; border: 0.2vh solid #555; cursor: pointer;
 }
+#roster .swap { font-size: 2.4vh; padding: 0.2vh 0.8vh; color: var(--c); }
 #roster .kick:hover { color: #fff; background: #a22; border-color: #f55; }
 #roster .nameEdit {
   width: 16vh; font: inherit; color: var(--c); background: #111; border: none; border-bottom: 0.3vh solid var(--c); outline: none; padding: 0;
@@ -173,7 +172,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 #hello { animation: glow 3s ease-in-out infinite; }
-body[data-screen="lobby"] #lobby .actions, body[data-screen="games"] #gameGrid, body[data-screen="setup"] #setupRows, body[data-screen="teams"] #teamCols { animation: rise 0.35s ease-out both; }
+body[data-screen="lobby"] #lobby .actions, body[data-screen="games"] #gameGrid, body[data-screen="setup"] #setupRows { animation: rise 0.35s ease-out both; }
 #results { animation: fadeIn 0.4s ease-out both; }
 #resultTitle { animation: pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3) both, glow 2s ease-in-out 0.6s infinite; }
 #resultRows tr { animation: rise 0.4s ease-out both; }
@@ -230,4 +229,4 @@ body.tuning #steps { visibility: hidden; }
 #games #lobbyQuick { font-size: 2.4vh; padding: 0.8vh 3vh; }
 #games #lobbyQuick small { display: inline; margin: 0 0 0 1.5vh; }
 @media (max-aspect-ratio: 3/2) { #corner button, #corner .clabel { font-size: 1.4vh; } #games h1, #games > .sub { display: none; } #games { justify-content: flex-end; padding-bottom: 1vh; } }
-#lobbyHint { max-width: 68vw; }
+#lobbyHint { max-width: 56vw; }

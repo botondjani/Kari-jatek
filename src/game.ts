@@ -1769,10 +1769,7 @@ export class Game {
       ctx.fillText(text, x, y);
     }
     if (this.practiceDoneAt < Infinity) {
-      ctx.globalAlpha = 1;
-      ctx.font = `bold ${Math.round(ppu * 0.7)}px system-ui, sans-serif`;
-      ctx.fillStyle = '#7dff5a'; ctx.shadowColor = '#7dff5a'; ctx.shadowBlur = ppu * 0.3;
-      ctx.fillText('Mindenki kész!', ctx.canvas.width / 2, ctx.canvas.height * 0.3);
+      this.note(ctx, 'Mindenki kész!', '#7dff5a');
     }
     ctx.restore();
   }
@@ -1870,9 +1867,31 @@ export class Game {
     ctx.restore();
   }
 
+  /** Hova kerül a következő közlemény (képkockánként felülről indul). */
+  private noteY = 0;
+  /** Közlemény a jobb felső sarokban, a menügomb mellett (a kép közepe a játéké); ha több van, egymás alá. t: mióta látszik, dur: meddig. */
+  private note(ctx: CanvasRenderingContext2D, text: string, color: string, o: { sub?: string; t?: number; dur?: number; alpha?: number } = {}) {
+    const vh = ctx.canvas.height / 100, x = ctx.canvas.width - 9 * vh, max = ctx.canvas.width * 0.45, t = o.t ?? 9, s = 4.6 * vh;
+    ctx.save();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = o.alpha ?? Math.min(1, ((o.dur ?? Infinity) - t) * 2);
+    ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = s * 0.3;
+    ctx.font = `bold ${Math.round(s * (1 + 0.35 * Math.exp(-t * 8)))}px system-ui, sans-serif`;
+    ctx.fillText(text, x, this.noteY + s * 0.6, max);
+    this.noteY += s * 1.25;
+    if (o.sub) {
+      ctx.fillStyle = '#f0f0f0'; ctx.shadowBlur = 0;
+      ctx.font = `bold ${Math.round(s * 0.5)}px system-ui, sans-serif`;
+      ctx.fillText(o.sub, x, this.noteY + s * 0.2, max);
+      this.noteY += s * 0.75;
+    }
+    ctx.restore();
+  }
+
   /** Állás, alatta az idő (az utolsó percben sárga, az utolsó 10 mp-ben piros és lüktet), a végén „Vége!”. */
   private drawHud(ctx: CanvasRenderingContext2D, ppu: number) {
     const W = ctx.canvas.width;
+    this.noteY = ctx.canvas.height * 0.02;
     // Állás, idő és cél kicsiben a bal felső sarokban (a kép közepe a játéké)
     const hp = ppu * HUD_SCALE, x0 = ppu * 0.3;
     if (this.kind === 'practice') this.drawLessons(ctx, ppu);
@@ -1901,71 +1920,35 @@ export class Game {
     }
     ctx.textAlign = 'center';
     const bp = ppu * BANNER_SCALE;
-    // Visszaszámlálás, utána fél másodpercig „Harc!”
-    if (this.countdown > -0.6) {
+    // Visszaszámlálás középen (ilyenkor még áll a játék), utána minden üzenet a sarokban
+    if (this.countdown <= 0 && this.countdown > -1) this.note(ctx, this.kind === 'practice' ? 'Hajrá!' : 'Harc!', '#ffffff', { t: -this.countdown, dur: 1 });
+    if (this.countdown > 0) {
       const n = Math.ceil(this.countdown), k = this.countdown - Math.floor(this.countdown);
       ctx.font = `bold ${Math.round(bp * (1.4 + k * 0.8))}px system-ui, sans-serif`;
       ctx.fillStyle = '#fff';
-      ctx.globalAlpha = n > 0 ? 0.4 + k * 0.6 : 1 + this.countdown / 0.6;
+      ctx.globalAlpha = 0.4 + k * 0.6;
       ctx.shadowColor = '#fff'; ctx.shadowBlur = bp * 0.3;
-      ctx.fillText(n > 0 ? String(n) : this.kind === 'practice' ? 'Hajrá!' : 'Harc!', W / 2, ctx.canvas.height * 0.46);
+      ctx.fillText(String(n), W / 2, ctx.canvas.height * 0.46);
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
-      if (n > 0) {
-        ctx.fillStyle = '#9fd3ff';
-        ctx.font = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`;
-        ctx.fillText(GAMES[this.kind].name, W / 2, ctx.canvas.height * 0.2);
-        ctx.font = `${Math.round(bp * 0.32)}px system-ui, sans-serif`;
-        ctx.fillText(GAMES[this.kind].desc, W / 2, ctx.canvas.height * 0.2 + bp * 0.6);
-        if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, ctx.canvas.height * 0.2 + bp * 1.1); }
-        if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + bp * (this.lava ? 1.6 : 1.1)); }
-      }
+      ctx.fillStyle = '#9fd3ff';
+      ctx.font = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`;
+      ctx.fillText(GAMES[this.kind].name, W / 2, ctx.canvas.height * 0.2);
+      ctx.font = `${Math.round(bp * 0.32)}px system-ui, sans-serif`;
+      ctx.fillText(GAMES[this.kind].desc, W / 2, ctx.canvas.height * 0.2 + bp * 0.6);
+      if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, ctx.canvas.height * 0.2 + bp * 1.1); }
+      if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, ctx.canvas.height * 0.2 + bp * (this.lava ? 1.6 : 1.1)); }
     }
-    if (!this.finished) this.horde?.drawBanner(ctx, bp, this.time);
-    // Különleges szállítmány és csapás bejelentése
-    const lb = this.legendBanner;
-    if (lb && this.time - lb.at < 3 && !this.finished) {
-      const t = this.time - lb.at, pop = 1 + 0.5 * Math.exp(-t * 8);
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (3 - t) * 2);
-      ctx.fillStyle = '#ffd75a'; ctx.shadowColor = '#ff9a20'; ctx.shadowBlur = bp * 0.35;
-      ctx.font = `bold ${Math.round(bp * 1.1 * pop)}px system-ui, sans-serif`;
-      ctx.fillText(lb.text, W / 2, ctx.canvas.height * 0.3);
-      ctx.font = `bold ${Math.round(bp * 0.45)}px system-ui, sans-serif`; ctx.fillStyle = '#fff6d0';
-      ctx.fillText(lb.sub, W / 2, ctx.canvas.height * 0.3 + bp * 0.8);
-      ctx.restore();
-    }
-    // Káosz-esemény bejelentése
-    if (this.event && this.time - this.event.at < 2.2 && !this.finished) {
-      const t = this.time - this.event.at, pop = 1 + 0.5 * Math.exp(-t * 8);
-      ctx.save();
-      ctx.font = `bold ${Math.round(bp * 1.0 * pop)}px system-ui, sans-serif`;
-      ctx.fillStyle = '#ffe680'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = bp * 0.3;
-      ctx.globalAlpha = Math.min(1, (2.2 - t) * 2);
-      ctx.fillText(EVENTS[this.event.kind].name, W / 2, ctx.canvas.height * 0.38);
-      ctx.restore();
-    }
-    // Láva: figyelmeztetés az indulás előtt és után
-    const lavaIn = this.lava ? this.lava.startsIn(this.time - COUNTDOWN) : Infinity;
-    if (lavaIn < 4 && lavaIn > -2.5 && this.countdown <= 0 && !this.finished) {
-      ctx.font = `bold ${Math.round(bp * 0.9)}px system-ui, sans-serif`;
-      ctx.fillStyle = '#ff9a3c'; ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = bp * 0.3;
-      ctx.globalAlpha = lavaIn > 0 ? 0.6 + 0.4 * Math.sin(this.time * 12) : Math.min(1, (lavaIn + 2.5) * 2);
-      ctx.fillText(lavaIn > 0 ? `Jön a láva! ${Math.ceil(lavaIn)}` : 'Emelkedik a láva!', W / 2, ctx.canvas.height * 0.3);
-      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-    }
-    if (this.zone && this.timeLeft > FINALE - 2.5 && !this.finished) {
-      ctx.font = `bold ${Math.round(bp * 0.9)}px system-ui, sans-serif`;
-      ctx.fillStyle = '#ff5050';
-      ctx.globalAlpha = Math.min(1, (this.timeLeft - FINALE + 2.5) * 2);
-      ctx.fillText('Utolsó perc! Szűkül a pálya!', W / 2, ctx.canvas.height * 0.3);
-      ctx.globalAlpha = 1;
-    }
-    if (this.finished && !this.readyForResults && this.slow <= 0) {
-      ctx.font = `bold ${Math.round(bp * 1.6)}px system-ui, sans-serif`;
-      ctx.fillStyle = '#fff';
-      ctx.shadowColor = '#fff'; ctx.shadowBlur = bp * 0.3;
-      ctx.fillText(this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', W / 2, ctx.canvas.height * 0.4);
+    if (this.finished) {
+      if (!this.readyForResults && this.slow <= 0) this.note(ctx, this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', '#ffffff');
+    } else if (this.countdown <= 0) {
+      const hb = this.horde?.banner, lb = this.legendBanner, ev = this.event, lavaIn = this.lava ? this.lava.startsIn(this.time - COUNTDOWN) : Infinity;
+      if (hb && this.time - hb.at < 3) this.note(ctx, hb.text, hb.alarm ? '#ff6a6a' : '#9fe8ff', { sub: hb.sub, t: this.time - hb.at, dur: 3 });
+      if (lb && this.time - lb.at < 3.5) this.note(ctx, lb.text, '#ffd75a', { sub: lb.sub, t: this.time - lb.at, dur: 3.5 });
+      if (ev && this.time - ev.at < 2.5) this.note(ctx, EVENTS[ev.kind].name, '#ffe680', { t: this.time - ev.at, dur: 2.5 });
+      // Láva: figyelmeztetés az indulás előtt és után
+      if (lavaIn < 4 && lavaIn > -2.5) this.note(ctx, lavaIn > 0 ? `Jön a láva! ${Math.ceil(lavaIn)}` : 'Emelkedik a láva!', '#ff9a3c', { alpha: lavaIn > 0 ? 0.6 + 0.4 * Math.sin(this.time * 12) : Math.min(1, (lavaIn + 2.5) * 2) });
+      if (this.zone && this.timeLeft > FINALE - 3) this.note(ctx, 'Utolsó perc! Szűkül a pálya!', '#ff5050', { t: FINALE - this.timeLeft, dur: 3 });
     }
     ctx.restore();
   }

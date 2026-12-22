@@ -57,17 +57,19 @@
   <!-- Felső sáv a menükben: vissza gomb és hol tartunk -->
   <nav id="topbar">
     <button id="levelsBack" class="back" title="○ vagy Esc">◀ Vissza</button>
-    <div id="steps"><button data-step="games">1. Játék</button><span class="sep">›</span><button data-step="setup">2. Beállítások</button><span class="sep">›</span><button data-step="lobby">3. Játékosok</button><span class="sep teamStep">›</span><button data-step="teams" class="teamStep">Csapatok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
+    <div id="steps"><button data-step="games">1. Játék</button><span class="sep">›</span><button data-step="setup">2. Cél és idő</button><span class="sep">›</span><button data-step="lobby">3. Játékosok</button><span class="sep">›</span><button data-step="levels">4. Pálya</button></div>
   </nav>
 
   <div id="lobby" class="overlay">
     <h1>Ki játszik?</h1>
     <div class="sub"><span id="lobbyGame"></span> · Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
+    <div id="modeRow" class="srow" data-nav data-adj><span class="label">Mód</span><span class="opts"><button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapatban</button></span></div>
     <div id="roster"></div>
     <div id="botRow"><button id="addBot" data-nav>+ 🤖 Robot</button><button id="delBot" data-nav>− 🤖</button></div>
+    <div id="teamsMsg"></div>
     <div class="actions">
-      <button id="lobbyBack" class="big" data-nav>◀ Beállítások</button>
-      <button id="lobbyStart" class="primary big" data-nav>Tovább ▶</button>
+      <button id="lobbyBack" class="big" data-nav>◀ Cél és idő</button>
+      <button id="lobbyStart" class="primary big" data-nav>Tovább: pálya ▶</button>
     </div>
     <div id="lobbyHint" class="hint"></div>
   </div>
@@ -93,12 +95,11 @@
     <h1 id="setupTitle"></h1>
     <div id="setupDesc"></div>
     <div id="setupRows">
-      <div id="modeRow" class="srow" data-nav data-adj><span class="label">Mód</span><span class="opts"><button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapatban</button></span></div>
       <div id="goalRow" class="srow" data-nav data-adj><span class="label">Cél</span><button class="dn">−</button><span id="goal" class="val"></span><button class="up">+</button></div>
       <div id="cupRow" class="srow" data-nav data-adj><span class="label">Hossz</span><button class="dn">−</button><span id="cupRounds" class="val"></span><button class="up">+</button></div>
       <div id="livesRow" class="srow" data-nav data-adj><span class="label">Életek</span><button class="dn">−</button><span id="lives" class="val"></span><button class="up">+</button></div>
-      <div id="diffRow" class="srow" data-nav data-adj><span class="label">Robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
       <div id="timeRow" class="srow" data-nav data-adj><span class="label">Időkorlát</span><button class="dn">−</button><span id="time" class="val"></span><button class="up">+</button></div>
+      <div id="diffRow" class="srow" data-nav data-adj><span class="label">Robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
       <div id="moreRow" class="srow more" data-nav><span class="label">További beállítások</span><span id="moreSum"></span><span id="moreArrow">▾</span></div>
       <div id="moreBox" hidden>
         <div id="lavaRow" class="srow" data-nav data-adj><span class="label">Láva 🌋</span><button class="dn">−</button><span id="lava" class="val"></span><button class="up">+</button></div>
@@ -109,15 +110,6 @@
     </div>
     <button id="setupNext" class="primary big" data-nav>Tovább ▶</button>
     <div class="hint">▲ ▼: sor · ◀ ▶: érték · X: kiválaszt · OPTIONS: tovább · ○: vissza</div>
-  </div>
-
-  <div id="teams" class="overlay">
-    <h1>Csapatok</h1>
-    <div class="sub">Mindenki a saját kontrollerén ◀ ▶-tel választ csapatot (vagy kattints a kártyára). A robotok kiegyenlítenek.</div>
-    <div id="teamCols"></div>
-    <div id="teamsMsg"></div>
-    <button id="teamsNext" class="primary big" data-nav>Tovább: pálya ▶</button>
-    <div class="hint">★ X vagy OPTIONS: tovább · ○: vissza</div>
   </div>
 
   <div id="levels" class="overlay">

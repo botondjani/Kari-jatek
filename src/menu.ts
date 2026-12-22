@@ -7,6 +7,8 @@ import { sfx } from './sfx';
  */
 export class Nav {
   el: HTMLElement | null = null;
+  /** Ide kerül a kijelölés, ha a kijelölt elem eltűnik (pl. + Robot, ha betelt a létszám). */
+  private home: HTMLElement | null = null;
   constructor(private root: HTMLElement, private onFocus?: (el: HTMLElement) => void) {
     // Egérrel rámutatva is oda kerül a kijelölés (a leírás is követi); csak valódi mozgásra,
     // hogy képernyőváltáskor az álló egér alatti gomb ne vegye el
@@ -27,8 +29,9 @@ export class Nav {
     this.onFocus?.(el);
   }
 
-  /** Ha nincs (látható) kijelölés: a megadottra, különben az elsőre. */
-  ensure(pref?: HTMLElement | null) {
+  /** Ha nincs (látható) kijelölés: a (legutóbb) megadottra, különben az elsőre. */
+  ensure(pref = this.home) {
+    this.home = pref;
     // Újrarajzolt elem (data-key): a kijelölés az új példányra kerül
     const key = this.el?.dataset.key;
     if (key && !this.el!.isConnected) this.focus(this.root.querySelector<HTMLElement>(`[data-key="${key}"]`), false);
