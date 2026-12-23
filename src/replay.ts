@@ -18,6 +18,8 @@ const POST_BALL = 1.6;
 const STIFF = 8;
 /** Az ütésnél ennyi ideig (valódi mp) áll a kép; két jelenet közt ennyi ideig tart az átkötés. */
 const FREEZE = 0.16, WIPE = 0.8;
+/** Egy jelenet legfeljebb ennyi valódi mp (átkötéssel együtt 8); a hosszabbak ütések közti része legfeljebb PACE-szeresére gyorsul. */
+const LONGEST = 7.6, PACE = 2;
 /** Csak ezután lehet továbbnyomni (hogy a meccs végén nyomkodott gomb ne ugorja át). */
 const SKIP_AFTER = 0.6;
 const LS = 'kari.highlights';
@@ -58,6 +60,8 @@ export class Replay {
   /** A kamera sebessége (lágyan indul és áll meg), és az ütésnél a pillanatnyi ráközelítés (gyorsan lecseng). */
   private camV: Cam = { x: 0, y: 0, z: 0, roll: 0 };
   private punch = 0;
+  /** Ennyiszeres sebességgel megy az ütések közt. */
+  private pace = 1;
 
   get playing() { return this.at >= 0; }
   get clip(): Clip | null { return this.clips[this.at] ?? null; }
@@ -133,6 +137,7 @@ export class Replay {
   private open(i: number) {
     this.at = i;
     const c = this.clips[i];
+    for (this.pace = 1; this.pace < PACE && this.length() > LONGEST;) this.pace += 0.1;
     this.t = c.from; this.real = 0; this.hold = 0; this.since = 9; this.hits = 0;
     this.cam = this.target(); this.camV = { x: 0, y: 0, z: 0, roll: 0 }; this.punch = 0;
   }
@@ -142,16 +147,24 @@ export class Replay {
   private cut() { this.wipe = WIPE; sfx.whoosh(0, 0.15); }
 
   /** Ennyiszeres sebességgel megy: az ütés előtt lelassul, utána visszagyorsul; több ütésnél az utolsó a leglassabb. */
-  private speed(): number {
+  private speed(t = this.t): number {
     const ms = this.clip!.play.moments;
-    let v = 1;
+    let v = this.pace;
     ms.forEach((m, i) => {
-      const d = this.t - m.t, low = i === ms.length - 1 ? 0.2 : 0.4;
-      v = Math.min(v, d < 0 ? mix(1, low, smooth((d + 0.5) / 0.38)) : mix(low, 1, smooth((d - 0.08) / 0.55)));
+      const d = t - m.t, low = i === ms.length - 1 ? 0.2 : 0.4;
+      v = Math.min(v, d < 0 ? mix(this.pace, low, smooth((d + 0.5) / 0.38)) : mix(low, this.pace, smooth((d - 0.08) / 0.55)));
       // Kalapáccsal lecsapás előtt az ugrás tetején is lebeg egy kicsit
-      if (m.kind === 'slam') { const a = this.apex(m); v = Math.min(v, mix(0.35, 1, smooth(Math.abs(this.t - a) / 0.22))); }
+      if (m.kind === 'slam') { const a = this.apex(m); v = Math.min(v, mix(0.35, this.pace, smooth(Math.abs(t - a) / 0.22))); }
     });
     return v;
+  }
+
+  /** Ennyi valódi mp-ig tart a jelenet a mostani tempóval. */
+  private length() {
+    const c = this.clip!;
+    let s = FREEZE * c.play.moments.length;
+    for (let t = c.from; t < c.to; s += 1 / 30) t += this.speed(t) / 30;
+    return s;
   }
 
   /** Az ütés előtti ugrás legmagasabb pontjának ideje. */
@@ -230,6 +243,8 @@ export class Replay {
       const k = smooth((d + 0.7) / 0.6), open = smooth((d - 0.3) / 0.4) * (m.by ? 1 : 0), far = Math.hypot(a[0] - b[0], (a[1] - b[1]) * 1.6);
       x = mix(a[0], b[0], k - 0.5 * open); y = mix(a[1], b[1], k - 0.5 * open);
       z = mix(mix(mix(2, 2.7, near), 1.9, after), Math.max(1, Math.min(2, w.W / (far * 1.25 + 4.5))), open);
+      // Ha a lövő az áldozat fölött (vagy alatt) van, ő is férjen a képbe
+      z = mix(z, Math.min(z, Math.max(1.5, w.W / (far * 1.25 + 4.5))), smooth((6 - Math.abs(a[0] - b[0])) / 2));
     } else if (m.kind === 'ball') {
       // Gól, kosár: a labdával megy, aztán vissza az ünneplő szerzőre
       const k = smooth((d - 0.35) / 0.4), q = d < 0 ? [mix(b[0], a[0], 0.3), mix(b[1], a[1], 0.3)] : spot;
@@ -249,10 +264,13 @@ export class Replay {
     // A kép széle ne lógjon túl a pályán; fent lehet (a mozivászon-sáv ne vágja le a fejeket), és alul is, hogy a szereplők a felirat fölé kerüljenek
     const hw = w.W / 2 / z, hh = w.H / 2 / z;
     x = Math.max(hw, Math.min(w.W - hw, x)); y = Math.max(hh * 0.5, Math.min(w.H - hh * 0.6, y + hh * 0.2));
-    // Akik a képen vannak, azoknak a feje is látszódjon (a felső sáv alatt), hacsak nem kellene nagyon elfordulni értük
-    for (const q of [a, b]) {
-      const up = y - (q[1] - 1.25 + hh * 0.78);
-      if (Math.abs(q[0] - x) < hw && up > 0 && up < hh * 0.8) y -= up;
+    // Akik a képen vannak, azoknak a feje is látszódjon (a felső sáv alatt), hacsak nem kellene nagyon elfordulni értük; a rugó
+    // lemaradása miatt az ugrás tetejével előre számol
+    for (const [key, q] of [[m.by, a], [m.on, b]] as const) {
+      let head = q[1];
+      if (key && key !== 'ball') for (const s of [-0.25, -0.12, 0.12, 0.25]) head = Math.min(head, this.where(key, t + s)?.[1] ?? head);
+      const up = y - (head - 1.25 + hh * 0.78);
+      if (Math.abs(q[0] - x) < hw && up > 0) y -= Math.min(up, hh * 0.8);
     }
     return { x, y, z, roll };
   }

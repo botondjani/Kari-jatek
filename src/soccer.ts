@@ -187,10 +187,11 @@ export class Soccer {
   /** A labda nem megy át a játékoson: lepattan róla (fejről felfelé), viszi a lendületét; a nagyon erős lövés hátralöki. */
   private body(p: Player, ox: number, dt: number) {
     const b = this.ball!, g = this.g, c = bodyHit(b, BALL_R, p);
-    if (!c || g.time < (this.touched.get(p) ?? -1)) return;
     // Ha egy lépés alatt túljutott a test közepén, akkor is arra az oldalra pattan vissza, ahonnan jött (nem a túloldalon ki)
-    const was = ox - (this.wasX.get(p) ?? p.x), now = b.x - p.x;
-    if (was * now < 0 && b.y > p.y - p.height + P.R) { c.nx = Math.sign(was); c.ny = 0; c.pen = BALL_R + P.R + 0.03 + Math.abs(now); }
+    const was = ox - (this.wasX.get(p) ?? p.x), now = b.x - p.x, through = was * now < 0 && b.y > p.y - p.height * 0.9;
+    // Rúgás után a rúgó teste egy kicsit nincs útban, de átmenni rajta akkor sem tud
+    if (!c || (!through && g.time < (this.touched.get(p) ?? -1))) return;
+    if (through) { c.nx = Math.sign(was); c.ny = 0; c.pen = BALL_R + P.R + 0.03 + Math.abs(now); }
     const vx = (b.x - b.px) / dt, vy = (b.y - b.py) / dt, vn = (vx - p.vx) * c.nx + (vy - p.vy) * c.ny;
     // Kitolja magából; ha a labda mögött fal van, a labda felfelé ugrik ki
     const x0 = b.x, y0 = b.y;
@@ -201,9 +202,10 @@ export class Soccer {
     // Két játékos közé szorult (az egyik a másikba tolná): a helyén marad, és felfelé ugrik ki közülük
     const squeezed = g.players.some((s) => s.p !== p && s.p.alive && (bodyHit(b, BALL_R, s.p)?.pen ?? 0) > 0.05);
     if (squeezed) { b.x = x0; b.y = y0 - (this.roofed(b) ? 0 : 0.3); }
-    const stuck = bodyHit(b, BALL_R, p);
+    const stuck = bodyHit(b, BALL_R, p), side = Math.sign(b.x - p.x) || p.facing;
     let nvx = vx, nvy = vy;
     if (squeezed) { nvx = 0; nvy = -9; }
+    else if (stuck && stuck.pen > 0.08 && b.y > p.y - p.height * 0.5 && this.free(b, p.x + side * TOUCH)) { b.x = p.x + side * TOUCH; nvx = p.vx + side * 4; nvy = -2; }   // ráestek: oldalra pattan ki
     else if (stuck && stuck.pen > 0.08) { if (!this.roofed(b)) b.y -= 0.3; nvx = p.vx * 0.2; nvy = -9; }
     else if (vn < 0) {
       const s = Math.sign(b.x - p.x) || p.facing, fast = -vn > HARD && Math.hypot(vx, vy) > HARD * 0.8;
@@ -224,6 +226,9 @@ export class Soccer {
     b.px = b.x - nvx * dt; b.py = b.y - nvy * dt;
   }
 
+  /** Odatolható-e oldalra a labda (nincs közben, és a helyén sem, tömör vonal). */
+  private free(b: Vec, x: number) { const to = x + Math.sign(x - b.x) * BALL_R; return ![...this.g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, to, b.y, s.ax, s.ay, s.bx, s.by) !== null); }
+
   /** Tömör vonal van-e közvetlenül a labda fölött (akkor nem ugorhat ki felfelé). */
   private roofed(b: Vec) { return [...this.g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, b.x, b.y - 0.3 - BALL_R, s.ax, s.ay, s.bx, s.by) !== null); }
 
@@ -236,10 +241,12 @@ export class Soccer {
     // A mozdulat attól függ, hol a labda; a rúgás ugyanaz. Előbb a láb elé (fejelésnél, ollózásnál a fej fölé) kerül, hogy ne a testen át repüljön
     // A földön állva, ha a labda mögötte van, megfordul, és arra rúgja
     if (p.grounded && !p.aiming && (b.x - p.x) * p.facing < -0.05) p.facing = p.facing > 0 ? -1 : 1;
-    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing;
-    const how = h > 0.8 ? 'header' : p.grounded ? 'kick' : ahead < 0.05 || h > 0.5 || Math.random() < 0.35 ? 'bicycle' : 'volley';
-    if (Math.abs(b.x - p.x) < TOUCH + 0.05) {
-      const low = how === 'kick' || how === 'volley', to = low ? { x: p.x + (Math.sign(p.aiming ? p.aimX : 0) || p.facing) * TOUCH, y: b.y } : { x: b.x, y: Math.min(b.y, p.y - p.height - BALL_R * 0.5) };
+    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing, dir = Math.sign(p.aiming ? p.aimX : 0) || p.facing;
+    // Célozva a háta mögé eső labdát a feje fölött emeli át
+    const behind = (b.x - p.x) * dir < -0.05;
+    const how = h > 0.8 ? 'header' : behind ? 'bicycle' : p.grounded ? 'kick' : ahead < 0.05 || h > 0.5 || Math.random() < 0.35 ? 'bicycle' : 'volley';
+    if (behind || Math.abs(b.x - p.x) < TOUCH + 0.05) {
+      const low = how === 'kick' || how === 'volley', to = low ? { x: p.x + dir * TOUCH, y: b.y } : { x: b.x, y: Math.min(b.y, p.y - p.height - BALL_R * 0.5) };
       if (![...g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, to.x, to.y, s.ax, s.ay, s.bx, s.by) !== null)) { b.x = to.x; b.y = to.y; }
     }
     const t = this.target(p), shot = Math.sign(t.x - b.x) === p.facing ? this.shot(b, t) : null;
@@ -253,7 +260,7 @@ export class Soccer {
     b.px = b.x - (vx + p.vx * 0.3) * dt; b.py = b.y - vy * dt;
     b.from = p; b.at = g.time;
     this.lastTouch = { t: g.time, x: b.x, y: b.y };
-    this.touched.set(p, g.time + KICK_FREE);
+    this.touched.set(p, g.time + KICK_FREE); this.wasX.set(p, p.x);
     p.act(how); this.lastTouch.how = how;
     g.effects.push(new Ring(b.x, b.y, '#ffffff'));
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
