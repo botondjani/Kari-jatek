@@ -21,6 +21,16 @@ function withSpring(l: Level): Level | null {
   return { ...l, segs: [...l.segs, { a: { x: x(0.32), y }, b: { x: x(0.68), y }, kind: 'spring' }] };
 }
 
+/** A kosárpalánkok fix helye: a bal felső polcon és a jobb oldali valódi polcon. A behangolt pályán a legközelebbi vonal kapja. */
+function withHoops(l: Level): Level {
+  const segs = l.segs.map((s) => ({ ...s, hoop: undefined as number | undefined })), at = { bal: [0.02, 0.4, 0.2], jobb: [0.755, 0.45, 0.14] };
+  for (const [x, y, k] of Object.values(at)) {
+    const d = (s: Level['segs'][number]) => Math.hypot(Math.min(s.a.x, s.b.x) - x, s.a.y - y), best = segs.filter((s) => s.kind === 'oneway').sort((a, b) => d(a) - d(b))[0];
+    if (best && d(best) < 0.07) best.hoop = k;
+  }
+  return { ...l, segs };
+}
+
 /**
  * Beépített pályák. A koordináták a vetített kép (a böngésző teljes képernyője) arányában (0..1) értendők.
  * Nappali: a meccs közben készült fotó alapján bemérve (kályha két dobozzal, vitrin teteje).
@@ -28,10 +38,10 @@ function withSpring(l: Level): Level | null {
  */
 export const PRESETS: Preset[] = [{
   name: 'Nappali – kályha és vitrin',
-  version: 3,
+  version: 4,
   prev: [750215706, 2292896463],
-  patch: withSpring,
-  level: withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [
+  patch: (had) => { const l = withSpring(had); return l && withHoops(l); },
+  level: withHoops(withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [
       {"a": {"x": 0.072, "y": 0.94}, "b": {"x": 0.692, "y": 0.94}, "kind": "solid"},
       {"a": {"x": 0.072, "y": 0.94}, "b": {"x": 0.072, "y": 1}, "kind": "solid"},
       {"a": {"x": 0.692, "y": 0.94}, "b": {"x": 0.692, "y": 1}, "kind": "solid"},
@@ -50,5 +60,5 @@ export const PRESETS: Preset[] = [{
       {"a": {"x": 0.64, "y": 0.55}, "b": {"x": 0.73, "y": 0.55}, "kind": "oneway", "gen": true},
       {"a": {"x": 0.7, "y": 0.76}, "b": {"x": 0.79, "y": 0.76}, "kind": "oneway", "gen": true},
       {"a": {"x": 0.83, "y": 0.27}, "b": {"x": 0.95, "y": 0.27}, "kind": "oneway", "gen": true},
-  ] })!,
+  ] })!),
 }];

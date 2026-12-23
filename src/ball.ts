@@ -136,6 +136,14 @@ export function drawNext(ctx: CanvasRenderingContext2D, at: Vec, r: number, ppu:
   ctx.restore();
 }
 
+/** Új kezdőhely: nem ott, ahol az előbb (ha van több szint, általában másikon). */
+export function elsewhere(a: Vec[], last: Vec): Vec {
+  const far = a.filter((q) => Math.abs(q.x - last.x) > 1.5), levels = [...new Set(far.map((q) => q.y.toFixed(1)))];
+  if (!levels.length) return pick(a);
+  const y = pick(levels);
+  return pick(far.filter((q) => q.y.toFixed(1) === y));
+}
+
 export const pick = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 
 /** Ütközési vonal (mint a pálya vonalai). */

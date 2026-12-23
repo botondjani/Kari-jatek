@@ -18,9 +18,18 @@ export const VICTORY = [9, 10, 11];
  *  utána oldalra mutat a következőre. */
 export const SOLO = 12, POINT = 16;
 
-/** Egyszeri mozdulatok (csak látvány): foci, kosár, öröm; mennyi ideig tartanak. */
-export const ACTS = { kick: 0.3, volley: 0.42, bicycle: 0.55, header: 0.35, shoot: 0.45, cheer: 0.7, dunk0: 0.65, dunk1: 0.7, dunk2: 0.75 };
+/** Egyszeri mozdulatok (csak látvány): foci (a második sor a merészebb: keresztezett, sarkazás, skorpió, pörgő kapásrúgás, csukafejes),
+ *  kosár, öröm (twirl: perdülés, salto: szaltó, back: hát mögötti dobás); mennyi ideig tartanak. */
+export const ACTS = {
+  kick: 0.3, volley: 0.42, bicycle: 0.55, header: 0.35, shoot: 0.45, cheer: 0.7,
+  rabona: 0.42, heel: 0.4, scorpion: 0.6, tornado: 0.5, dive: 0.5, twirl: 0.55, salto: 0.55, back: 0.45,
+  dunk0: 0.65, dunk1: 0.7, dunk2: 0.75, dunk3: 0.98, dunk4: 0.96, dunk5: 1,
+};
+/** Zsákolásonként mennyi ideig repül a gyűrűig: egykezes, kétkezes, szélmalom, láb alatt átvett, 360 fokos, szaltós. */
+export const DUNK_FLY = [0.16, 0.2, 0.26, 0.52, 0.48, 0.55];
 export type Act = keyof typeof ACTS;
+/** Öröm (csillag, gól): magasba emelt karok, perdülés vagy a levegőben szaltó. */
+export const joy = (p: Player): Act => (Math.random() < 0.3 ? 'cheer' : !p.grounded && Math.random() < 0.6 ? 'salto' : 'twirl');
 
 /** Mozgási állandók. Egység = karaktermagasság, idő = másodperc. */
 export const P = {
@@ -134,6 +143,9 @@ export class Player {
   pushAnim = 0;
   /** Hányszor lökték meg vagy találták el (a rajzolás ebből tudja, mikor ránduljon). */
   jolts = 0;
+  /** Az utolsó lökés, találat: hol érte (0 talp … 1 fejtető; null: az egész testét), és merre löki (−1, 1). */
+  hitH: number | null = null;
+  hitDir = 1;
   /** Hányszor ugrott, és az utolsó milyen volt (1 talajról, 2 falról, 3 ugródeszkáról): a rajzolás ebből indítja a szaltót. */
   jumps = 0;
   jumpKind = 0;
@@ -191,8 +203,8 @@ export class Player {
   /** Egyszeri mozdulat: melyik, mióta (ha letelt, null), és hányadik (a rajzolás ebből veszi észre az újat). */
   doing: Act | null = null;
   doingT = 0;
-  /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel. */
-  carry: { x: number; y: number; two: boolean } | null = null;
+  /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
+  carry: { x: number; y: number; two: boolean; other?: boolean } | null = null;
   /** Ebben a lépésben kezdett táncolni. */
   danced = false;
   private prevTaunt = false;
@@ -259,13 +271,15 @@ export class Player {
   }
 
   /** Mozdulat indítása (a fontosabbat, pl. rúgást, az öröm nem szakítja félbe). */
-  act(a: Act) { if (a === 'cheer' && this.doing && this.doing !== 'shoot') return; this.doing = a; this.doingT = 0; }
+  act(a: Act) { if ((a === 'cheer' || a === 'twirl' || a === 'salto') && this.doing && this.doing !== 'shoot') return; this.doing = a; this.doingT = 0; }
   stopAct() { this.doing = null; }
 
-  /** Találat: lendület és sebzés. false, ha nem hatott (sebezhetetlen). */
-  hurt(dmg: number, kx: number, ky: number, stun: number): boolean {
+  /** Találat: lendület és sebzés; at: milyen magasan érte (y). false, ha nem hatott (sebezhetetlen). */
+  hurt(dmg: number, kx: number, ky: number, stun: number, at?: number): boolean {
     if (!this.alive || this.invuln > 0 || this.shield > 0) return false;
-    this.knockback(kx + this.vx * 0.3, ky, stun);
+    // Lábra (vagy a feje búbjára) épp csak súroló találat kevésbé repíti el, mint a telibe
+    const h = at === undefined ? null : Math.max(0, Math.min(1, (this.y - at) / this.height)), f = h === null ? 1 : h < 0.3 ? 0.5 : h > 0.93 ? 0.7 : 1;
+    this.knockback(kx * f + this.vx * 0.3, ky * f, stun * f, h, Math.sign(kx) || undefined);
     this.hitFlash = P.HIT_FLASH;
     this.hp -= dmg;
     if (this.hp <= 0) this.die();
@@ -300,9 +314,10 @@ export class Player {
   gripping = false;
 
   /** Lökés vagy találat: a lendület felülírja a mozgást, rövid ideig gyengébb az irányítás. */
-  knockback(vx: number, vy: number, stun: number) {
+  knockback(vx: number, vy: number, stun: number, h: number | null = null, dir = Math.sign(vx) || -this.facing) {
     this.vx = vx; this.vy = vy;
     this.jolts++;
+    this.hitH = h; this.hitDir = dir;
     this.lock = Math.max(this.lock, stun);
     this.pull = this.climb = null;
     this.dance = 0;

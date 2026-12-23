@@ -2,13 +2,13 @@
  *  fejjel ütni lehet), a lökés gombbal rúgni (jobb karral célozva, különben az ellenfél kapuja felé). Gól 1 pont.
  *  A Game hívja. */
 import type { Game } from './game';
-import { type Ball, bodyHit, bounceSides, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
+import { type Ball, bodyHit, bounceSides, drawBall, drawNext, drawTrail, elsewhere, newBall, pick, seg, spinBall } from './ball';
 import { Confetti } from './fx';
 import { closestSegSeg, type Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
-import { P, type Player } from './player';
+import { type Act, joy, P, type Player } from './player';
 import { collidePoint, crossT } from './pointphys';
-import { navFor, segAt } from './nav';
+import { navFor, segAt, segBelow } from './nav';
 import { ballPlay } from './plays';
 import { Ring, Sparks } from './projectiles';
 import { Rescue } from './rescue';
@@ -40,7 +40,12 @@ const DRAG = 0.999 ** 2;
 export interface Goal { x: number; y: number; side: -1 | 1; /** Melyik csapat kapuja (ide a másik rúg); egy csapatnál null: bárki. */ team: number | null }
 
 /** Látványos gólok a legjobb jelenetekhez: felirat és többletpont. */
-const TRICKS: Record<string, [string, number] | undefined> = { bicycle: ['Ollózós gól', 2], volley: ['Gól kapásból', 1.2], header: ['Fejesgól', 1.5] };
+const TRICKS: Record<string, [string, number] | undefined> = { bicycle: ['Ollózós gól', 2], volley: ['Gól kapásból', 1.2], header: ['Fejesgól', 1.5],
+  scorpion: ['Skorpiógól', 2.2], tornado: ['Pörgésből kapásgól', 1.7], rabona: ['Keresztlábas gól', 1.7], heel: ['Sarkazott gól', 1.5], dive: ['Csukafejes gól', 1.8] };
+/** Az új labda ekkora oldalirányú lendülettel (véletlenül) esik le. */
+const SERVE = 2.5;
+/** Ugyanaz a rúgás merészebb mozdulattal (csak látvány), és milyen gyakran. */
+const FLAIR: Partial<Record<Act, [Act, number]>> = { kick: ['rabona', 0.35], bicycle: ['scorpion', 0.4], volley: ['tornado', 0.5], header: ['dive', 0.5] };
 
 export class Soccer {
   goals: Goal[] = [];
@@ -239,8 +244,9 @@ export class Soccer {
     if (!b || b.dead || !p.alive || Math.hypot(b.x - p.x, (b.y - (p.y - 0.4)) * 0.8) > KICK_REACH) return false;
     let vx: number, vy: number;
     // A mozdulat attól függ, hol a labda; a rúgás ugyanaz. Előbb a láb elé (fejelésnél, ollózásnál a fej fölé) kerül, hogy ne a testen át repüljön
-    // A földön állva, ha a labda mögötte van, megfordul, és arra rúgja
-    if (p.grounded && !p.aiming && (b.x - p.x) * p.facing < -0.05) p.facing = p.facing > 0 ? -1 : 1;
+    // A földön állva, ha a labda mögötte van, megfordul, és arra rúgja (vagy sarkazza)
+    let turned = false;
+    if (p.grounded && !p.aiming && (b.x - p.x) * p.facing < -0.05) { p.facing = p.facing > 0 ? -1 : 1; turned = true; }
     const h = p.y - b.y, ahead = (b.x - p.x) * p.facing, dir = Math.sign(p.aiming ? p.aimX : 0) || p.facing;
     // Célozva a háta mögé eső labdát a feje fölött emeli át
     const behind = (b.x - p.x) * dir < -0.05;
@@ -261,7 +267,8 @@ export class Soccer {
     b.from = p; b.at = g.time;
     this.lastTouch = { t: g.time, x: b.x, y: b.y };
     this.touched.set(p, g.time + KICK_FREE); this.wasX.set(p, p.x);
-    p.act(how); this.lastTouch.how = how;
+    const [bold, often] = FLAIR[how]!, trick: Act = how === 'kick' && turned && Math.random() < 0.6 ? 'heel' : (bold !== 'dive' || !p.grounded) && Math.random() < often ? bold : how;
+    p.act(trick); this.lastTouch.how = trick;
     g.effects.push(new Ring(b.x, b.y, '#ffffff'));
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
     return true;
@@ -319,17 +326,17 @@ export class Soccer {
     g.effects.push(new Sparks(x, y, c, 50, 12, 0.7), new Sparks(x, y, '#ffffff', 20, 8, 0.5), new Ring(x, y, c), new Confetti(o.x, y, 45, 11, 2.2));
     g.addShake(0.4);
     sfx.score(((x / g.world.W) * 2 - 1) * 0.8);
-    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(0.6, 0.6, 250); if (s.p === by) s.p.act('cheer'); }
+    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(0.6, 0.6, 250); if (s.p === by) s.p.act(joy(s.p)); }
     this.ball!.dead = true;
     this.next(RESET);
   }
 
   /** Mikor és hova jön új labda. */
-  private next(wait: number) { this.nextAt = this.g.time + wait; this.start = pick(this.starts); }
+  private next(wait: number) { this.nextAt = this.g.time + wait; this.start = elsewhere(this.starts, this.start); }
   private reset() { this.ball = null; this.next(LOST); }
 
   /** Új labda a kezdőpont fölül leesik. */
-  private spawnBall() { this.ball = newBall(this.start.x, this.start.y, this.g.time); sfx.respawn(0); }
+  private spawnBall() { this.ball = newBall(this.start.x, this.start.y, this.g.time); this.ball.px += (Math.random() - 0.5) * SERVE / 30; sfx.respawn(0); }
 
   /** A gépi játékos célja: a labdához legközelebbi társ a labda mögé megy (onnan a kapu felé rúg), a többi védekezik
    *  (a labda és a saját kapu közé). */
@@ -339,12 +346,15 @@ export class Soccer {
     const mates = g.players.filter((s) => s.p.alive && s.p.team === p.team).map((s) => s.p);
     const closest = mates.sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
     const own = this.goals.find((o) => o.team === p.team);
-    // Védő: a saját kapu előtt, a kapu talaján, a labda felé eltolva
     if (closest !== p && own) {
+      // Ha a labda messze van a saját kaputól, feljebb jön, kicsit a labda mögé (a lepattanóért)
+      const up = b.x + (own.x - b.x) * 0.35, at = segBelow(g.world, up, b.y - 1);
+      if (Math.abs(b.x - own.x) > 8 && at >= 0 && !this.rescue.inPit(up)) return { x: up, y: World.yAt(navFor(g.world).segs[at], up) };
+      // Védő: a saját kapu előtt, a kapu talaján, a labda felé eltolva
       const s = navFor(g.world).segs[segAt(g.world, own.x, own.y)], x = (b.x + own.x) / 2;
       return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.4, Math.min(Math.max(s.ax, s.bx) - 0.4, x)) : x, y: own.y };
     }
-    return { x: b.x - dir * 0.5, y: b.y + BALL_R };
+    return this.rescue.out(b.x) ?? { x: b.x - dir * 0.5, y: b.y + BALL_R };
   }
 
   /** Rúgjon-e most a gépi játékos: közel a labda, és a kapu felé néz (nem rögtön: közben vezeti, így van idő közbelépni). */

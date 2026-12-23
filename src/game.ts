@@ -951,7 +951,7 @@ export class Game {
           if (q.windup > 0 && q.facing !== p.facing) { q.windup = 0; this.clash(p, q, '#e4e8f4', 7); sfx.clash(this.pan(p.x)); continue; }
           if (q.invuln > 0) continue;
           this.credit(q, p, 'sword');
-          if (q.hurt(SWORD.DMG, p.facing * SWORD.VX, -SWORD.VY, 0.3)) this.heavyHit(q, '#cfe8ff', 0.05);
+          if (q.hurt(SWORD.DMG, p.facing * SWORD.VX, -SWORD.VY, 0.3, Math.max(q.y - q.height * 0.9, Math.min(q.y - q.height * 0.35, p.y - 0.7 + ay * 0.5)))) this.heavyHit(q, '#cfe8ff', 0.05);
           sfx.swordHit(this.pan(q.x));
           this.effects.push(new Sparks(q.x, q.y - 0.6, '#cfe8ff', 10, 6));
           b.src.rumble?.(1, 1, 300);
@@ -996,7 +996,7 @@ export class Game {
       }
       if (Math.abs(dx) < 0.6 && top < p.y + 0.1 && q.y > p.y - 1.4) {
         this.credit(q, p, 'hammer');
-        if (q.hurt(HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4)) this.heavyHit(q, '#e4e8f4', 0.08);
+        if (q.hurt(HAMMER.DMG, (Math.sign(q.x - p.x) || f) * HAMMER.VX, -HAMMER.VY, 0.4, q.y - q.height * 0.9)) this.heavyHit(q, '#e4e8f4', 0.08);
         sfx.swordHit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.5, q.color, 10, 7));
         b.src.rumble?.(1, 1, 300);
@@ -1152,13 +1152,13 @@ export class Game {
       const v = Math.hypot(sh.vx, sh.vy) || 1, dx = sh.vx / v, dy = sh.vy / v;
       if (sh.kind === 'snowball') { sfx.snowHit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, '#ffffff', 10, 4)); }
       else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5), new Impact(sh.x, sh.y, q.color, 0.5)); }
-      if (sh.kind === 'bullet') q.hurt(34, dx * 5, dy * 5 - 2, 0.12);
-      else if (sh.kind === 'pellet') q.hurt(PELLET * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 3.5)), dx * 4.5, dy * 4.5 - 2, 0.15);
+      if (sh.kind === 'bullet') q.hurt(34, dx * 5, dy * 5 - 2, 0.12, sh.y);
+      else if (sh.kind === 'pellet') q.hurt(PELLET * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 3.5)), dx * 4.5, dy * 4.5 - 2, 0.15, sh.y);
       else {
         // Hógolyó: alig sebez (hógolyócsatában semennyit), inkább lök; minden találat jobban átfagyaszt, így egyre messzebbre repít
         const k = Math.min(2, 0.5 + 0.25 * q.frost);
         q.frost += 1;
-        q.hurt(this.kind === 'snow' ? 0 : SNOW_DMG, dx * 9 * k, -4 * k, 0.35);
+        q.hurt(this.kind === 'snow' ? 0 : SNOW_DMG, dx * 9 * k, -4 * k, 0.35, sh.y);
       }
       this.slotOf(q).src.rumble?.(0.5, 0.6, 120);
     }
@@ -1194,7 +1194,7 @@ export class Game {
       for (const q of b.update(this.world, dt, this.targetsFor(b.owner))) {
         this.credit(q, b.owner, 'boomerang');
         const v = Math.hypot(b.vx, b.vy) || 1;
-        q.hurt(BOOM_DMG, (b.vx / v) * 6, -3.5, 0.25);
+        q.hurt(BOOM_DMG, (b.vx / v) * 6, -3.5, 0.25, b.y);
         sfx.hit(this.pan(q.x));
         this.effects.push(new Sparks(q.x, q.y - 0.6, '#ffa040', 8, 5));
         this.slotOf(q).src.rumble?.(0.6, 0.6, 150);
@@ -1216,7 +1216,7 @@ export class Game {
       if (t.loot) { this.grabLoot(t); continue; }
       if (!q) continue;
       this.credit(q, t.owner, 'toss');
-      q.hurt(TOSS.DMG, Math.sign(q.x - t.x || 1) * TOSS.VX, -TOSS.VY, 0.35);
+      q.hurt(TOSS.DMG, Math.sign(q.x - t.x || 1) * TOSS.VX, -TOSS.VY, 0.35, t.y);
       sfx.hit(this.pan(q.x));
       this.effects.push(new Sparks(t.x, t.y, '#ffffff', 6, 5));
       this.slotOf(q).src.rumble?.(0.6, 0.5, 150);
@@ -1590,7 +1590,7 @@ export class Game {
         }
         if (hit.shield > 0) { dx = -dx; dy = -dy; shooter = skip = hit; sfx.bounce(this.pan(x)); continue; }
         this.credit(hit, shooter, 'laser');
-        hit.hurt(LASER.DMG, dx * LASER.KB, dy * LASER.KB - 3, 0.25);
+        hit.hurt(LASER.DMG, dx * LASER.KB, dy * LASER.KB - 3, 0.25, y);
         sfx.hit(this.pan(x));
         this.effects.push(new Sparks(x, y, hit.color, 10, 6, 0.3));
         this.slotOf(hit).src.rumble?.(0.8, 0.8, 200);
@@ -1623,7 +1623,7 @@ export class Game {
       if (meet) { this.clash(p, q, '#ff5050', 9); sfx.trip(this.pan(p.x)); continue; }
       if (this.bounceOff(q, p)) continue;
       this.credit(q, p, 'glove');
-      if (q.hurt(GLOVE.DMG, p.facing * GLOVE.VX * (1 + 0.15 * q.frost), -GLOVE.VY, GLOVE.STUN)) this.heavyHit(q, '#ff5050', 0.07);
+      if (q.hurt(GLOVE.DMG, p.facing * GLOVE.VX * (1 + 0.15 * q.frost), -GLOVE.VY, GLOVE.STUN, Math.max(q.y - q.height * 0.9, Math.min(q.y - q.height * 0.35, p.y - 0.72)))) this.heavyHit(q, '#ff5050', 0.07);
       sfx.hit(this.pan(q.x));
       this.addShake(0.3);
       this.effects.push(new Sparks(q.x - p.facing * 0.1, q.y - 0.7, '#ff5050', 10, 7, 0.3));
@@ -1687,7 +1687,7 @@ export class Game {
       if (this.bounceOff(q, p)) { hit = true; continue; }
       this.credit(q, p, 'push');
       const f = 1 + 0.15 * q.frost;   // a fagyott játékost könnyebb lelökni
-      q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN);
+      q.knockback(p.facing * PUSH.VX * f, -PUSH.VY * f, PUSH.STUN, 0.65);
       if (!p.robot) this.disarm(q);   // a robot lökése nem üti ki a fegyvert (csak a játékosoké)
       b.src.rumble?.(0.7, 0.5, 180);
       hit = true;

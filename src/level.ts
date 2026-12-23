@@ -5,7 +5,7 @@ import { PRESETS } from './presets';
 export type SegKind = 'solid' | 'oneway' | 'spring';
 
 /** Szakasz a vetített kép arányában (0..1) megadott koordinátákkal. */
-export interface Seg { a: Vec; b: Vec; kind: SegKind; /** Véletlen generált (nem valódi bútor): a játékban jól látszik. */ gen?: boolean }
+export interface Seg { a: Vec; b: Vec; kind: SegKind; /** Véletlen generált (nem valódi bútor): a játékban jól látszik. */ gen?: boolean; /** Kosárlabdában ezen áll az egyik palánk (0: a bal, 1: a jobb végén). */ hoop?: number }
 
 export interface Level {
   segs: Seg[];

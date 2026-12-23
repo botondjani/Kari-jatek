@@ -67,6 +67,7 @@ export class Potato {
       if (p === h || !p.alive || p.invuln > 0 || (this.from?.p === p && g.time < this.from.until)) continue;
       if (Math.abs(p.x - h.x) > TOUCH.DX || Math.abs(p.y - h.y) > TOUCH.DY) continue;
       this.give(p, h);
+      h.act(Math.random() < 0.5 ? 'back' : 'twirl');
       sfx.catch(pan(p.x));
       src.rumble?.(0.5, 0.6, 150);
       break;

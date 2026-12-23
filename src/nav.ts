@@ -4,9 +4,10 @@ import { Player } from './player';
 import { World, type WSeg } from './world';
 
 /** dur: meddig nyomja az irányt (ha nem commit); delay: mikor ugrik (nekifutás); wall: falugrás (falhoz érve újra ugrik,
- *  utána +1: tovább a fal elől, pl. két fal közt felfelé; -1: vissza a fal felé, fel a tetejére). */
-export interface Plan { dir: number; jump: boolean; commit: boolean; drop: boolean; dur?: number; delay?: number; wall?: number }
-/** Falugrásos terv állapota (melyik falról rugaszkodott el utoljára). */
+ *  utána +1: tovább a fal elől, pl. két fal közt felfelé; -1: vissza a fal felé, fel a tetejére); spring: ráugrik az
+ *  ugródeszkára, és a felpattanás után ennyi ideig nyomja az irányt. */
+export interface Plan { dir: number; jump: boolean; commit: boolean; drop: boolean; dur?: number; delay?: number; wall?: number; spring?: number }
+/** Falugrásos terv állapota (melyik falról rugaszkodott el utoljára; ugródeszkánál: mióta pattant fel). */
 export interface PlanState { side: number }
 export interface Edge { from: number; to: number; x: number; plan: Plan; t: number; lx: number }
 export interface Outcome { dead: boolean; t: number; x: number; y: number; grounded: boolean; seg: number }
@@ -23,6 +24,10 @@ export function ctrl(pl: Plan, t: number, p: Player, st: PlanState = { side: 0 }
       moveX: touching ? -p.wallDir : st.side ? st.side * pl.wall : pl.dir, moveY: 0,
       jump: t < HOLD || holding || (touching && !(p as any).prevJump && t > 0.1),
     };
+  }
+  if (pl.spring) {
+    if (st.side || (t > 0.1 && !p.grounded && p.jumpKind === 3)) st.side += DT;
+    return { moveX: st.side && st.side <= pl.spring ? pl.dir : 0, moveY: 0, jump: !st.side && t >= DT && t < 4 * DT };
   }
   let jump = holding && t < HOLD;
   const d = pl.delay ?? DT;
@@ -55,9 +60,9 @@ export function segBelow(w: World, x: number, y: number) {
 
 export function simulate(p: Player, pl: Plan, w: World, horizon = 1.8, segs = walkSegs(w)): Outcome {
   const q: Player = Object.assign(Object.create(Player.prototype), p);
-  const input = pl.commit ? 1.0 : pl.dur ?? 0.4, st = { side: 0 };
+  const input = pl.commit || pl.spring ? 1.0 : pl.dur ?? 0.4, st = { side: 0 };
   for (let t = 0; t < horizon; t += DT) {
-    q.update({ ...NO_CONTROLS, ...ctrl(pl, t, pl.wall ? q : p, st) }, w, DT);
+    q.update({ ...NO_CONTROLS, ...ctrl(pl, t, pl.wall || pl.spring ? q : p, st) }, w, DT);
     if (!q.alive) return { dead: true, t, x: q.x, y: q.y, grounded: false, seg: -1 };
     if (t > input && q.grounded) return { dead: false, t, x: q.x, y: q.y, grounded: true, seg: segAt(w, q.x, q.y, segs) };
   }
@@ -74,6 +79,8 @@ for (const dir of [-1, 1]) for (const delay of [0.15, 0.3]) REACH_PLANS.push({ d
 // két fal közül (pl. a szekrény és a kályha közti gödörből)
 PLANS.push(...REACH_PLANS.slice(PLANS.length));
 for (const dir of [-1, 1]) for (const wall of [-1, 1]) PLANS.push({ dir, jump: true, commit: true, drop: false, wall });
+// Az ugródeszkáról kétfelé, rövidebb vagy hosszabb ívben
+for (const dir of [-1, 1]) for (const spring of [0.3, 0.5, 0.8]) PLANS.push({ dir, jump: true, commit: false, drop: false, spring });
 
 const cache = new WeakMap<World, Nav>();
 export const navFor = (w: World) => cache.get(w) ?? (cache.set(w, new Nav(w)), cache.get(w)!);
@@ -136,8 +143,8 @@ export class Nav {
     return r;
   }
 
-  /** A következő lépés a célvonal felé (Dijkstra, költség ≈ idő), null ha nincs út. */
-  next(from: number, to: number, px: number): Edge | null {
+  /** A következő lépés a célvonal felé (Dijkstra, költség ≈ idő), null ha nincs út. skip: ezt a vonalat innen most kerülje. */
+  next(from: number, to: number, px: number, skip = -1): Edge | null {
     const n = this.segs.length, dist = new Array(n).fill(Infinity), via: (Edge | null)[] = new Array(n).fill(null);
     const pos = new Array(n).fill(0);
     dist[from] = 0; pos[from] = px;
@@ -148,7 +155,8 @@ export class Nav {
       if (u < 0 || u === to) break;
       done.add(u);
       for (const e of this.edges[u]) {
-        const d = dist[u] + Math.abs(e.x - pos[u]) / 6.5 + e.t + 0.3;
+        if (u === from && e.to === skip) continue;
+        const d = dist[u] + Math.abs(e.x - pos[u]) / 6.5 + e.t + 0.3 + (e.plan.wall ? 1 : 0);   // falugrás helyett inkább az ugródeszka
         if (d < dist[e.to]) { dist[e.to] = d; via[e.to] = e; pos[e.to] = e.lx; }
       }
     }

@@ -85,7 +85,8 @@ export class Paint {
     const m = Math.hypot(ax, ay); ax /= m; ay /= m;
     this.flying = { ...this.hold(p), vx: ax * THROW.V + p.vx * 0.3, vy: ay * THROW.V, by: p };
     this.carrier = null; p.carry = null;
-    p.act('shoot');
+    const r = Math.random();
+    p.act(r < 0.35 ? 'shoot' : r < 0.65 ? 'back' : !p.grounded && r < 0.85 ? 'salto' : 'twirl');
     sfx.throw(this.pan(p.x));
   }
 

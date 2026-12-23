@@ -9,7 +9,7 @@ import { renderSVG } from 'uqr';
 import { addWins, esc, gameLabel, GAMES, Lobby, type Pick, wins } from './lobby';
 import { initLights, lightCount, lightsSupported, requestLights } from './lights';
 import { Player } from './player';
-import { drawFigure, IDLE } from './render';
+import { drawFigure, Flow, IDLE } from './render';
 import { PhoneHost } from './phonehost';
 import { Podium } from './podium';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
@@ -184,6 +184,7 @@ function startPractice() {
 function openCup() {
   if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = new Cup(lobby.cupRounds);
   cup.enroll(lobby.roster);
+  if (!cup.done.length) dancers = [];
   const c = cup, last = c.done.at(-1), top = Math.max(1, ...c.members.map((m) => m.total)), g = GAMES[c.kind];
   $('cupTitle').textContent = last ? last.title : '🏆 Kari-kupa';
   $('cupTitle').style.color = last ? last.color : '#ffd23b';
@@ -207,8 +208,38 @@ function openPodium() {
   setScreen('podium');
 }
 
+/** A felirat mellett táncoló győztesek (csapatnál mind, ugyanazt a táncot), és mióta. */
+let dancers: { name: string; color: string; flow: Flow }[] = [], dancedAt = 0, dancedT = 0;
+/** Egymás után ezeket táncolják (magasba emelt karokkal kezdik), és mennyi ideig egyet (mp). */
+const WIN_DANCES = [11, 0, 14, 4, 13, 1, 15, 3, 12, 5, 9], WIN_T = 2.4;
+
+function drawDancers() {
+  const cv = document.querySelector<HTMLCanvasElement>(`#${screen} .winners`);
+  if (!cv) return;
+  cv.hidden = !dancers.length;
+  if (cv.hidden) return;
+  const H = Math.round(innerHeight * 0.26 * devicePixelRatio), s = H * 0.52, gap = s * 1.02, W = Math.round(gap * dancers.length + s * 0.3), t = performance.now() / 1000 - dancedAt, c = cv.getContext('2d')!;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  c.clearRect(0, 0, W, H);
+  dancers.forEach((d, i) => {
+    const x = W / 2 + (i - (dancers.length - 1) / 2) * gap, y = H * 0.87;
+    c.save();
+    c.globalAlpha = 0.3; c.fillStyle = d.color;
+    c.beginPath(); c.ellipse(x, y + 0.03 * s, 0.4 * s, 0.07 * s, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+    const kind = WIN_DANCES[Math.floor(t / WIN_T) % WIN_DANCES.length];
+    drawFigure(c, x, y, s, d.color, d.flow.step({ ...IDLE, t, facing: 0, crown: true, dance: { kind, t: t % WIN_T, side: 1 } }, `${kind}`, t - dancedT));
+    if (dancers.length < 2) return;
+    c.fillStyle = d.color; c.textAlign = 'center'; c.font = `bold ${Math.round(Math.min(0.17, 1.6 / d.name.length) * s)}px system-ui, sans-serif`;
+    c.fillText(d.name, x, H * 0.985);
+  });
+  dancedT = t;
+}
+
 function showResults() {
   const r = game!.result();
+  dancers = r.rows.filter((x) => r.winners.includes(x.name) || game!.kind === 'practice').map(({ name, color }) => ({ name, color, flow: new Flow() }));
+  dancedAt = performance.now() / 1000; dancedT = 0;
   if (first) { setScreen('games'); return; }
   addWins(r.winners);
   if (cup) { cup.finish(game!); if (cup.over) openPodium(); else openCup(); return; }
@@ -429,6 +460,7 @@ function draw() {
   if (isXmas()) drawSnow(ctx, canvas.width, canvas.height, performance.now() / 1000);
   if (STEPS.includes(screen)) { lobby.render(); navs[screen]?.ensure(); }
   if (screen === 'lobby') drawRunners();
+  if (screen === 'results' || screen === 'cup') drawDancers();
   podium?.draw(ctx);
   intro?.draw(ctx, performance.now() / 1000);
   if (replay.playing) replay.render(ctx, performance.now() / 1000);

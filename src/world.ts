@@ -17,6 +17,8 @@ export interface WSeg {
   hitAt?: number;
   /** Kosárlabda-palánk, gyűrű: nem a pálya vonala, a Hoops rajzolja. */
   hoop?: boolean;
+  /** Kosárlabdában ezen áll az egyik palánk, a hosszának ennyied részénél. */
+  hoopAt?: number;
 }
 
 /**
@@ -40,7 +42,7 @@ export class World {
       const len = Math.hypot(bx - ax, by - ay) || 1;
       let nx = (by - ay) / len, ny = -(bx - ax) / len;
       if (ny > 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
-      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY, virtual: !!s.gen };
+      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY, virtual: !!s.gen, hoopAt: s.hoop };
     });
     this.spawns = level.spawns.map((p) => ({ x: p.x * this.W, y: p.y * this.H }));
   }

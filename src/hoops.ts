@@ -2,12 +2,13 @@
  *  (jobb karral célozva, különben célzássegítéssel a palánk felé), meglökve vagy elgáncsolva elejti. Dobott kosár 1,
  *  zsákolás (labdával a gyűrűhöz ugrani) 2 pont. Egyéniben bármelyik palánkba lehet dobni, két csapatnál mindkettőnek a
  *  saját palánkja van. A palánk és a gyűrű tömör: se a labda, se a játékos nem megy át rajta. A Game hívja. */
-import { type Ball, bounceSides, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
+import { type Ball, bounceSides, drawBall, drawNext, drawTrail, elsewhere, newBall, pick, seg, spinBall } from './ball';
 import { Confetti } from './fx';
 import type { Game } from './game';
 import { closestSegSeg, type Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
-import { P, type Player } from './player';
+import { type Act, DUNK_FLY, P, type Player } from './player';
+import { easeInOut, saltoE, spinPoint } from './render';
 import { collidePoint, crossT } from './pointphys';
 import { ballPlay } from './plays';
 import { Ring, Sparks } from './projectiles';
@@ -28,7 +29,26 @@ const LOST = 1;
 const THROW_V = 13, ASSIST = 13;
 /** Zsákolás: odarepülés ideje, utána ennyit lóg a gyűrűn; ilyen közelről (vízszintesen, és a talpa legfeljebb ennyivel a
  *  gyűrű alatt) magától, illetve a dobás gombbal messzebbről is. */
-const DUNK = { FLY: [0.16, 0.2, 0.26], HANG: 0.4, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
+const DUNK = { HANG: 0.4, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
+/** Az új labda ekkora oldalirányú lendülettel (véletlenül) esik le. */
+const SERVE = 2.5;
+/** A zsákolások neve a legjobb jeleneteknél. */
+const DUNKS = ['Zsákolás', 'Kétkezes zsákolás', 'Szélmalom-zsákolás', 'Zsákolás a láb alatt átvéve', '360 fokos zsákolás', 'Szaltós zsákolás'];
+/** A láb alatt átvett zsákolás útja: a repülés része, és a labda helye (előre, fel) a talpponttól. */
+const UNDER = [[0, 0.3, -0.8], [0.2, 0.44, -0.62], [0.42, 0.2, -0.3], [0.58, -0.22, -0.36], [0.74, -0.42, -0.8], [0.88, -0.12, -1.28], [1, 0.1, -1.25]];
+/** A labda helye a repülés k részénél (e: ugyanez simítva), a talpponthoz képest; x: a gyűrű felé. */
+function dunkPath(kind: number, k: number, e: number): [number, number] {
+  const up = Math.min(1, k * 2.5);
+  if (kind === 3) {
+    const i = Math.max(0, UNDER.findIndex((q) => q[0] >= k) - 1), [k0, x0, y0] = UNDER[i], [k1, x1, y1] = UNDER[i + 1], u = (k - k0) / (k1 - k0);
+    return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * u];
+  }
+  // 360: kinyújtott karral viszi körbe; szaltós: a hasához szorítja, a végén fel
+  if (kind === 4) return [0.1 + 0.36 * Math.cos(Math.PI * 2 * easeInOut(Math.min(1, k / 0.85))), -0.8 - 0.45 * k];
+  if (kind === 5) { const u = Math.max(0, (k - 0.6) / 0.4); return [0.27 - 0.17 * u, -0.62 - 0.63 * u]; }
+  const wind = kind === 2 ? Math.PI * 2 * (1 - e) : 0;
+  return [0.1 + 0.42 * Math.sin(wind), -0.75 - 0.5 * up * Math.cos(wind)];
+}
 /** A palánk véletlenszerűen választott helye ennyivel lehet rosszabb a legjobbnál. */
 const VARY = 3;
 /** A két palánk legalább ilyen messze van egymástól. */
@@ -44,6 +64,7 @@ export class Hoops {
   ball: HeldBall | null = null;
   /** Folyamatban lévő zsákolás. */
   dunk: { p: Player; o: Hoop; kind: number; t: number; x: number; y: number; jolts: number; done: boolean } | null = null;
+  private lastKind = -1;
   private nextAt = 3;
   /** Az utolsó dobás helye és ideje (a visszajátszáshoz). */
   private shot = { t: 0, x: 0, y: 0 };
@@ -62,8 +83,12 @@ export class Hoops {
   constructor(private g: Game) {
     const w = g.world;
     this.base = { segs: [...w.segs] };
-    // A két oldal jelöltjei közül olyan párt választ, amelyik nagyjából egyforma messze van a középtől
-    const [L, R] = [this.place(-1), this.place(1)], pairs = L.flatMap((l) => R.filter((r) => r.o.x - l.o.x > APART).map((r) => ({ o: [l.o, r.o], sc: l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
+    // Ha a pályán ki van jelölve a palánkok helye, ott állnak; különben a két oldal jelöltjei közül olyan párt választ,
+    // amelyik nagyjából egyforma messze van a középtől
+    const fix = (side: -1 | 1) => w.segs.filter((s) => s.walkable && s.hoopAt !== undefined).map((s) => ({ s, x: Math.max(BOARD.DX + 0.25, Math.min(w.W - BOARD.DX - 0.25, Math.min(s.ax, s.bx) + Math.abs(s.bx - s.ax) * s.hoopAt!)) })).filter((q) => (q.x - w.W / 2) * side > 0)
+      .map(({ s, x }) => ({ o: { x, y: World.yAt(s, x) - RIM.H[0], side, attacker: null, hitAt: -9, power: 0 } as Hoop, sc: 0 })).slice(0, 1);
+    const spots = (side: -1 | 1) => { const f = fix(side); return f.length ? f : this.place(side); };
+    const [L, R] = [spots(-1), spots(1)], pairs = L.flatMap((l) => R.filter((r) => r.o.x - l.o.x > APART).map((r) => ({ o: [l.o, r.o], sc: l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
     if (!pairs.length) pairs.push({ o: [L[0].o, R[0].o], sc: 0 });
     const most = Math.max(...pairs.map((q) => q.sc));
     this.hoops = pick(pairs.filter((q) => q.sc > most - VARY)).o;
@@ -220,36 +245,40 @@ export class Hoops {
   private tryDunk(p: Player, dx: number, dy: number): boolean {
     const o = this.hoops.find((q) => (q.attacker === null || q.attacker === p.team) && Math.abs(p.x - q.x + q.side * 0.25) < dx && (p.x - q.x) * q.side < BOARD.DX - 0.1 && p.y - q.y < dy && p.y > q.y - 1.4);
     if (!o || this.dunk || this.wall(p.x, p.y - 0.8, o.x - o.side * RIM.HW, o.y - 0.3)) return false;
-    this.dunk = { p, o, kind: Math.floor(Math.random() * 3), t: 0, x: p.x, y: p.y, jolts: p.jolts, done: false };
+    // Mindig más zsákolás jön, mint legutóbb; kétszer olyan gyakran a merészebbek közül
+    const kinds = [0, 1, 2, 3, 3, 4, 4, 5, 5].filter((k) => k !== this.lastKind), kind = this.lastKind = kinds[Math.floor(Math.random() * kinds.length)];
+    this.dunk = { p, o, kind, t: 0, x: p.x, y: p.y, jolts: p.jolts, done: false };
     p.facing = o.side;
-    p.act((['dunk0', 'dunk1', 'dunk2'] as const)[this.dunk.kind]);
+    p.act(`dunk${kind}` as Act);
     sfx.whoosh(((o.x / this.g.world.W) * 2 - 1) * 0.8);
     return true;
   }
 
   /** A zsákoló a gyűrűhöz repül, beleveri a labdát, egy pillanatig lóg a gyűrűn, aztán leugrik. Közben meg lehet lökni. */
   private dunkStep(dt: number) {
-    const d = this.dunk!, { p, o } = d, b = this.ball, fly = DUNK.FLY[d.kind];
+    const d = this.dunk!, { p, o } = d, b = this.ball, fly = DUNK_FLY[d.kind];
     d.t += dt;
     if (!p.alive || p.jolts !== d.jolts || p.down > 0 || (!d.done && b?.holder !== p)) { this.dunk = null; p.carry = null; p.stopAct(); if (!d.done) this.drop(p); return; }
     const k = Math.min(1, d.t / fly), e = k * k * (3 - 2 * k), hx = o.x - o.side * (RIM.HW + 0.14), hy = o.y + 1.1 * p.mods.scale;
     // Ívben a gyűrű elé; lógva kicsit leng
     p.x = d.x + (hx - d.x) * e + (d.done ? -o.side * 0.05 * Math.sin((d.t - fly) * 12) : 0);
-    p.y = d.y + (hy - d.y) * e - Math.sin(Math.PI * k) * 0.55;
+    p.y = d.y + (hy - d.y) * e - Math.sin(Math.PI * k) * (d.kind > 2 ? 0.85 : 0.55);
     p.vx = 0; p.vy = 0; p.grounded = false; p.facing = o.side;
     if (!d.done && b) {
-      // A labda a magasban, aztán a gyűrűbe csap
-      const s = p.mods.scale, wind = d.kind === 2 ? Math.PI * 2 * (1 - e) : 0, up = Math.min(1, k * 2.5), down = Math.max(0, (k - 0.7) / 0.3);
-      const ax = p.x + o.side * (0.1 + 0.42 * Math.sin(wind)) * s, ay = p.y - (0.75 + (0.5 * up) * Math.cos(wind)) * s;
+      // A labda a zsákolás útján a magasba, aztán a gyűrűbe csap (szaltónál a testtel együtt fordul)
+      const s = p.mods.scale, down = Math.max(0, (k - 0.7) / 0.3), at = dunkPath(d.kind, k, e);
+      const [lx, ly] = d.kind === 5 ? spinPoint(o.side * at[0], at[1], o.side * Math.PI * 2 * saltoE(k)) : [o.side * at[0], at[1]];
+      const ax = p.x + lx * s, ay = p.y + ly * s;
       b.px = p.x; b.py = p.y; b.x = ax + (o.x - ax) * down; b.y = ay + (o.y - 0.1 - ay) * down;
       b.trail.splice(0, 2); b.trail.push(b.x, b.y);
-      p.carry = { x: b.x - p.x, y: b.y - p.y, two: d.kind === 1 };
+      // A kéz a test forgatása előtti helyen fogja
+      p.carry = d.kind === 5 && saltoE(k) < 1 ? { x: o.side * at[0] * s, y: at[1] * s, two: true } : { x: b.x - p.x, y: b.y - p.y, two: d.kind === 1 || d.kind === 5, other: d.kind === 3 && k > 0.45 };
       if (k >= 1) {
         d.done = true; b.holder = null; b.x = o.x; b.y = o.y + 0.05; b.px = b.x; b.py = b.y - 14 * dt;
         this.score(o, p.team, 2, p, true);
       }
     } else {
-      p.carry = { x: o.x - o.side * RIM.HW - p.x, y: o.y - p.y, two: d.kind === 1 };
+      p.carry = { x: o.x - o.side * RIM.HW - p.x, y: o.y - p.y, two: d.kind === 1 || d.kind === 5, other: d.kind === 3 };
       if (d.t > fly + DUNK.HANG) { this.dunk = null; p.carry = null; p.vx = -o.side * 1.5; }
     }
   }
@@ -320,7 +349,7 @@ export class Hoops {
     g.addScore(team, n);
     g.lastScore = { t: g.time, x, y };
     const far = Math.abs(this.shot.x - x) > 6;
-    g.plays.push(dunk ? ballPlay(g, 'Zsákolás', 6, x, y, by) : ballPlay(g, far ? 'Távoli kosár' : 'Kosár', far ? 3.4 : 2.8, x, y, by, this.shot));
+    g.plays.push(dunk ? ballPlay(g, DUNKS[this.dunk?.kind ?? 0], 6 + ((this.dunk?.kind ?? 0) > 2 ? 0.8 : 0), x, y, by) : ballPlay(g, far ? 'Távoli kosár' : 'Kosár', far ? 3.4 : 2.8, x, y, by, this.shot));
     const c = g.teamColor(team);
     o.hitAt = g.time; o.power = dunk ? 1 : 0.35;
     // Felirat nincs: a zsákolás nagyot szól (rázkódás, konfetti), a dobott kosár csak egy kis szikra
@@ -336,14 +365,14 @@ export class Hoops {
   }
 
   /** Mikor és hova jön új labda. */
-  private next(wait: number) { this.nextAt = this.g.time + wait; this.start = pick(this.starts); }
+  private next(wait: number) { this.nextAt = this.g.time + wait; this.start = elsewhere(this.starts, this.start); }
   private reset() { this.ball = null; this.next(LOST); }
 
   /** Új labda a kezdőpont fölül leesik; to: rögtön valaki kezében (bemutató). */
   spawnBall(to: Player | null = null) {
     const at = to ? { x: to.x, y: to.y - 0.6 } : this.start;
     this.ball = Object.assign(newBall(at.x, at.y, this.g.time), { holder: to });
-    if (to) { this.ball.px = to.x; this.ball.py = to.y; this.ball.from = to; } else sfx.respawn(0);
+    if (to) { this.ball.px = to.x; this.ball.py = to.y; this.ball.from = to; } else { this.ball.px += (Math.random() - 0.5) * SERVE / 30; sfx.respawn(0); }
   }
 
   /** A gépi játékos célja: labdával a palánk elé, különben a labda (vagy aki viszi). Ha épp nincs labda, ahová jön. */
@@ -352,14 +381,20 @@ export class Hoops {
     if (!b || b.dead) return { x: this.start.x, y: this.start.y + 1.6 };
     if (b.holder === p) {
       const t = this.hoops.filter((o) => o.attacker === null || o.attacker === p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
-      return { x: t.x - t.side * 0.6, y: floorUnder(this.g.world, t) };   // a palánk alá (közben, ha elég közel ér, dob)
+      return this.under(t, 0.6);   // a palánk alá (közben, ha elég közel ér, dob)
     }
     if (b.holder && !this.g.isEnemy(p, b.holder)) {
       // A társánál van: a palánk felé fut, a lepattanóhoz
       const t = this.hoops.find((o) => o.attacker === p.team) ?? this.nearest(p.x);
-      return { x: t.x - t.side * 2, y: floorUnder(this.g.world, t) };
+      return this.under(t, 2);
     }
-    return b.holder ? { x: b.holder.x, y: b.holder.y } : { x: b.x, y: b.y };
+    return b.holder ? { x: b.holder.x, y: b.holder.y } : this.rescue.out(b.x) ?? { x: b.x, y: b.y };
+  }
+
+  /** A palánk elé d távolságra, de a palánk talajáról nem lelógva. */
+  private under(o: Hoop, d: number): Vec {
+    const y = floorUnder(this.g.world, o), s = this.g.world.segs.find((q) => q.walkable && Math.min(q.ax, q.bx) <= o.x && Math.max(q.ax, q.bx) >= o.x && Math.abs(World.yAt(q, o.x) - y) < 0.01), x = o.x - o.side * d;
+    return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.2, Math.min(Math.max(s.ax, s.bx) - 0.2, x)) : x, y };
   }
 
   /** A gépi játékos dobjon-e most (a palánk felé néz, elég közel van, és van szabad ív). */
@@ -370,7 +405,7 @@ export class Hoops {
   /** Van-e a legközelebbi palánkja előtt talaj, ahonnan a gépi játékos zsákolni tud. */
   dunkSpot(p: Player) {
     const t = this.hoops.filter((o) => o.attacker === null || o.attacker === p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
-    const x = t.x - t.side * 1.1, d = floorUnder(this.g.world, { x, y: t.y }) - t.y;
+    const x = t.x - t.side * 0.7, d = floorUnder(this.g.world, { x, y: t.y }) - t.y;
     return d > 2 && d < 3.05;
   }
   /** Felugorhat-e innen a gépi játékos zsákolni (a palánk talaján, előtte áll). */
@@ -419,7 +454,10 @@ export class Hoops {
       if (o.attacker !== null) {
         ctx.shadowBlur = 0; ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.font = `bold ${Math.round(ppu * 0.26)}px system-ui, sans-serif`;
-        ctx.fillText(`${TEAM_NAMES[o.attacker]} ide dob`, X(0.2), Y(-BOARD.TOP - 0.35));
+        // A palánk fölött; ha ott a kijelző (óra, állás) van, a palánk mellett, a pálya felé
+        const beside = o.y - BOARD.TOP < 1.5 && o.x < 8;
+        if (beside) ctx.textAlign = o.side < 0 ? 'left' : 'right';
+        ctx.fillText(`${TEAM_NAMES[o.attacker]} ide dob`, X(beside ? 0.25 : 0.2), Y(-BOARD.TOP + (beside ? 0.35 : -0.35)));
       }
     }
     ctx.restore();

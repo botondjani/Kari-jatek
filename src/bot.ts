@@ -7,6 +7,7 @@
 import type { Game } from './game';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import type { Player } from './player';
+import { Rescue } from './rescue';
 import type { WeaponKind } from './weapons';
 import type { Crate } from './crate';
 import { crossT } from './pointphys';
@@ -47,7 +48,10 @@ export class Bot implements InputSource {
 
   /** Mióta áll egy helyben (a hely és az idő), és hova sétál, ha már túl régóta. */
   private rest = { x: 0, y: 0, at: 0 };
-  private roam = { x: 0, y: 0, until: 0 };
+  private roam = { x: 0, y: 0, until: 0, /** Hol volt a célja, amikor elindult. */ gx: 0, gy: 0 };
+  /** Melyik vonalról melyikre próbál átjutni, mióta; és amelyik nem ment, azt egy darabig kerüli. */
+  private leg = { from: -1, to: -1, at: 0 };
+  private skip = { from: -1, to: -1, until: 0 };
 
   /** skill 0..1; crates: keresi-e a ládákat (a Hordák robotjai nem). */
   constructor(readonly id: string, private skill = 0.8, private crates = true) {
@@ -67,7 +71,7 @@ export class Bot implements InputSource {
     this.c = { ...NO_CONTROLS }; this.plan = { dir: 0, jump: false, commit: false, drop: false }; this.planT = 0; this.nextThink = 0;
     this.target = null; this.chasing = null; this.seenAt = Infinity; this.errUntil = 0; this.shots = 0; this.restUntil = 0; this.lastAmmo = 0; this.edge = null;
     this.seen.on = null; this.closeAt = Infinity;
-    this.rest = { x: 0, y: 0, at: 0 }; this.roam.until = 0; this.dunkUntil = 0;
+    this.rest = { x: 0, y: 0, at: 0 }; this.roam.until = 0; this.dunkUntil = 0; this.leg.to = -1; this.skip.until = 0; this.downAt = this.lowAt = Infinity;
   }
   active() { return true; }
 
@@ -93,6 +97,7 @@ export class Bot implements InputSource {
     c.slide = false; c.fire = false; c.aimX = 0; c.aimY = 0;
 
     const dist = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) * 1.4);
+    for (const { p: q } of g.players) if (q.grounded) this.foot.set(q, { x: q.x, y: q.y });
     const enemy = this.pickTarget(dist);
 
     // Cél: ellenfél (fegyvertől függő távolságban) vagy láda; gránát elől menekül
@@ -100,7 +105,11 @@ export class Bot implements InputSource {
     if (enemy) {
       // Lőfegyverrel távolságot tart, de csak ha onnan látja is (különben közelebb megy)
       const keep = !clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6) ? 0 : p.weapon === 'pistol' || p.weapon === 'laser' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'hook' ? 5 : p.weapon === 'shotgun' ? 2 : 0;
-      gx = enemy.x + Math.sign(p.x - enemy.x || 1) * keep; gy = enemy.y;
+      // Ha épp a levegőben van, oda megy, ahonnan elugrott (különben a gödör fölött átugró után a gödörbe vetné magát)
+      const at = enemy.grounded ? enemy : this.foot.get(enemy) ?? enemy;
+      gx = at.x + Math.sign(p.x - at.x || 1) * keep; gy = at.y;
+      // A távolságtartás ne vigye fal mögé, bútor belsejébe
+      if (keep && !clear(w, at.x, at.y - 0.5, gx, at.y - 0.5)) gx = at.x;
     }
     // Játékmód célja: király-zóna, zászló
     const carrying = g.flags.find((f) => f.carrier === p);
@@ -127,6 +136,7 @@ export class Bot implements InputSource {
     const crate = !this.crates || carrying ? undefined : g.crates.filter((k) => !k.gone && k.age > 0 && this.mayChase(k)).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
     this.chasing = crate && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7) ? crate : null;
     if (this.chasing) { gx = this.chasing.cx; gy = this.chasing.y; }
+    [gx, gy] = this.outOfPit(gx, gy, p.x);
     [gx, gy] = this.keepMoving(gx, gy);
     // Láva: a cél a láva fölött legyen
     if (g.lava && gy > g.lava.y - 1.5) [gx, gy] = this.aboveLava(g.lava.y - 1.5);
@@ -216,6 +226,24 @@ export class Bot implements InputSource {
     return !!t && Math.hypot(t.x - q.x, t.y - q.y) < Math.hypot(t.x - p.x, t.y - p.y) && Math.random() < 0.2;
   }
 
+  /** A két bútor közti mély gödörbe nem megy le rögtön senki után: a peremen várja, amíg kijön; ha ő van lent, pár másodperc után kijön. */
+  private outOfPit(gx: number, gy: number, x: number): [number, number] {
+    const g = this.game!, p = this.p;
+    if (!pits.has(g.world)) pits.set(g.world, new Rescue(g.world, [], 26));
+    const pit = pits.get(g.world)!, goal = pit.rim(gx, gy, x), me = pit.rim(p.x, p.y, this.away || (this.away = Math.random() < 0.5 ? -99 : 99));
+    if (!me && p.grounded) this.downAt = Infinity; else if (me && this.downAt === Infinity) this.downAt = g.time;
+    if (!goal) { this.lowAt = Infinity; return [gx, gy]; }
+    if (this.lowAt === Infinity) this.lowAt = g.time;
+    // Lent: harcol egy kicsit, aztán a trambulinnal kiugrik; fent: csak akkor megy le, ha a célja már régóta ott van
+    const out = me ? (g.time - this.downAt > 2.5 ? me : null) : g.time - this.lowAt < 4 ? goal : null;
+    if (!me && !out) this.away = 0;
+    return out ? [out.x, out.y] : [gx, gy];
+  }
+  /** Mióta van lent a gödörben ő, illetve a célja; és merre fog kijönni. */
+  private downAt = Infinity;
+  private lowAt = Infinity;
+  private away = 0;
+
   /** Ne álldogáljon: ha már jó helyen van, ott járkál; ha elakadt, elindul valahova máshova, és onnan próbálja újra. */
   private keepMoving(gx: number, gy: number): [number, number] {
     const g = this.game!, p = this.p, r = this.rest, now = g.time;
@@ -223,17 +251,31 @@ export class Bot implements InputSource {
     else if (now - r.at > 0.8 && now > this.roam.until) {
       const there = Math.hypot(gx - p.x, gy - p.y) < 1.2 && now - r.at < 2;
       if (there) {
-        const h = g.hill, x = gx + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6);
-        this.roam = { x: h ? Math.max(h.x - h.hw + 0.2, Math.min(h.x + h.hw - 0.2, x)) : x, y: gy, until: now + 0.6 };
+        const h = g.hill;
+        if (h) this.roam = { x: Math.max(h.x - h.hw + 0.2, Math.min(h.x + h.hw - 0.2, gx + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6))), y: gy, until: now + 0.6, gx, gy };
+        else this.roam = { ...this.stroll(gx, gy), until: now + 1.8, gx, gy };
       } else {
         // A saját vonalán a távolabbi vége felé sétál: onnan új nekifutással próbálja újra
         const i = segAt(g.world, p.x, p.y), s = navFor(g.world).segs[i];
         const near = s && Math.abs(p.x - s.ax) < Math.abs(p.x - s.bx) ? 0 : 1;
         const x = s ? s.ax + (s.bx - s.ax) * Math.abs(near - 0.65 - 0.25 * Math.random()) : 0;
-        this.roam = { ...(s ? { x, y: World.yAt(s, x) } : g.world.randomFloorPoint()), until: now + 0.9 };
+        this.roam = { ...(s ? { x, y: World.yAt(s, x) } : g.world.randomFloorPoint()), until: now + 0.9, gx, gy };
       }
     }
-    return now < this.roam.until ? [this.roam.x, this.roam.y] : [gx, gy];
+    const o = this.roam;
+    // Ha közben máshová kell mennie, vagy odaért, nem sétál tovább
+    if (Math.hypot(gx - o.gx, gy - o.gy) > 1.5 || (p.grounded && Math.hypot(o.x - p.x, o.y - p.y) < 0.4)) o.until = Math.min(o.until, now);
+    return now < o.until ? [o.x, o.y] : [gx, gy];
+  }
+
+  /** Várakozás közben hová sétáljon: a mostani polc egy távolabbi pontjára, vagy (ha nem a kaput, zászlót őrzi) egy szomszédosra. */
+  private stroll(gx: number, gy: number): { x: number; y: number } {
+    const g = this.game!, p = this.p, nav = navFor(g.world), i = segAt(g.world, p.x, p.y), s = nav.segs[i];
+    if (!s) return { x: gx, y: gy };
+    const lo = Math.min(s.ax, s.bx) + 0.3, hi = Math.max(s.ax, s.bx) - 0.3, out: { x: number; y: number }[] = [];
+    for (const x of [p.x - 1.4 - Math.random() * 2, p.x + 1.4 + Math.random() * 2]) { const q = Math.max(lo, Math.min(hi, x)); if (Math.abs(q - p.x) > 0.9) out.push({ x: q, y: World.yAt(s, q) }); }
+    if (!g.soccer && !g.flags.length) for (const e of nav.edges[i]) if (nav.reachable(e.to).has(i) && Math.hypot(e.lx - p.x, World.yAt(nav.segs[e.to], e.lx) - p.y) < 5 && Math.random() < 0.05) out.push({ x: e.lx, y: World.yAt(nav.segs[e.to], e.lx) });
+    return out.length ? out[Math.floor(Math.random() * out.length)] : { x: Math.abs(p.x - lo) > Math.abs(p.x - hi) ? lo : hi, y: gy };
   }
 
   /** Célzás a célpontra (minden képkockában frissül, így ugrás közben sem marad el): előretartás, ívelt dobás,
@@ -291,19 +333,27 @@ export class Bot implements InputSource {
   }
 
   private edge: Edge | null = null;
+  /** Ki hol állt utoljára a földön. */
+  private foot = new WeakMap<Player, { x: number; y: number }>();
 
   /** Útvonal: a platformgráf szerint a következő elrugaszkodási pontig, ott a kiszámolt ugrás. */
   private navigate(gx: number, gy: number) {
     const p = this.p, w = this.game!.world, nav = navFor(w);
     if (!p.grounded) {
       // Levegőben: a megkezdett ugrás célja felé kormányoz
-      if (this.edge?.plan.wall) return;   // falugrás közben nem kormányoz át
+      if (this.edge?.plan.wall || (this.edge?.plan.spring && p.vy < 2)) return;   // falugrás és felpattanás közben nem kormányoz át
       if (this.edge) { const s = nav.segs[this.edge.to]; return this.choosePlan(this.edge.lx, Math.min(s.ay, s.by), this.edge.to); }
       return this.choosePlan(gx, gy);
     }
-    this.edge = null;
     const cur = segAt(w, p.x, p.y), goal = segBelow(w, gx, gy);
-    const e = cur >= 0 && goal >= 0 && cur !== goal ? nav.next(cur, goal, p.x) : null;
+    // A megkezdett nekifutást (lelépést) végigviszi: ha közben újratervezne, a szélről folyton visszafordulna
+    if (this.edge && this.plan === this.edge.plan && cur === this.edge.from && this.planT < RUNUP) return;
+    this.edge = null;
+    const now = this.game!.time, k = this.skip;
+    const e = cur >= 0 && goal >= 0 && cur !== goal ? nav.next(cur, goal, p.x, now < k.until && k.from === cur ? k.to : -1) ?? nav.next(cur, goal, p.x) : null;
+    // Ha egy átugrás sokadszorra sem sikerül, egy ideig más úton megy
+    if (e && (this.leg.from !== e.from || this.leg.to !== e.to)) this.leg = { from: e.from, to: e.to, at: now };
+    else if (e && now - this.leg.at > 2.5) { this.skip = { from: e.from, to: e.to, until: now + 5 }; this.leg.to = -1; }
     if (!e) return this.choosePlan(gx, gy);
     if (Math.abs(p.x - e.x) > 0.3) return this.choosePlan(e.x, World.yAt(nav.segs[cur], e.x), cur, true);
     const o = simulate(p, e.plan, w);
@@ -366,6 +416,12 @@ export function ballistic(dx: number, dy: number, v: number, g: number): [number
   const th = disc < 0 ? Math.PI / 4 : Math.atan((v * v - Math.sqrt(disc)) / (g * x || 1e-6));
   return [Math.sign(dx || 1) * Math.cos(th), -Math.sin(th), disc >= 0];
 }
+
+/** Pályánként a mély gödrök. */
+const pits = new WeakMap<World, Rescue>();
+
+/** Ennyi ideig tarthat egy ugrás előtti nekifutás vagy lelépés a polcról. */
+const RUNUP = 0.7;
 
 /** Egy ládáért egyszerre legfeljebb ennyi robot megy. */
 const CHASERS = 2;
