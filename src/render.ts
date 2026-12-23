@@ -52,7 +52,11 @@ export interface Pose {
   /** Egyszeri mozdulat (rúgás, fejelés, dobás, zsákolás, öröm): hol tart (0..1) és mennyire érvényesül. */
   act?: { kind: Act; k: number; w: number };
   /** Amit a kezében tart: a fogás helye a talpponthoz képest (karaktermagasságban); two: két kézzel; other: a másik kezével. */
-  carry?: { x: number; y: number; two: boolean; other?: boolean };
+  carry?: { x: number; y: number; two: boolean; other?: boolean; rim?: boolean };
+  /** A gyűrűn lóg: mióta (mp), és mennyire húzza fel magát (0..1). */
+  grip?: { t: number; pull: number };
+  /** Vízszintes gyorsulás -1..1: induláskor előredől, fékezéskor hátradől és kitámaszt. */
+  acc?: number;
 }
 export const IDLE: Pose = { phase: 0, speed: 0, facing: 1, air: 0, slide: 0, push: 0, crouch: 0, hurt: 0, fall: 0, t: 0, aimA: null };
 
@@ -74,7 +78,8 @@ export function spinAbout(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.translate(x, cy); ctx.rotate(a); ctx.translate(-x, -cy);
 }
 /** Dőlés a csípő körül: a csípő magassága állva, és ahová dőlve süllyed (hogy fekve a test a talajon legyen). */
-const HIP = 0.455, hipAt = (a: number) => HIP - 0.28 * Math.min(1, Math.abs(a) / 1.15);
+const HIP = 0.455;
+export const hipAt = (a: number) => HIP - 0.28 * Math.min(1, Math.abs(a) / 1.15);
 /** Egy (talpponthoz mért) pont helye a dőlés után, és vissza. */
 export function leanPoint(x: number, y: number, a: number): [number, number] {
   const c = Math.cos(a), sn = Math.sin(a), yy = y + HIP;
@@ -90,16 +95,13 @@ export function spinPoint(x: number, y: number, a: number): [number, number] {
   return [x * c - yy * sn, x * sn + yy * c - SPIN_C];
 }
 
-/** Kétcsuklós végtag: a középső ízület (térd, könyök) a bend oldalára hajlik. Visszaadja az ízületet és a végpontot. */
-function limb(root: V, target: V, a: number, b: number, bend: number): [V, V] {
-  const dx = target.x - root.x, dy = target.y - root.y, base = Math.atan2(dy, dx);
-  const d = Math.min(Math.hypot(dx, dy), a + b - 1e-4);
-  const ang = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * Math.max(d, 1e-4)))));
-  const j1 = { x: root.x + Math.cos(base + ang) * a, y: root.y + Math.sin(base + ang) * a };
-  const j2 = { x: root.x + Math.cos(base - ang) * a, y: root.y + Math.sin(base - ang) * a };
-  const j = (j1.x - j2.x) * bend >= 0 ? j1 : j2;
-  const e = Math.atan2(target.y - j.y, target.x - j.x);
-  return [j, { x: j.x + Math.cos(e) * b, y: j.y + Math.sin(e) * b }];
+/** Kétcsuklós végtag: a középső ízület (térd, könyök) az (nx, ny) irány oldalára hajlik. Ha a végtag épp arra mutat, az ízület
+ *  folyamatosan fordul át a másik oldalra (mintha a tengelye körül csavarodna), nem ugrik. Visszaadja az ízületet és a végpontot. */
+function limb(root: V, target: V, a: number, b: number, nx: number, ny: number): [V, V] {
+  const dx = target.x - root.x, dy = target.y - root.y, len = Math.max(1e-4, Math.hypot(dx, dy)), ux = dx / len, uy = dy / len;
+  const d = Math.min(len, a + b - 1e-4), along = Math.max(-a, Math.min(a, (a * a + d * d - b * b) / (2 * Math.max(d, 1e-4))));
+  const v = Math.max(-1, Math.min(1, (ux * ny - uy * nx) / 0.5)), h = Math.sqrt(a * a - along * along) * v * (1.5 - 0.5 * v * v);
+  return [{ x: root.x + ux * along - uy * h, y: root.y + uy * along + ux * h }, { x: root.x + ux * d, y: root.y + uy * d }];
 }
 
 /** Ezek a táncok oldalnézetben látszanak (a többi szemből). */
@@ -109,6 +111,7 @@ const SIDE_DANCES = [7, 10];
 export function figureParts(p: Pose): Parts {
   const f = p.facing, side = f >= 0 ? 1 : -1;
   const ground = 1 - p.air, run = p.speed * ground, rise = Math.max(0, -p.fall) * p.air;
+  const acc = (p.acc ?? 0) * ground, brake = Math.max(0, -acc * side) * Math.min(1, p.speed * 1.6 + 0.15);
   const breath = Math.sin(p.t * 2.6) * 0.01 * (1 - p.speed) * ground;
   const bob = run * 0.04 * Math.abs(Math.sin(p.phase));   // a lépés közepén a legalacsonyabb
 
@@ -127,7 +130,7 @@ export function figureParts(p: Pose): Parts {
   const dt = dn?.t ?? 0, tada = dk === 12 && (dt < 0.35 || dt > 1.85), turn = dk === 12 && !tada ? Math.cos((dt - 0.35) * Math.PI * 4) : 1;
   const up = dk === 14 || dk === 15 ? Math.sin(Math.PI * Math.min(1, Math.max(0, (dt - 1.75) / 0.6))) : 0;
   const hula = Math.max(-1, Math.min(1, 2.5 * Math.sin(dt * Math.PI * 1.7))), kz = Math.sin(dt * Math.PI * 3.4), pt = dk === 16 ? dn!.side ?? 1 : 0;
-  const id = p.idle, ik = id ? id.k : 0, st0 = p.stand ?? 0, out = st0 > 0.5;
+  const id = p.idle, ik = id ? id.k : 0, st0 = p.stand ?? 0, turned = Math.max(-1, Math.min(1, f * 1.5));
   // Állva lassan egyik lábáról a másikra nehezedik; nyújtózva oldalra hajol; melegítve rugózik; nézelődve forgatja a fejét
   const shift = st0 * 0.014 * Math.sin(p.t * 1.1), bend = id?.kind === 0 ? 0.07 * ik * Math.sin(id.t * 2.6) : 0;
   const bounce = id?.kind === 3 ? 0.05 * ik * Math.abs(Math.sin(id.t * 7)) : 0, look = id?.kind === 2 ? ik * Math.sin(id.t * 2.6) : 0;
@@ -141,13 +144,13 @@ export function figureParts(p: Pose): Parts {
   const headD = dk === 3 ? { x: 0.05 * Math.sin(beat * 2), y: -0.02 * Math.abs(Math.cos(beat * 2)) } : dk === 5 ? { x: 0.035 * ((step % 3) - 1), y: 0 }
     : dk === 2 ? { x: 0.04 * Math.sin(beat * 2), y: 0 } : dk === 13 ? { x: 0.03, y: 0.05 * Math.abs(Math.sin(beat)) } : pt ? { x: 0.03 * pt, y: 0 } : { x: 0, y: 0 };
   const pk = p.punch ?? 0, tk = p.tackle ? p.tackle.k : 0, tkind = p.tackle ? p.tackle.kind : -1;
-  const hip = { x: dSway + shift, y: -0.455 + bob + dBob + bounce + p.crouch * 0.17 + p.push * [0.05, 0.04, -0.06, 0][pk] + breath * 0.5 };
+  const hip = { x: dSway + shift, y: -0.455 + bob + dBob + bounce + p.crouch * 0.17 + 0.05 * Math.abs(acc) + p.push * [0.05, 0.04, -0.06, 0][pk] + breath * 0.5 };
   // Találat: törzsön a csípője hátralökődik (összecsuklik), lábon a lába kiszalad, fejen a feje hátracsuklik
   const ht = p.hit, hk = ht ? ht.dir * ht.k : 0;
   if (ht) { hip.x += hk * [0.03, 0.16, 0.02][ht.zone]; hip.y += ht.k * [0.07, 0.03, 0][ht.zone]; headD.x += hk * [-0.03, -0.06, 0.08][ht.zone]; headD.y += ht.k * [0.02, 0.04, 0.03][ht.zone]; }
   const shotHop = p.act?.kind === 'shoot' && p.air < 0.5 ? 0.15 * Math.sin(Math.PI * Math.min(1, p.act.k / 0.75)) : 0;
   const tuck = p.tuck ?? 0, flail = (p.flail ?? 0) * (ht ? 1 - ht.k : 1), act = p.act;
-  const lean = f * (0.08 * run + [0.15, 0.12, -0.05, -0.14][pk] * p.push + 0.07 * p.crouch + 0.14 * tuck) + (p.hit ? p.hit.dir * p.hit.k * [-0.17, -0.2, 0.2][p.hit.zone] : -f * 0.12 * p.hurt) + (dn ? -dSway * 0.8 : 0) + bend - shift + 0.02 * look;
+  const lean = 0.13 * acc + f * (0.1 * run + [0.15, 0.12, -0.05, -0.14][pk] * p.push + 0.07 * p.crouch + 0.14 * tuck) + (p.hit ? p.hit.dir * p.hit.k * [-0.17, -0.2, 0.2][p.hit.zone] : -f * 0.12 * p.hurt) + (dn ? -dSway * 0.8 : 0) + bend - shift + 0.02 * look;
   // Meghajláskor a törzs a csípőből előredől
   const neck = bow ? add(hip, f * 0.33 * Math.sin(1.35 * bow), -0.33 * Math.cos(1.35 * bow)) : add(hip, lean, -0.33 + breath);
   const sh = mixV(hip, neck, 0.86);
@@ -157,7 +160,7 @@ export function figureParts(p: Pose): Parts {
   const head = { x: neck.x + ((neck.x - hip.x) / tl) * (hr + 0.01) + headD.x + 0.045 * look, y: neck.y + ((neck.y - hip.y) / tl) * (hr + 0.01) + headD.y, r: hr };
 
   // Zsákolásnál: hol tart a repülés (1: a gyűrűnél), a lecsapás, és mióta lóg
-  const du = act ? dunkU(act.kind, act.k) : 0, slam = Math.max(0, (du - SLAM_AT) / (1 - SLAM_AT)), hang = du === 1 ? act!.k * ACTS[act!.kind] - DUNK_FLY[+act!.kind[4]] : 0;
+  const du = act ? dunkU(act.kind, act.k) : 0, slam = Math.max(0, (du - SLAM_AT) / (1 - SLAM_AT)), hang = p.grip?.t ?? 0;
   // Kosárra dobás a földről: kis felugrással
   if (shotHop) hip.y -= shotHop;
 
@@ -170,6 +173,7 @@ export function figureParts(p: Pose): Parts {
     const stand = mixV({ x: sgn * 0.07 * (1 - Math.abs(f)) + f * sgn * 0.05, y: 0 }, { x: f * sgn * 0.095, y: 0 }, st0);
     const stride = { x: -f * 0.28 * Math.cos(ph), y: -0.2 * Math.max(0, Math.sin(ph)) };
     let foot = mixV(stand, stride, p.speed);
+    if (brake) foot = mixV(foot, { x: f * (i ? -0.1 : 0.3), y: 0 }, brake * 0.8);   // fékezéskor az első lábával kitámaszt
     // Rúgásnál az első láb csípőmagasságban előre, a többi lökésnél kitámasztott terpesz
     foot = mixV(foot, pk === 3 ? (i ? { x: -f * 0.06, y: 0 } : add(hip, f * 0.45, 0.12)) : { x: f * (i ? -0.27 : 0.16), y: 0 }, p.push);
     const air = mixV(add(hip, f * (i ? -0.06 : 0.15), i ? 0.33 : 0.24), add(hip, f * (i ? -0.15 : 0.1), i ? 0.4 : 0.43), (p.fall + 1) / 2);
@@ -198,7 +202,7 @@ export function figureParts(p: Pose): Parts {
         : act.kind === 'twirl' ? (p.air > 0.5 ? add(hip, i ? -f * 0.12 : f * 0.1, i ? 0.24 : 0.44) : foot)
         : act.kind === 'salto' ? add(hip, f * (i ? 0.1 : 0.17), i ? 0.2 : 0.15)
         // Láb alatt átvett: az első láb a magasban, alatta megy át a labda, aztán terpesz; 360: behúzott térd; szaltós: gombóc, a végén kinyúlik
-        : act.kind.startsWith('dunk') ? dunkFoot(+act.kind[4], i, du, slam, hang, hip, f)
+        : act.kind.startsWith('dunk') ? dunkFoot(+act.kind[4], i, du, slam, hang, hip, f, p.grip?.pull ?? 0)
         : act.kind === 'shoot' && shotHop ? { x: foot.x * 0.6, y: foot.y - shotHop * 0.95 } : foot;
       foot = mixV(foot, t, act.w);
     }
@@ -227,7 +231,7 @@ export function figureParts(p: Pose): Parts {
       else if (dk === 16) foot = { x: sgn * 0.13, y: -0.035 * Math.max(0, Math.sin(beat * 0.6 + i * Math.PI)) };
       else foot = { x: sgn * 0.12, y: dk === 0 ? (i ? -0.08 * Math.max(0, Math.sin(beat)) : 0) : -0.05 * Math.max(0, Math.sin(beat + i * Math.PI)) };
     }
-    const [knee, end] = limb(hip, foot, THIGH, SHIN, front ? sgn : out ? sgn * side : side);
+    const [knee, end] = limb(hip, foot, THIGH, SHIN, front ? sgn : mix(turned * 0.95, sgn * turned, st0), front ? 0 : -0.3 * (1 - st0));
     seg(hip, knee, i === 1); seg(knee, end, i === 1);
   });
 
@@ -351,10 +355,10 @@ export function figureParts(p: Pose): Parts {
     // A kézben tartott tárgy két oldalán (a feje fölött alulról) fogja
     if (p.carry && (i === (p.carry.other ? 1 : 0) || p.carry.two)) {
       const c = p.carry, high = c.y < -1.05;
-      h = !c.two ? { x: c.x, y: c.y } : high ? { x: c.x + f * (i ? -0.15 : 0.13), y: c.y + 0.1 } : { x: c.x + f * (i ? -0.02 : 0.06), y: c.y + (i ? -0.15 : 0.16) };
+      h = c.rim ? { x: c.x + f * (i && c.two ? -0.07 : 0), y: c.y } : !c.two ? { x: c.x, y: c.y } : high ? { x: c.x + f * (i ? -0.15 : 0.13), y: c.y + 0.1 } : { x: c.x + f * (i ? -0.02 : 0.06), y: c.y + (i ? -0.15 : 0.16) };
     }
     if (i === 0 && p.aimA !== null) h = { x: sh.x + Math.sin(p.aimA) * 0.36, y: sh.y + Math.cos(p.aimA) * 0.36 };
-    const [elbow, end] = limb(sh, h, UPPER, FORE, front ? sgn : out ? (id?.kind === 3 && ik > 0.5 ? -sgn : sgn) * side : -side);   // táncolva és állva a könyök kifelé (ököllel lefelé)
+    const [elbow, end] = limb(sh, h, UPPER, FORE, front ? sgn * 0.95 : mix(-turned * 0.6, sgn * turned * (id?.kind === 3 ? 1 - 2 * ik : 1), st0), front ? 0.3 : 0.8 * (1 - st0));   // táncolva és állva a könyök kifelé (ököllel lefelé)
     seg(sh, elbow, i === 1); seg(elbow, end, i === 1);
     if (i === 0) hand = end;
   });
@@ -367,37 +371,53 @@ export function figureParts(p: Pose): Parts {
   return { lines, back, head: { ...head, x: head.x + (o ? o[n] : 0), y: head.y * st + (o ? o[n + 1] : 0) }, hand: { x: hand.x + (o ? o[n + 2] : 0), y: hand.y * st + (o ? o[n + 3] : 0) } };
 }
 
-/** Folyékony átmenet: ha a mozdulat (key) hirtelen másikra vált, a figura onnan folytatja, ahol épp látszott, és az eltérés rövid
- *  idő alatt simul el. */
+/** Folyékony átmenet: ha a mozdulat (key) hirtelen másikra vált, a figura onnan és azzal a lendülettel folytatja, ahogy épp
+ *  mozgott, és az eltérés rugózva simul el (a végtagok nem állnak meg egy pillanatra a mozdulatok közt). */
 export class Flow {
   private key = '';
+  /** Az utoljára látott és a valódi póz pontjai (az utolsó szám a pörgés), a látott pontok sebessége, és az eltérés a sebességével. */
   private shown: number[] | null = null;
-  private from: number[] | null = null;
-  private spin0 = 0;
-  private spin = 0;
-  private t = 0;
-  private dur = FLOW_T;
+  private raw: number[] = [];
+  private speed: number[] = [];
+  private off: number[] | null = null;
+  private vel: number[] = [];
+  private fresh = false;
+  private w = 4 / FLOW_T;
 
   /** Minden rajzolási lépésben egyszer; visszaadja a kiegészített pózt. jump: hirtelen helyváltoztatás (újraéledés), nincs mit simítani. */
   step(pose: Pose, key: string, dt: number, jump = false, dur = FLOW_T): Pose {
-    const raw = (({ lines, head, hand }) => [...lines.flat(), head.x, head.y, hand.x, hand.y])(figureParts(pose)), sp = pose.spin ?? 0;
-    this.t += dt;
-    if (jump) this.shown = this.from = null;
-    else if (key !== this.key && this.shown?.length === raw.length) {
-      this.from = this.shown.map((v, i) => v - raw[i]);
-      this.spin0 = Math.atan2(Math.sin(this.spin - sp), Math.cos(this.spin - sp));
-      this.t = dt; this.dur = dur;
+    const { lines, head, hand } = figureParts(pose), raw = [...lines.flat(), head.x, head.y, hand.x, hand.y, pose.spin ?? 0], n = raw.length - 1;
+    const old = this.shown;
+    dt = Math.max(dt, 1e-3);
+    if (jump || old?.length !== raw.length) { this.shown = raw; this.speed = raw.map(() => 0); this.off = null; }
+    else {
+      if (key !== this.key) {
+        this.off = old.map((v, i) => v - raw[i]);
+        this.off[n] = Math.atan2(Math.sin(this.off[n]), Math.cos(this.off[n]));
+        this.vel = [...this.speed]; this.w = 4 / dur; this.fresh = true;
+      } else if (this.off && this.fresh) {
+        // Az új mozdulat saját sebessége már nem eltérés
+        this.vel = this.vel.map((v, i) => v - Math.max(-FLOW_V, Math.min(FLOW_V, (raw[i] - this.raw[i]) / dt)));
+        this.fresh = false;
+      }
+      if (this.off) {
+        const { off, vel, w } = this, e = Math.exp(-w * dt);
+        let most = 0;
+        for (let i = 0; i <= n; i++) { const c = vel[i] + w * off[i]; off[i] = (off[i] + c * dt) * e; vel[i] = (vel[i] - w * c * dt) * e; most = Math.max(most, Math.abs(off[i])); }
+        if (most < 0.002 && !this.fresh) this.off = null;
+      }
+      const off = this.off;
+      this.shown = off ? raw.map((v, i) => v + off[i]) : raw;
+      this.speed = this.shown.map((v, i) => Math.max(-FLOW_V, Math.min(FLOW_V, (v - old[i]) / dt)));
+      this.speed[n] = 0;   // a pörgés lendületét az eltérés nem viszi tovább
     }
-    this.key = key;
-    const u = Math.min(1, this.t / this.dur), k = 1 - u * u * (3 - 2 * u), off = this.from && k > 0 ? this.from.map((v) => v * k) : undefined;
-    if (!off) this.from = null;
-    this.spin = sp + (off ? this.spin0 * k : 0);
-    this.shown = off ? raw.map((v, i) => v + off[i]) : raw;
-    return { ...pose, off, spin: this.spin };
+    this.key = key; this.raw = raw;
+    return { ...pose, off: this.off ? this.off.slice(0, n) : undefined, spin: this.shown[n] };
   }
 }
-/** Ennyi idő alatt simul át egyik mozdulat a másikba (mp); labdával a kézben és dobásnál gyorsabban, hogy a keze ne maradjon le a labdától. */
-const FLOW_T = 0.18, FLOW_BALL = 0.07;
+/** Ennyi idő alatt simul át egyik mozdulat a másikba (mp); labdával a kézben és dobásnál gyorsabban, hogy a keze ne maradjon le a
+ *  labdától. A továbbvitt lendület legnagyobb sebessége. */
+const FLOW_T = 0.2, FLOW_BALL = 0.07, FLOW_V = 7;
 
 export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: number, alpha = 1) {
   ctx.globalAlpha = alpha;
@@ -525,6 +545,8 @@ interface Anim {
   t: number; face: number; air: number; fall: number; slide: number; push: number; crouch: number; hurt: number; tilt: number;
   /** Újraéledés: 1-ről fogy 0-ra. */
   spawn: number;
+  /** Vízszintes gyorsulás (-1..1) és a sebesség az előző lépésben; a földet érés lendülete, ami még a térdét hajlítja. */
+  acc: number; vx: number; land: number; faceV: number;
   alive: boolean; grounded: boolean; vy: number; jolts: number;
   /** Utóképek gyors repüléskor. */
   ghosts: { x: number; y: number; pose: Pose }[];
@@ -553,7 +575,7 @@ function animOf(p: Player): Anim {
   let a = anims.get(p);
   if (!a) {
     a = {
-      t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, tilt: 0, spawn: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [],
+      t: -1, face: p.facing, air: 0, fall: 0, slide: 0, push: 0, crouch: 0, hurt: 0, tilt: 0, spawn: 0, acc: 0, vx: p.vx, land: 0, faceV: 0, alive: p.alive, grounded: p.grounded, vy: 0, jolts: p.jolts, ghosts: [],
       flow: new Flow(), pose: null, moves: 0, leap: 0, leapT: 9, leapDur: 1,
       spin: 0, kind: '', to: 0, ft: 0, dur: 1, tumble: 0, rate: 0, flailT: 0, flail: 0, tuck: 0, jumps: p.jumps, swing: p.swing,
       punch: 0, slideKind: 0, tk: 0, pushPrev: 0, tacklePrev: 0, idleT: 0, idleKind: 0, stand: 0,
@@ -570,11 +592,13 @@ function animate(p: Player, time: number): Anim {
   const dt = a.t < 0 ? 0 : Math.min(0.05, Math.max(0, time - a.t));
   a.t = time;
   const born = p.alive && !a.alive;
-  if (p.alive && !a.alive) { a.spawn = 1; a.leapT = 9; a.pose = null; a.face = p.facing; a.ghosts = []; a.crouch = a.hurt = a.tilt = 0; a.spin = a.tumble = a.flailT = a.flail = a.tuck = 0; a.kind = ''; }
+  if (p.alive && !a.alive) { a.spawn = 1; a.leapT = 9; a.pose = null; a.face = p.facing; a.ghosts = []; a.crouch = a.land = a.acc = a.faceV = a.hurt = a.tilt = 0; a.spin = a.tumble = a.flailT = a.flail = a.tuck = 0; a.kind = ''; }
   a.alive = p.alive;
   if (!p.alive || dt === 0) return a;
   const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
-  if (p.grounded && !a.grounded) a.crouch = Math.max(a.crouch, Math.min(1, (a.vy - 3) / 14));
+  if (p.grounded && !a.grounded) a.land = Math.max(a.land, Math.min(1, (a.vy - 3) / 14) * 1.25);
+  a.acc = ease(a.acc, p.grounded && !p.doing && a.hurt <= 0 && p.tackle <= 0 && p.down <= 0 ? Math.max(-1, Math.min(1, (p.vx - a.vx) / dt / 45)) : 0, 11);
+  a.vx = p.vx;
   const jolted = p.jolts !== a.jolts;
   if (jolted) {
     a.jolts = p.jolts; a.hurt = 1;
@@ -641,7 +665,11 @@ function animate(p: Player, time: number): Anim {
   if (p.doing === 'heel' && doK < 0.8) a.face = -p.facing;   // háttal áll a labdának
   else if (p.doing && TWIRL.includes(p.doing)) a.face = p.facing * Math.cos(Math.PI * 2 * twirlE(p.doing, doK));   // körbefordul a tengelye körül
   else if (a.leap === 3 && a.leapT < a.leapDur) a.face = p.facing * Math.cos(Math.PI * 2 * easeInOut(a.leapT / a.leapDur));
-  else a.face = ease(a.face, p.dance > 0 && !SIDE_DANCES.includes(p.danceKind) ? 0 : p.facing, 24);
+  else {
+    // Fordulás: lágyan indul és áll meg
+    const to = p.dance > 0 && !SIDE_DANCES.includes(p.danceKind) ? 0 : p.facing, w = 26, off = a.face - to, c = a.faceV + w * off, e = Math.exp(-w * dt);
+    a.face = to + (off + c * dt) * e; a.faceV = (a.faceV - w * c * dt) * e;
+  }
   a.air = ease(a.air, p.grounded ? 0 : 1, 16);
   a.fall = ease(a.fall, Math.max(-1, Math.min(1, p.vy / 9)), 9);
   a.slide = ease(a.slide, p.gripping ? 1 : p.sliding ? 0.5 : 0, 16);   // kapaszkodva teljesen a falhoz simul
@@ -662,7 +690,8 @@ function animate(p: Player, time: number): Anim {
   a.leapT += dt;
   if (p.grounded || p.sliding) a.leapT = Math.max(a.leapT, a.leapDur);
   if (a.leap === 4) a.tuck = Math.max(a.tuck, 0.85 * leapK(a));
-  a.crouch = p.carry?.low ? ease(a.crouch, 0.5, 12) : Math.max(0, a.crouch - dt * 4.5);   // állva pattogtatva rogyaszt
+  a.crouch = p.carry?.low ? ease(a.crouch, 0.5, 12) : ease(a.crouch, a.land, 30);
+  a.land = Math.max(0, a.land - dt * 4.5);   // állva pattogtatva rogyaszt
   a.hurt = Math.max(0, a.hurt - dt * 2.4);
   a.spawn = Math.max(0, a.spawn - dt / SPAWN_ANIM);
   // Mozdulatváltásnál az előző pózból simul át az újba
@@ -685,14 +714,14 @@ const twirlE = (kind: Act, k: number) => (kind === 'dunk4' ? easeInOut(Math.min(
 
 const actPose = (kind: Act, k: number) => ({ kind, k, w: Math.max(0, Math.min(1, k / 0.08, (1 - k) / (kind.startsWith('dunk') ? 0.08 : 0.3))) });
 
-/** Zsákoló lába: elrugaszkodás, a csúcson hátrahúzott sarkak, lecsapáskor előrerúg, aztán a gyűrűn lógva leng. */
-function dunkFoot(kind: number, i: number, du: number, slam: number, hang: number, hip: V, f: number): V {
+/** Zsákoló lába: elrugaszkodás, a csúcson hátrahúzott sarkak, lecsapáskor előrerúg, aztán a gyűrűn lógva leng (húzásnál felrántja a térdét). */
+function dunkFoot(kind: number, i: number, du: number, slam: number, hang: number, hip: V, f: number, pull: number): V {
   const go = kind === 3 ? (i ? [-0.2, 0.41] : du < 0.52 ? [0.4, -0.02] : [0.2, 0.26])   // az első láb a magasban, alatta megy át a labda
     : kind === 5 ? (i ? [0.1, 0.2] : [0.17, 0.15])   // gombóc
     : kind === 4 ? (i ? [-0.24, 0.24] : [0.12, 0.36]) : kind === 1 ? (i ? [0.02, 0.3] : [0.2, 0.18]) : i ? [-0.22, 0.4] : [0.24, 0.17];
   const arch = kind === 1 ? (i ? [-0.22, 0.2] : [-0.12, 0.27]) : i ? [-0.3, 0.25] : [-0.1, 0.4], c = easeInOut(Math.max(0, Math.min(1, (du / SLAM_AT - 0.45) / 0.55)));
   const lag = 0.26 * Math.cos(SWING_W * hang) * Math.exp(-1.4 * hang), end = i ? [lag * 0.6 - 0.04, 0.42] : [lag + 0.04, kind === 1 ? 0.4 - 0.2 * Math.sin(Math.PI * Math.min(1, hang / 0.5)) : 0.36];
-  return add(hip, f * mix(mix(go[0], arch[0], c), end[0], slam), mix(mix(go[1], arch[1], c), end[1], slam));
+  return add(hip, f * mix(mix(mix(go[0], arch[0], c), end[0], slam), i ? 0.02 : 0.1, pull), mix(mix(mix(go[1], arch[1], c), end[1], slam), i ? 0.26 : 0.2, pull));
 }
 
 /** Tétlenkedés: ennyi idő után kezdi, ennyi időnként jön új, és abból ennyi ideig tart. */
@@ -776,7 +805,8 @@ export function poseOf(p: Player): Pose {
     leap: a.leap < 3 && a.leapT < a.leapDur ? { kind: a.leap, k: leapK(a) } : undefined,
     punch: a.punch, tackle: a.tk > 0.01 ? { kind: a.slideKind, k: a.tk } : undefined,
     act: p.doing ? actPose(p.doing, p.doingT / ACTS[p.doing]) : undefined,
-    carry: p.carry && p.dance <= 0 && p.down <= 0 ? { x: p.carry.x / p.mods.scale, y: p.carry.y / p.mods.scale, two: p.carry.two, other: p.carry.other } : undefined,
+    carry: p.carry && p.dance <= 0 && p.down <= 0 ? { x: p.carry.x / p.mods.scale, y: p.carry.y / p.mods.scale, two: p.carry.two, other: p.carry.other, rim: p.carry.rim } : undefined,
+    grip: p.grip ?? undefined, acc: a.acc,
   };
 }
 

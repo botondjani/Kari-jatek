@@ -32,7 +32,8 @@ const WIDE: Cam = { x: 0, y: 5, z: 1 }, NEAR: Cam = { x: 0, y: 6.1, z: 1.25 };
 function living(): Level {
   const { name, level } = PRESETS[0], mine = loadNamed(name);
   const l = mine && mine.segs.length === level.segs.length ? mine : level;
-  return { ...l, segs: l.segs.map((s) => ({ ...s, gen: true })) };
+  // A filmben a kapu és a palánk mindig ugyanott áll
+  return { ...l, segs: l.segs.map((s, i) => ({ ...s, gen: true, goal: i === BAL || i === KAPU ? s.goal : undefined, hoop: i === BAL || i === POLC ? s.hoop : undefined })) };
 }
 /** A pálya vonalai (sorszám a pályában): padló, kályha és vitrin teteje, jobb oldali polc, és a lebegő polcok balról jobbra. */
 const PADLO = 0, KALYHA = 3, VITRIN = 6, POLC = 9, BAL_ALSO = 10, BAL = 11, KALYHA_FOLOTT = 12, KOZEP = 13, VITRIN_FOLOTT = 14, KAPU = 15, JOBB_ALSO = 16, JOBB_FELSO = 17;

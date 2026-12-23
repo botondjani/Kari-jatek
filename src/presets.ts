@@ -21,13 +21,18 @@ function withSpring(l: Level): Level | null {
   return { ...l, segs: [...l.segs, { a: { x: x(0.32), y }, b: { x: x(0.68), y }, kind: 'spring' }] };
 }
 
-/** A kosárpalánkok fix helye: a bal felső polcon és a jobb oldali valódi polcon. A behangolt pályán a legközelebbi vonal kapja. */
-function withHoops(l: Level): Level {
-  const segs = l.segs.map((s) => ({ ...s, hoop: undefined as number | undefined })), at = { bal: [0.02, 0.4, 0.2], jobb: [0.755, 0.45, 0.14] };
-  for (const [x, y, k] of Object.values(at)) {
-    const d = (s: Level['segs'][number]) => Math.hypot(Math.min(s.a.x, s.b.x) - x, s.a.y - y), best = segs.filter((s) => s.kind === 'oneway').sort((a, b) => d(a) - d(b))[0];
-    if (best && d(best) < 0.07) best.hoop = k;
-  }
+/** A palánkok és a kapuk lehetséges helyei: a vonal (bal vége, magassága), azon belül hol, és a gyűrű magassága. Oldalanként
+ *  meccsenként véletlenül választ közülük a játék. A behangolt pályán a legközelebbi vonal kapja. */
+const HOOPS = [[0.02, 0.4, 0.39, 1.75], [0.143, 0.548, 0.12, 1.75], [0.64, 0.55, 0.54, 1.75], [0.755, 0.45, 0.14, 2.6]];
+const GOALS = [[0.02, 0.4, 0.31], [0.19, 0.3, 0.59], [0.64, 0.55, 0.42], [0.755, 0.45, 0.1]];
+function withSpots(l: Level): Level {
+  const segs = l.segs.map((s) => ({ ...s, hoop: undefined as number | undefined, hoopH: undefined as number | undefined, goal: undefined as number | undefined }));
+  const near = (x: number, y: number) => {
+    const d = (s: Level['segs'][number]) => Math.hypot(Math.min(s.a.x, s.b.x) - x, s.a.y - y), best = segs.filter((s) => s.kind !== 'spring' && Math.abs(s.a.y - s.b.y) < 0.03).sort((a, b) => d(a) - d(b))[0];
+    return best && d(best) < 0.07 ? best : null;
+  };
+  for (const [x, y, k, h] of HOOPS) { const s = near(x, y); if (s) { s.hoop = k; s.hoopH = h; } }
+  for (const [x, y, k] of GOALS) { const s = near(x, y); if (s) s.goal = k; }
   return { ...l, segs };
 }
 
@@ -38,10 +43,10 @@ function withHoops(l: Level): Level {
  */
 export const PRESETS: Preset[] = [{
   name: 'Nappali – kályha és vitrin',
-  version: 4,
+  version: 5,
   prev: [750215706, 2292896463],
-  patch: (had) => { const l = withSpring(had); return l && withHoops(l); },
-  level: withHoops(withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [
+  patch: (had) => { const l = withSpring(had); return l && withSpots(l); },
+  level: withSpots(withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [
       {"a": {"x": 0.072, "y": 0.94}, "b": {"x": 0.692, "y": 0.94}, "kind": "solid"},
       {"a": {"x": 0.072, "y": 0.94}, "b": {"x": 0.072, "y": 1}, "kind": "solid"},
       {"a": {"x": 0.692, "y": 0.94}, "b": {"x": 0.692, "y": 1}, "kind": "solid"},

@@ -28,12 +28,14 @@ const KICK_V = 15, KICK_REACH = 1.1, KICK_FREE = 0.2, RESET = 1.8, STALE = 8;
 const VARY = 1.5;
 /** Kiesett vagy elérhetetlen labda helyett ennyivel jön új. */
 const LOST = 1;
+/** A kép aljáról visszadobott labda sebessége: a pálya közepe felé és felfelé. */
+const THROW_IN = [3.5, 20];
 /** Ennél erősebb becsapódás hátralöki, akit eltalál. */
 const HARD = 15;
 /** Ennyire van a test közepétől a hozzáérő labda. */
 const TOUCH = BALL_R + P.R + 0.03;
 /** A gépi játékos ekkora eséllyel rúg, valahányszor (másodpercenként kb. hétszer) dönt. */
-const BOT_KICK = 0.12;
+const BOT_KICK = 0.2;
 /** A labda sebességcsökkenése egy tervezési lépés (1/30 mp) alatt: két képkockányi 0,999. */
 const DRAG = 0.999 ** 2;
 
@@ -58,16 +60,19 @@ export class Soccer {
   private touched = new Map<Player, number>();
   /** Az utolsó érintés helye és ideje (a visszajátszáshoz). */
   private lastTouch: { t: number; x: number; y: number; how?: string } = { t: 0, x: 0, y: 0 };
-  /** Kapufák és háló mint vonalak (a labda ütközéséhez). */
+  /** A pálya vonalai a kapuk nélkül, és a kapufák, háló mint vonalak (a labda ezekkel ütközik). */
+  private base: { segs: WSeg[] };
   private segs: { segs: WSeg[] };
   private rescue: Rescue;
+  /** Be lehet-e most rúgni az egyes kapukba (ritkán újraszámolva). */
+  private open = new Map<Goal, { at: number; ok: boolean }>();
   /** Hova eshet le új labda, és most épp hova fog. */
   private starts: Vec[];
   private start: Vec;
 
   constructor(private g: Game) {
-    navFor(g.world);   // a pályagráf most készüljön el, ne az első robotnál / labdánál
-    for (const side of [-1, 1] as const) this.goals.push(this.place(side));
+    this.base = { segs: [...g.world.segs] };
+    for (const side of [-1, 1] as const) this.goals.push(this.fixed(side) ?? this.place(side));
     const teams = [...new Set(g.players.map((s) => s.p.team))].sort((a, b) => a - b);
     if (teams.length === 2) { this.goals[0].team = teams[0]; this.goals[1].team = teams[1]; }
     const segs: WSeg[] = [];
@@ -78,12 +83,25 @@ export class Soccer {
         seg(o.x, o.y, o.x + o.side * GOAL.D, o.y));
     }
     this.segs = { segs };
+    // A felső háló és a hátulja a játékosnak is tömör: a kapuba csak elölről lehet bemenni
+    g.world.segs.push(...segs.filter((_, i) => i % 3 < 2).map((s) => ({ ...s, hoop: true })));
+    navFor(g.world);   // a pályagráf most készüljön el, ne az első robotnál / labdánál
     this.rescue = new Rescue(g.world, this.goals, GRAV);
     this.starts = this.rescue.starts(this.goals.map((o) => ({ x: o.x, y: o.y - 0.1 })));
     this.start = pick(this.starts);
   }
 
-  /** Kapu helye a pálya egyik szélén: járható felületen, a szélhez közel, fölötte és mögötte szabad hely, alatta talaj.
+  /** A pályán kijelölt kapuhelyek közül egy azon az oldalon (meccsenként véletlen); a háló is a vonal fölé fér. */
+  private fixed(side: -1 | 1): Goal | null {
+    const w = this.g.world, at = w.segs.filter((s) => s.walkable && s.goalAt !== undefined).map((s) => {
+      const x0 = Math.min(s.ax, s.bx), x1 = Math.max(s.ax, s.bx), mid = x0 + (x1 - x0) * s.goalAt!, h = GOAL.D / 2 + 0.05;
+      const x = Math.max(x0 + h, Math.min(x1 - h, mid)) - (side * GOAL.D) / 2;
+      return { x, y: World.yAt(s, x), side, team: null };
+    }).filter((o) => (o.x - w.W / 2) * side > 0);
+    return at.length ? pick(at) : null;
+  }
+
+  /** Kapu helye a pálya egyik szélén, ha nincs kijelölve: járható felületen, a szélhez közel, fölötte és mögötte szabad hely, alatta talaj.
    *  A kapu szája (x) a pálya közepe felé néz, a háló a szél felé. A jelöltek közül az, ahová a legtöbb helyről be lehet
    *  rúgni (és ami alacsonyan van). */
   private place(side: -1 | 1): Goal {
@@ -152,7 +170,7 @@ export class Soccer {
     b.x += vx; b.y += vy + GRAV * dt * dt;
     // Előbb a kapu (a háló puhán fogja meg), aztán a pálya: mindkettő számít, különben a guruló labda átmenne a hálón
     const net = collidePoint(b, BALL_R, this.segs as unknown as World, b.dead ? 0.1 : 0.3, b.dead ? 0.5 : 0.9);
-    const hit = collidePoint(b, BALL_R, w, 0.6, 0.985), side = bounceSides(b, BALL_R, w.W);
+    const hit = collidePoint(b, BALL_R, this.base as unknown as World, 0.6, 0.985), side = bounceSides(b, BALL_R, w.W);
     if (net) {
       const o = this.goals[Math.abs(b.x - this.goals[0].x) < Math.abs(b.x - this.goals[1].x) ? 0 : 1], u = this.bulge.get(o);
       if (v > 3 && (!u || u.t > 0.25)) this.bulge.set(o, { x: b.x, y: b.y, dx: (vx / dt / v) * Math.min(0.42, v * 0.03), dy: (vy / dt / v) * Math.min(0.42, v * 0.03), t: 0 });
@@ -165,6 +183,12 @@ export class Soccer {
       if (o && (b.x - o.x) * o.side < BALL_R) { b.x = o.x + o.side * BALL_R; b.px = b.x; }
       if (hit) b.px += (b.x - b.px) * 0.08;
       if (g.time >= this.nextAt) this.spawnBall();
+      return;
+    }
+    // Ha a pálya széle mellett leesik, a kép alja visszadobja középre (ne kelljen új labdára várni)
+    if (b.y > w.H + BALL_R && !g.lava) {
+      b.y = w.H; b.px = b.x - Math.sign(w.W / 2 - b.x) * THROW_IN[0] * dt; b.py = b.y + THROW_IN[1] * dt;
+      sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y - 0.3, '#ffd23b'));
       return;
     }
     if (b.x < -1 || b.x > w.W + 1 || b.y > w.H + 1 || (g.lava && b.y > g.lava.y) || g.time - b.at > STALE) { this.reset(); return; }
@@ -247,7 +271,9 @@ export class Soccer {
     // A földön állva, ha a labda mögötte van, megfordul, és arra rúgja (vagy sarkazza)
     let turned = false;
     if (p.grounded && !p.aiming && (b.x - p.x) * p.facing < -0.05) { p.facing = p.facing > 0 ? -1 : 1; turned = true; }
-    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing, dir = Math.sign(p.aiming ? p.aimX : 0) || p.facing;
+    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing, t = this.target(p), toward = Math.sign(t.x - b.x) === p.facing;
+    // A képszélhez szorult labdát visszaemeli a pályára (a feje fölött)
+    const back = !p.aiming && this.cornered(b, p.facing) && !(toward && this.shot(b, t, true)), dir = Math.sign(p.aiming ? p.aimX : 0) || (back ? -p.facing : p.facing);
     // Célozva a háta mögé eső labdát a feje fölött emeli át
     const behind = (b.x - p.x) * dir < -0.05;
     const how = h > 0.8 ? 'header' : behind ? 'bicycle' : p.grounded ? 'kick' : ahead < 0.05 || h > 0.5 || Math.random() < 0.35 ? 'bicycle' : 'volley';
@@ -255,13 +281,13 @@ export class Soccer {
       const low = how === 'kick' || how === 'volley', to = low ? { x: p.x + dir * TOUCH, y: b.y } : { x: b.x, y: Math.min(b.y, p.y - p.height - BALL_R * 0.5) };
       if (![...g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, to.x, to.y, s.ax, s.ay, s.bx, s.by) !== null)) { b.x = to.x; b.y = to.y; }
     }
-    const t = this.target(p), shot = Math.sign(t.x - b.x) === p.facing ? this.shot(b, t) : null;
+    const shot = toward && !back ? this.shot(b, t) : null;
     if (p.aiming) { const d = Math.hypot(p.aimX, p.aimY) || 1; vx = (p.aimX / d) * KICK_V; vy = (p.aimY / d) * KICK_V; }
     else if (shot) {
       // Célzássegítés: a szög kicsit szóródik (a távolsággal jobban)
       const e = (Math.random() - 0.5) * 2 * (0.02 + 0.003 * Math.abs(t.x - b.x)), c = Math.cos(e), sn = Math.sin(e);
       [vx, vy] = [shot[0] * c - shot[1] * sn, shot[0] * sn + shot[1] * c];
-    } else { vx = p.facing * 11; vy = -7; }
+    } else [vx, vy] = this.cross(b, dir);
     const dt = 1 / 60;
     b.px = b.x - (vx + p.vx * 0.3) * dt; b.py = b.y - vy * dt;
     b.from = p; b.at = g.time;
@@ -272,6 +298,36 @@ export class Soccer {
     g.effects.push(new Ring(b.x, b.y, '#ffffff'));
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
     return true;
+  }
+
+  /** Ha innen nem lehet berúgni: beadás abba az irányba, amerre néz, úgy, hogy a kapun, bútoron átemelve a pálya közepéhez a
+   *  legközelebb érjen le. */
+  private cross(b: Vec, dir: number): [number, number] {
+    const w = this.g.world, segs = [...this.base.segs, ...this.segs.segs], dt = 1 / 30;
+    let best: [number, number] = [dir * 11, -7], bs = Infinity;
+    for (const [v, up] of [[11, 7], [10, 12], [8, 15], [5, 17]]) {
+      let x = b.x, y = b.y, uy = -up, sc = 20;
+      for (let i = 0; i < 60; i++) {
+        const nx = x + dir * v * dt, ny = y + uy * dt;
+        const hit = segs.find((s) => (s.kind === 'solid' || ny > y) && crossT(x, y, nx, ny, s.ax, s.ay, s.bx, s.by) !== null);
+        uy += GRAV * dt; x = nx; y = ny;
+        if (hit) { sc = Math.abs(x - w.W / 2) + (hit.walkable ? 0 : 6); break; }
+        if (x < 0 || x > w.W || y > w.H) break;
+      }
+      if (sc < bs) { bs = sc; best = [dir * v, -up]; }
+    }
+    return best;
+  }
+
+  /** A labda a képszélhez szorult-e abban az irányban. */
+  private cornered(b: Vec, dir: number) { return (dir > 0 ? this.g.world.W - b.x : b.x) < 1.5; }
+
+  /** Merre játssza meg a labdát a gépi játékos: a kapu felé, ha onnan be lehet rúgni, különben a pálya közepe felé. */
+  private way(p: Player): number {
+    const b = this.ball!, t = this.target(p);
+    let e = this.open.get(t);
+    if (!e || Math.abs(this.g.time - e.at) > 0.4) this.open.set(t, e = { at: this.g.time, ok: !!this.shot(b, t, true) });
+    return Math.sign(e.ok ? t.x - b.x : this.g.world.W / 2 - b.x) || 1;
   }
 
   /** Célzássegítés: olyan rúgás (sebesség, szög), amivel a labda akadály nélkül a kapu szájába ér; a leggyorsabban
@@ -342,7 +398,7 @@ export class Soccer {
    *  (a labda és a saját kapu közé). */
   goalFor(p: Player): Vec | null {
     const g = this.g, b = this.ball && !this.ball.dead ? this.ball : { x: this.start.x, y: this.start.y + 1.6 - BALL_R };
-    const t = this.target(p), dir = Math.sign(t.x - b.x) || 1;
+    const dir = this.ball && !this.ball.dead ? this.way(p) : Math.sign(this.target(p).x - b.x) || 1;
     const mates = g.players.filter((s) => s.p.alive && s.p.team === p.team).map((s) => s.p);
     const closest = mates.sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
     const own = this.goals.find((o) => o.team === p.team);
@@ -354,13 +410,13 @@ export class Soccer {
       const s = navFor(g.world).segs[segAt(g.world, own.x, own.y)], x = (b.x + own.x) / 2;
       return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.4, Math.min(Math.max(s.ax, s.bx) - 0.4, x)) : x, y: own.y };
     }
-    return this.rescue.out(b.x) ?? { x: b.x - dir * 0.5, y: b.y + BALL_R };
+    return this.rescue.out(b.x) ?? { x: Math.max(0.5, Math.min(g.world.W - 0.5, b.x - dir * 0.5)), y: b.y + BALL_R };
   }
 
-  /** Rúgjon-e most a gépi játékos: közel a labda, és a kapu felé néz (nem rögtön: közben vezeti, így van idő közbelépni). */
+  /** Rúgjon-e most a gépi játékos: közel a labda, és a jó irányba néz (nem rögtön: közben vezeti, így van idő közbelépni). */
   shotFor(p: Player) {
     const b = this.ball;
-    return !!b && !b.dead && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.sign(this.target(p).x - b.x) === p.facing && (b.x - p.x) * p.facing > -0.05 && Math.random() < BOT_KICK;
+    return !!b && !b.dead && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && (this.way(p) === p.facing || this.cornered(b, p.facing)) && (b.x - p.x) * p.facing > -0.05 && Math.random() < BOT_KICK;
   }
 
   /** A kapu egy pontja a képen (egységben): t mélyen (a gólvonaltól befelé), h magasan, z oldalt (-1 közeli, 1 távoli kapufa). */

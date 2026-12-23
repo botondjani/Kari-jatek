@@ -15,10 +15,10 @@ export interface WSeg {
   virtual: boolean;
   /** Ugródeszkánál: mikor pattant fel róla valaki utoljára (játékidő, csak a rajzoláshoz). */
   hitAt?: number;
-  /** Kosárlabda-palánk, gyűrű: nem a pálya vonala, a Hoops rajzolja. */
+  /** Kosárlabda-palánk, gyűrű, focikapu: nem a pálya vonala, a Hoops, illetve a Soccer rajzolja. */
   hoop?: boolean;
-  /** Kosárlabdában ezen áll az egyik palánk, a hosszának ennyied részénél. */
-  hoopAt?: number;
+  /** Kosárlabdában itt állhat palánk, a hosszának ennyied részénél, és a gyűrű ilyen magasan; fociban itt állhat kapu. */
+  hoopAt?: number; hoopH?: number; goalAt?: number;
 }
 
 /**
@@ -42,7 +42,7 @@ export class World {
       const len = Math.hypot(bx - ax, by - ay) || 1;
       let nx = (by - ay) / len, ny = -(bx - ax) / len;
       if (ny > 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
-      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY, virtual: !!s.gen, hoopAt: s.hoop };
+      return { ax, ay, bx, by, kind: s.kind, nx, ny, walkable: s.kind !== 'spring' && -ny >= WALK_NY, virtual: !!s.gen, hoopAt: s.hoop, hoopH: s.hoopH, goalAt: s.goal };
     });
     this.spawns = level.spawns.map((p) => ({ x: p.x * this.W, y: p.y * this.H }));
   }

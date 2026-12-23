@@ -206,7 +206,9 @@ export class Player {
   doing: Act | null = null;
   doingT = 0;
   /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
-  carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean } | null = null;
+  carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
+  /** A gyűrűn lóg: mióta, és mennyire húzza fel magát (0..1); a rajzhoz. */
+  grip: { t: number; pull: number } | null = null;
   /** Zsákolásnál a test dőlése (radián), egyébként null. */
   lean: number | null = null;
   /** Ebben a lépésben kezdett táncolni. */
@@ -269,7 +271,7 @@ export class Player {
     this.windup = this.kick = 0;
     this.tackle = this.down = 0;
     this.lastHitBy = null;
-    this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = null;
+    this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = this.grip = null;
     this.shield = 0; this.pull = this.climb = null; this.dance = 0;
     this.hat = true;
   }

@@ -61,7 +61,7 @@ const CREDIT_TIME = 6;
 /** Ha a találat után ennyi ideig stabilan állt a földön, a későbbi kiesése már nem a találóé. */
 const RECOVER = 1;
 /** A „Vége!” felirat ideje az eredmények előtt. */
-const END_DELAY = 2;
+const END_DELAY = 5;
 /** Ennél nagyobb sebességű ütéstől lerepül a mikulássapka (ugyanettől bukfencezik is). */
 const HAT_V = 10;
 /** Ilyen közel egymáshoz egyszerre táncolva közös tánc indul. */
@@ -216,7 +216,7 @@ export class Game {
   readonly world: World;
   constructor(world: World, readonly settings: Settings, roster: Entry[], private demo = false) {
     this.kind = settings.game;
-    this.world = world = this.kind === 'hoops' ? world.clone() : world;
+    this.world = world = this.kind === 'hoops' || this.kind === 'soccer' ? world.clone() : world;
     this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);

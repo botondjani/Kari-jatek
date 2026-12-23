@@ -8,7 +8,7 @@ import type { Game } from './game';
 import { closestSegSeg, type Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
 import { type Act, DUNK_FLY, P, type Player, SLAM_AT, SWING_W } from './player';
-import { easeInOut, leanPoint, saltoE, spinPoint, unlean } from './render';
+import { easeInOut, hipAt, leanPoint, saltoE, spinPoint, unlean } from './render';
 import { collidePoint, crossT } from './pointphys';
 import { ballPlay } from './plays';
 import { Ring, Sparks } from './projectiles';
@@ -29,9 +29,9 @@ const REACH = 1.25;
 const LOST = 1;
 /** Dobás: kézi célzásnál ekkora sebességgel; célzássegítés eddig a távolságig. */
 const THROW_V = 13, ASSIST = 13;
-/** Zsákolás: odarepülés ideje, utána ennyit lóg a gyűrűn; ilyen közelről (vízszintesen, és a talpa legfeljebb ennyivel a
+/** Zsákolás: utána ennyit lóg a gyűrűn (YANK: amikor meg is rángatja); ilyen közelről (vízszintesen, és a talpa legfeljebb ennyivel a
  *  gyűrű alatt) magától, illetve a dobás gombbal messzebbről is. */
-const DUNK = { HANG: 0.6, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
+const DUNK = { HANG: 0.6, YANK: 1.55, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
 /** Az új labda ekkora oldalirányú lendülettel (véletlenül) esik le. */
 const SERVE = 2.5;
 /** A zsákolások neve a legjobb jeleneteknél. */
@@ -66,8 +66,17 @@ function dunkLean(kind: number, u: number) {
   return (kind === 3 ? 0.32 * Math.sin(Math.PI * Math.min(1, u / 0.65)) : kind < 3 ? -0.1 * Math.sin(Math.PI * u) : 0) - ARCH[kind] * up;
 }
 /** Lecsapáskor ennyire csuklik előre; a gyűrűn lógva a lengés szöge a t. pillanatban (a talpa a gyűrű alá, aztán vissza). */
-const SNAP = 0.4;
-const swing = (t: number) => (-SNAP * Math.cos(SWING_W * t) + 0.42 * Math.sin(SWING_W * t)) * Math.exp(-1.1 * t);
+const SNAP = 0.3;
+const swing = (t: number) => (-SNAP * Math.cos(SWING_W * t) + 0.24 * Math.sin(SWING_W * t)) * Math.exp(-1.1 * t);
+/** Rángatás: mikor kezdi, egy húzás ideje, hány húzás; ilyen gyakran rángatja meg. Húzáskor felhúzza magát, aztán elengedi a
+ *  súlyát, és a gyűrű nagyot rándul. */
+const YANK = { FROM: 0.32, T: 0.36, N: 3, OFTEN: 0.45 };
+function pullAt(t: number) {
+  const v = (t - YANK.FROM) / YANK.T, u = v % 1;
+  return v <= 0 || v >= YANK.N ? 0 : u < 0.6 ? easeInOut(u / 0.6) : 1 - ((u - 0.6) / 0.4) ** 2;
+}
+/** Zsákolás közben a test a gyűrű előtt marad: a talppont ennyire van a gyűrű közepétől a csúcson, és a válla a kezétől lógva. */
+const CLEAR = { TOP: RIM.HW + 0.36, ARM: 0.22 };
 /** A gyűrű ennyire hajlik le a rajta lógó alatt. */
 const BEND = 0.07;
 /** A palánk véletlenszerűen választott helye ennyivel lehet rosszabb a legjobbnál. */
@@ -84,7 +93,7 @@ export class Hoops {
   /** A labda (null: kiesett, amíg nem jön új). */
   ball: HeldBall | null = null;
   /** Folyamatban lévő zsákolás. */
-  dunk: { p: Player; o: Hoop; kind: number; t: number; x: number; y: number; /** A labda helye az elején, a játékoshoz képest. */ from: [number, number]; jolts: number; done: boolean } | null = null;
+  dunk: { p: Player; o: Hoop; kind: number; t: number; x: number; y: number; /** A labda helye az elején, a játékoshoz képest. */ from: [number, number]; jolts: number; done: boolean; /** Megrángatja-e a gyűrűt, és hány húzásnál tart. */ yank: boolean; pulls: number } | null = null;
   private lastKind = -1;
   private nextAt = 3;
   /** Az utolsó dobás helye és ideje (a visszajátszáshoz). */
@@ -105,11 +114,11 @@ export class Hoops {
     const w = g.world;
     this.base = { segs: [...w.segs] };
     // Ha a pályán ki van jelölve a palánkok helye, ott állnak; különben a két oldal jelöltjei közül olyan párt választ,
-    // amelyik nagyjából egyforma messze van a középtől
+    // amelyik nagyjából egyforma messze van a középtől (a kijelöltek közül bármelyiket)
     const fix = (side: -1 | 1) => w.segs.filter((s) => s.walkable && s.hoopAt !== undefined).map((s) => ({ s, x: Math.max(BOARD.DX + 0.25, Math.min(w.W - BOARD.DX - 0.25, Math.min(s.ax, s.bx) + Math.abs(s.bx - s.ax) * s.hoopAt!)) })).filter((q) => (q.x - w.W / 2) * side > 0)
-      .map(({ s, x }) => ({ o: { x, y: World.yAt(s, x) - RIM.H[0], side, attacker: null, hitAt: -9, power: 0 } as Hoop, sc: 0 })).slice(0, 1);
+      .map(({ s, x }) => ({ o: { x, y: World.yAt(s, x) - (s.hoopH ?? RIM.H[0]), side, attacker: null, hitAt: -9, power: 0 } as Hoop, sc: 0 }));
     const spots = (side: -1 | 1) => { const f = fix(side); return f.length ? f : this.place(side); };
-    const [L, R] = [spots(-1), spots(1)], pairs = L.flatMap((l) => R.filter((r) => r.o.x - l.o.x > APART).map((r) => ({ o: [l.o, r.o], sc: l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
+    const [L, R] = [spots(-1), spots(1)], marked = fix(-1).length && fix(1).length, pairs = L.flatMap((l) => R.filter((r) => r.o.x - l.o.x > APART).map((r) => ({ o: [l.o, r.o], sc: marked ? 0 : l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
     if (!pairs.length) pairs.push({ o: [L[0].o, R[0].o], sc: 0 });
     const most = Math.max(...pairs.map((q) => q.sc));
     this.hoops = pick(pairs.filter((q) => q.sc > most - VARY)).o;
@@ -188,7 +197,7 @@ export class Hoops {
 
   update(dt: number) {
     const g = this.g, w = g.world, pan = (x: number) => ((x / w.W) * 2 - 1) * 0.8;
-    for (const { p } of g.players) { p.speed = p === this.holder ? HOLD_SPEED : 1; p.lean = null; if (p !== this.holder) p.carry = null; this.offRim(p); }
+    for (const { p } of g.players) { p.speed = p === this.holder ? HOLD_SPEED : 1; p.lean = p.grip = null; if (p !== this.holder) p.carry = null; this.offRim(p); }
     if (this.dunk) this.dunkStep(dt);
     const b = this.ball;
     if (!b) { if (g.time >= this.nextAt) this.spawnBall(); return; }
@@ -276,30 +285,42 @@ export class Hoops {
     if (!o || this.dunk || this.wall(p.x, p.y - 0.8, o.x - o.side * RIM.HW, o.y - 0.3)) return false;
     // Mindig más zsákolás jön, mint legutóbb; kétszer olyan gyakran a merészebbek közül
     const kinds = [0, 1, 2, 3, 3, 4, 4, 5, 5].filter((k) => k !== this.lastKind), kind = this.lastKind = kinds[Math.floor(Math.random() * kinds.length)];
-    this.dunk = { p, o, kind, t: 0, x: p.x, y: p.y, from: [((this.ball!.x - p.x) * o.side) / p.mods.scale, (this.ball!.y - p.y) / p.mods.scale], jolts: p.jolts, done: false };
+    this.dunk = { p, o, kind, t: 0, x: p.x, y: p.y, from: [((this.ball!.x - p.x) * o.side) / p.mods.scale, (this.ball!.y - p.y) / p.mods.scale], jolts: p.jolts, done: false, yank: Math.random() < YANK.OFTEN, pulls: 0 };
     p.facing = o.side;
     p.act(`dunk${kind}` as Act);
     sfx.whoosh(((o.x / this.g.world.W) * 2 - 1) * 0.8);
     return true;
   }
 
-  /** Ahol a zsákoló talppontja van, amikor a szögben (a függőlegeshez képest) a gyűrűn lóg. */
-  private hang(p: Player, o: Hoop, a: number): Vec {
-    const s = p.mods.scale, low = -leanPoint(0, -0.455, a)[1];
-    return { x: o.x - o.side * (RIM.HW + 0.02) + 0.64 * s * Math.sin(a) * o.side, y: o.y + BEND + (0.64 * Math.cos(a) + low) * s };
+  /** A gyűrű lehajlása: találat után rázkódik, a rajta lógó alatt meghajlik. */
+  private dip(o: Hoop, time: number) {
+    const since = time - o.hitAt;
+    return Math.max(-0.05, 0.16 * o.power * Math.exp(-since * 5) * Math.cos(since * 26)) + (this.dunk?.done && this.dunk.o === o ? BEND : 0);
   }
 
-  /** A zsákoló felrepül a gyűrű fölé, a csúcson hátrafeszül, beleveri a labdát, kileng a gyűrűn, aztán leugrik. Közben meg lehet lökni. */
+  /** Ahol a zsákoló talppontja van, amikor a szögben (a függőlegeshez képest) a gyűrűn lóg, és ennyire húzza fel magát. */
+  private hang(p: Player, o: Hoop, a: number, pull: number, dip: number): Vec {
+    const s = p.mods.scale, x = -CLEAR.ARM, y = 0.574 - 0.2 * pull, c = Math.cos(a), sn = Math.sin(a);
+    return { x: o.x + o.side * (s * (x * c + y * sn) - RIM.HW - 0.02), y: o.y + dip + s * (y * c - x * sn + hipAt(a)) };
+  }
+
+  /** A zsákoló a gyűrű elé ugrik, a csúcson hátrafeszül, beleveri a labdát, kileng a gyűrűn (néha meg is rángatja), aztán leugrik.
+   *  A teste végig a gyűrű előtt marad. Közben meg lehet lökni. */
   private dunkStep(dt: number) {
-    const d = this.dunk!, { p, o } = d, b = this.ball, fly = DUNK_FLY[d.kind];
+    const d = this.dunk!, { p, o } = d, b = this.ball, s = p.mods.scale, side = o.side, topX = -CLEAR.TOP * s;
+    // Ha a gyűrű alól (vagy fölül) indul, előbb kilép elé
+    const x0 = (d.x - o.x) * side, round = x0 > topX + 0.15, act = DUNK_FLY[d.kind], fly = act + (round ? 0.14 : 0);
     d.t += dt;
     if (!p.alive || p.jolts !== d.jolts || p.down > 0 || (!d.done && b?.holder !== p)) { this.dunk = null; p.carry = null; p.stopAct(); if (!d.done) this.drop(p); return; }
-    const k = Math.min(1, d.t / fly), s = p.mods.scale, side = o.side, u = Math.min(1, k / SLAM_AT);
+    const k = Math.min(1, d.t / fly), u = Math.min(1, k / SLAM_AT);
     p.vx = 0; p.vy = 0; p.grounded = false; p.facing = side;
+    p.doingT = k < 1 ? k * act : act + Math.min(0.5, d.t - fly);
     if (!d.done && b) {
       // Felugrás: gyorsan indul, a csúcson egy pillanatra megáll a levegőben; aztán lecsap
-      const top = { x: o.x - side * (RIM.HW + 0.2), y: o.y + 0.72 * s }, w = Math.max(0, (k - SLAM_AT) / (1 - SLAM_AT)), up = Math.min(1, u / 0.9), to = this.hang(p, o, -SNAP);
-      const x = d.x + (top.x - d.x) * easeInOut(up), y = d.y + (top.y - d.y) * (1 - (1 - up) ** 2);
+      const topY = o.y + 0.72 * s, w = Math.max(0, (k - SLAM_AT) / (1 - SLAM_AT)), up = Math.min(1, u / 0.9), to = this.hang(p, o, -SNAP, 0, BEND);
+      const wait = round ? 0.35 : 0, rise = Math.max(0, (up - wait) / (1 - wait));
+      const y0 = round ? d.y + ((d.y > o.y ? Math.max(d.y, o.y + RIM.NET + 1.06 * s) : Math.min(d.y, o.y - 0.1)) - d.y) * easeInOut(Math.min(1, up / wait)) : d.y;
+      const x = o.x + side * (x0 + (topX - x0) * easeInOut(round ? Math.min(1, up / 0.5) : up)), y = y0 + (topY - y0) * (1 - (1 - rise) ** 2);
       p.x = x + (to.x - x) * w * w; p.y = y + (to.y - y) * w * w;
       const lean = side * (dunkLean(d.kind, u) * (1 - w) + SNAP * w);
       p.lean = lean;
@@ -316,11 +337,18 @@ export class Hoops {
         this.score(o, p.team, 2, p, true);
       }
     } else {
-      const a = swing(d.t - fly), at = this.hang(p, o, a), two = d.kind === 1 || d.kind === 5;
-      p.x = at.x; p.y = at.y; p.lean = -a * side;
-      const [cx, cy] = unlean((o.x - side * (RIM.HW + 0.02) - p.x) / s, (o.y + BEND - p.y) / s, p.lean);
-      p.carry = { x: cx * s, y: (cy - (two ? 0.1 : 0)) * s, two, other: d.kind === 3 };
-      if (d.t > fly + DUNK.HANG) { this.dunk = null; p.carry = null; p.lean = null; p.vx = -side * 2.2; }
+      const t = d.t - fly, pull = d.yank ? pullAt(t) : 0, n = d.yank ? Math.min(YANK.N, Math.floor((t - YANK.FROM) / YANK.T)) : 0;
+      // Minden húzás végén a teljes súlya a gyűrűre esik
+      if (n > d.pulls) {
+        d.pulls = n; o.hitAt = this.g.time; o.power = 0.75;
+        this.g.addShake(0.18); this.g.slotOf(p).src.rumble?.(0.5, 0.5, 90);
+        sfx.bounce(((o.x / this.g.world.W) * 2 - 1) * 0.8);
+      }
+      const dip = this.dip(o, this.g.time), a = swing(t) + (d.yank && t > YANK.FROM ? -0.13 * Math.sin(((t - YANK.FROM) / YANK.T) * Math.PI) ** 2 : 0), at = this.hang(p, o, a, pull, dip);
+      p.x = at.x; p.y = at.y; p.lean = -a * side; p.grip = { t, pull };
+      const [cx, cy] = unlean((o.x - side * (RIM.HW + 0.02) - p.x) / s, (o.y + dip - p.y) / s, p.lean);
+      p.carry = { x: cx * s, y: cy * s, two: d.kind === 1 || d.kind === 5 || (d.yank && t > 0.12), other: d.kind === 3, rim: true };
+      if (t > (d.yank ? DUNK.YANK : DUNK.HANG)) { this.dunk = null; p.carry = p.lean = p.grip = null; p.stopAct(); p.vx = -side * 2.6; p.vy = d.yank ? -4 : -1; }
     }
   }
 
@@ -447,11 +475,11 @@ export class Hoops {
   dunkSpot(p: Player) {
     const t = this.hoops.filter((o) => o.attacker === null || o.attacker === p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
     const x = t.x - t.side * 0.7, d = floorUnder(this.g.world, { x, y: t.y }) - t.y;
-    return d > 2 && d < 3.05;
+    return d > 1.5 && d < 3.05;
   }
   /** Felugorhat-e innen a gépi játékos zsákolni (a palánk talaján, előtte áll). */
   dunkFor(p: Player): number {
-    const o = this.holder === p && p.grounded ? this.hoops.find((q) => (q.attacker === null || q.attacker === p.team) && Math.abs(p.x - q.x + q.side * 1.1) < 0.45 && p.y - q.y > 2 && p.y - q.y < 3.05) : null;
+    const o = this.holder === p && p.grounded ? this.hoops.find((q) => (q.attacker === null || q.attacker === p.team) && Math.abs(p.x - q.x + q.side * 1.1) < 0.45 && p.y - q.y > 1.5 && p.y - q.y < 3.05) : null;
     return o ? o.side : 0;
   }
 
@@ -459,7 +487,7 @@ export class Hoops {
   private drawHoop(ctx: CanvasRenderingContext2D, ppu: number, o: Hoop, time: number, front: boolean) {
     const c = o.attacker === null ? ORANGE : this.g.teamColor(o.attacker), since = time - o.hitAt;
     // Találat után rázkódik: a gyűrű lebillen, a háló meglebben
-    const w = o.power * Math.exp(-since * 5) * Math.cos(since * 26), dip = Math.max(-0.05, w * 0.16) + (this.dunk?.done && this.dunk.o === o ? BEND : 0), sw = o.power * Math.exp(-since * 3.2);
+    const w = o.power * Math.exp(-since * 5) * Math.cos(since * 26), dip = this.dip(o, time), sw = o.power * Math.exp(-since * 3.2);
     const X = (x: number) => (o.x + x * o.side) * ppu, Y = (y: number) => (o.y + y) * ppu, bx = BOARD.DX, k = BOARD.SKEW, th = Math.max(2.5, ppu * 0.07);
     const ry = 0.13, NW = RIM.NW;
     ctx.save();
@@ -468,7 +496,11 @@ export class Hoops {
       // Állvány a talajig
       const fy = floorUnder(this.g.world, o) - o.y, px = bx + 0.42;
       ctx.globalAlpha = 0.45; ctx.strokeStyle = '#9fb0c8'; ctx.lineWidth = Math.max(2, ppu * 0.06);
-      ctx.beginPath(); ctx.moveTo(X(px - 0.25), Y(fy)); ctx.lineTo(X(px + 0.2), Y(fy)); ctx.moveTo(X(px), Y(fy)); ctx.lineTo(X(px), Y(-0.1)); ctx.lineTo(X(bx), Y(-0.45)); ctx.moveTo(X(px), Y(0.25)); ctx.lineTo(X(bx), Y(-0.05)); ctx.stroke();
+      // Ha az oszlop alatt nincs talaj, a falra van szerelve
+      const wx = o.x + px * o.side, pole = this.base.segs.some((s) => s.walkable && Math.min(s.ax, s.bx) <= wx && Math.max(s.ax, s.bx) >= wx && Math.abs(World.yAt(s, wx) - fy - o.y) < 0.1), ax = pole ? px : bx + 0.24;
+      ctx.beginPath();
+      if (pole) { ctx.moveTo(X(px - 0.25), Y(fy)); ctx.lineTo(X(px + 0.2), Y(fy)); ctx.moveTo(X(px), Y(fy)); ctx.lineTo(X(px), Y(-0.1)); } else { ctx.moveTo(X(ax), Y(0.35)); ctx.lineTo(X(ax), Y(-0.75)); ctx.moveTo(X(ax), Y(-0.35)); }
+      ctx.lineTo(X(bx), Y(-0.45)); ctx.moveTo(X(ax), Y(0.25)); ctx.lineTo(X(bx), Y(-0.05)); ctx.stroke();
       // Palánk térben: a közeli széle kijjebb és lejjebb, a távoli beljebb és feljebb
       const quad = (t: number, b: number, m: number) => { ctx.beginPath(); ctx.moveTo(X(bx + k * m + dip * 0.3), Y(t + 0.09 * m)); ctx.lineTo(X(bx - k * m + dip * 0.3), Y(t - 0.06 * m)); ctx.lineTo(X(bx - k * m), Y(b - 0.09 * m)); ctx.lineTo(X(bx + k * m), Y(b + 0.09 * m)); ctx.closePath(); };
       ctx.globalAlpha = 0.28; ctx.fillStyle = '#dcecff'; quad(-BOARD.TOP, BOARD.BOT, 1); ctx.fill();
