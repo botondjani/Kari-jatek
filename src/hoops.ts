@@ -457,7 +457,7 @@ export class Hoops {
       const t = this.hoops.find((o) => o.attacker === p.team) ?? this.nearest(p.x);
       return this.under(t, 2);
     }
-    return b.holder ? { x: b.holder.x, y: b.holder.y } : this.rescue.out(b.x) ?? { x: b.x, y: b.y };
+    return b.holder ? { x: b.holder.x, y: b.holder.y } : this.rescue.out(b.x, (b.x - b.px) * 60) ?? { x: b.x, y: b.y };
   }
 
   /** A palánk elé d távolságra, de a palánk talajáról nem lelógva. */

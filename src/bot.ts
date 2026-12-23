@@ -7,9 +7,9 @@
 import type { Game } from './game';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import type { Player } from './player';
-import { BOLT, COMET } from './legend';
+import { BOLT, COMET, type GoldCrate } from './legend';
 import { Rescue } from './rescue';
-import type { WeaponKind } from './weapons';
+import { isLegend, type WeaponKind } from './weapons';
 import type { Crate } from './crate';
 import { crossT } from './pointphys';
 import { World } from './world';
@@ -30,7 +30,7 @@ export class Bot implements InputSource {
   /** Akit éppen üldöz (a robotok ebből osztják el egymás között a célpontokat). */
   target: Player | null = null;
   /** A láda, amiért épp megy (a robotok ebből látják, hányan mennek már érte). */
-  chasing: Crate | null = null;
+  chasing: Crate | GoldCrate | null = null;
   /** Hol látja a célpontot: a szeme kicsit lemarad a mozgásáról, és a karja is csak véges sebességgel fordul. */
   private seen = { x: 0, y: 0, a: 0, on: null as Player | null };
   /** Mióta van valaki karnyújtásnyira (oda is reakcióidő kell). */
@@ -119,9 +119,10 @@ export class Bot implements InputSource {
 
     // Cél: ellenfél (fegyvertől függő távolságban) vagy láda; gránát elől menekül
     let gx = p.x, gy = p.y;
+    const legend = isLegend(p.weapon);
     if (enemy) {
       // Lőfegyverrel távolságot tart, de csak ha onnan látja is (különben közelebb megy)
-      const keep = !clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6) ? 0 : p.weapon === 'pistol' || p.weapon === 'laser' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'hook' ? 5 : p.weapon === 'shotgun' ? 2 : 0;
+      const keep = !clear(w, p.x, p.y - 0.7, enemy.x, enemy.y - 0.6) ? 0 : p.weapon === 'pistol' || p.weapon === 'laser' || p.weapon === 'snowball' ? 5 : p.weapon === 'grenade' || legend ? 6 : p.weapon === 'boomerang' ? 4 : p.weapon === 'hook' ? 5 : p.weapon === 'shotgun' ? 2 : 0;
       // Ha épp a levegőben van, oda megy, ahonnan elugrott (különben a gödör fölött átugró után a gödörbe vetné magát)
       const at = enemy.grounded ? enemy : this.foot.get(enemy) ?? enemy;
       gx = at.x + Math.sign(p.x - at.x || 1) * keep; gy = at.y;
@@ -149,10 +150,13 @@ export class Bot implements InputSource {
     // Ahol a kiütés nem ér pontot (labda, csillag, festés, krumpli), mindig a cél számít, nem a közeli ellenfél
     const peace = !this.objective && !!(g.potato || g.soccer || g.paint || g.hoops || g.stars);
     if (obj && (peace || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
+    // Az arany láda mindennél jobban vonzza: már akkor indul, amikor a helikopter leereszti (oda, ahová leér)
+    const heli = this.crates && !carrying && !legend && g.heli, gold = heli && heli.state !== 'in' && !heli.crate.taken && this.mayChase(heli.crate, GOLD_CHASERS) ? heli.crate : null;
     // Láda: csak ha nem megy már érte elég, nála közelebbi robot (a többiek harcolnak, vagy másik ládát keresnek)
-    const crate = !this.crates || carrying ? undefined : g.crates.filter((k) => !k.gone && k.age > 0 && this.mayChase(k)).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
-    this.chasing = crate && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7) ? crate : null;
+    const crate = !this.crates || carrying || gold ? undefined : g.crates.filter((k) => !k.gone && k.age > 0 && this.mayChase(k)).sort((a, b) => dist(a.cx, a.y) - dist(b.cx, b.y))[0];
+    this.chasing = gold ?? (crate && (!p.weapon || !enemy || dist(crate.cx, crate.y) < dist(gx, gy) * 0.7) ? crate : null);
     if (this.chasing) { gx = this.chasing.cx; gy = this.chasing.y; }
+    if (gold) { const nav = navFor(w), i = segBelow(w, gx, gy - 0.2); if (i >= 0) gy = World.yAt(nav.segs[i], gx); }
     [gx, gy] = this.outOfPit(gx, gy, p.x);
     [gx, gy] = this.keepMoving(gx, gy);
     if (!obj) [gx, gy] = this.outOfNook(gx, gy);
@@ -236,10 +240,10 @@ export class Bot implements InputSource {
   private wantDunk = false;
   private dunkUntil = 0;
 
-  /** Mehet-e a ládáért: legfeljebb CHASERS közelebbi robot mehet már érte (aki úton van, kis előnnyel, hogy ne kapkodjanak). */
-  private mayChase(k: Crate) {
+  /** Mehet-e a ládáért: legfeljebb max közelebbi robot mehet már érte (aki úton van, kis előnnyel, hogy ne kapkodjanak). */
+  private mayChase(k: Crate | GoldCrate, max = CHASERS) {
     const d = (b: Bot) => Math.hypot(k.cx - b.p.x, (k.y - b.p.y) * 1.4) - (b.chasing === k ? 2 : 0), mine = d(this);
-    return this.game!.players.filter((s) => s.src !== this && s.src instanceof Bot && s.p.alive && s.src.chasing === k && d(s.src) <= mine).length < CHASERS;
+    return this.game!.players.filter((s) => s.src !== this && s.src instanceof Bot && s.p.alive && s.src.chasing === k && d(s.src) <= mine).length < max;
   }
 
   /** Pontverseny kiütés nélkül: érdemes-e most meglökni az ellenfelet. */
@@ -479,8 +483,8 @@ const pits = new WeakMap<World, Rescue>();
 /** Ennyi ideig tarthat egy ugrás előtti nekifutás vagy lelépés a polcról. */
 const RUNUP = 0.7;
 
-/** Egy ládáért egyszerre legfeljebb ennyi robot megy. */
-const CHASERS = 2;
+/** Egy ládáért, illetve az arany ládáért egyszerre legfeljebb ennyi robot megy. */
+const CHASERS = 2, GOLD_CHASERS = 3;
 
 /** Hogyan húzza meg a ravaszt, ahogy egy ember: egymás után hányszor (burst), két lövés közt mennyit vár (gap), és utána mennyit
  *  pihen, céloz, helyezkedik (rest); mp, [legalább, legfeljebb]. Az ügyetlenebb robot lassabb. */

@@ -13,11 +13,11 @@ import { Potato } from './potato';
 import { Hoops } from './hoops';
 import { Soccer } from './soccer';
 import { Paint } from './paint';
-import { CLAPS, DANCES, DUO_T, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR, VICTORY } from './player';
+import { CLAPS, DUO_T, type HitHow, type Mods, NO_MODS, P, Player, shieldCY, shieldR, SHOW } from './player';
 import { Beam, Blast, Boomerang, Dust, type Effect, Flash, FloatText, Grenade, Hook, HOOK, Impact, Peel, Ring, Shockwave, Shot, Sparks, Tossed } from './projectiles';
 import { killPlay, modePlay, type Hit, type Play } from './plays';
 import type { Frame, Recorder } from './recorder';
-import { Casing, Clash, CutRope, Mark, type MarkKind, Smoke } from './fx';
+import { Casing, Clash, Confetti, CutRope, Mark, type MarkKind, Smoke } from './fx';
 import { crown, drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
 import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
@@ -60,8 +60,8 @@ const PLANE_FIRST = 2, PLANE_BASE = 16;
 const CREDIT_TIME = 6;
 /** Ha a találat után ennyi ideig stabilan állt a földön, a későbbi kiesése már nem a találóé. */
 const RECOVER = 1;
-/** A „Vége!” felirat ideje az eredmények előtt. */
-const END_DELAY = 5;
+/** A „Vége!” felirat és a győztes táncának ideje a legjobb jelenetek előtt; ha a győztes épp nem él, csak ennyi. */
+const END_DELAY = 3, NO_CHEER = 1.4;
 /** Ennél nagyobb sebességű ütéstől lerepül a mikulássapka (ugyanettől bukfencezik is). */
 const HAT_V = 10;
 /** Ilyen közel egymáshoz egyszerre táncolva közös tánc indul. */
@@ -448,11 +448,17 @@ export class Game {
     } else if (this.finished) {
       this.endDelay -= dt;
       // A győztesek helyben ugrálnak örömükben (csak a földön állók: így nem eshetnek le)
-      this.cheer ??= new Set(this.players.filter((s) => this.result().winners.includes(s.name)).map((s) => s.p));
+      if (!this.cheer) {
+        this.cheer = new Set(this.players.filter((s) => this.result().winners.includes(s.name)).map((s) => s.p));
+        if (![...this.cheer].some((p) => p.alive)) this.endDelay = Math.min(this.endDelay, NO_CHEER);   // nincs, aki táncoljon
+      }
       for (const p of this.cheer) {
         if (!p.alive || (!p.grounded && p.vy >= 0 && !p.cheering)) continue;
-        // A győztesek pózolnak vagy táncolnak (véletlenül); ha ketten egymás mellett vannak, közös tánc lesz belőle
-        if (!p.cheering) { p.danceKind = Math.random() < 0.6 ? VICTORY[Math.floor(Math.random() * VICTORY.length)] : Math.floor(Math.random() * DANCES); p.danceT = 0; }
+        // A győztesek látványos táncot járnak, konfettivel (véletlenül); ha ketten egymás mellett vannak, közös tánc lesz belőle
+        if (!p.cheering) {
+          p.danceKind = SHOW[Math.floor(Math.random() * SHOW.length)]; p.danceT = 0;
+          this.effects.push(new Confetti(p.x, p.y - 1, 40, 10, 2.8));
+        }
         p.cheering = true;
         if (!p.duo) p.vx = 0;
         p.dance = 99;

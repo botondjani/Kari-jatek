@@ -28,9 +28,10 @@ const KICK_V = 15, KICK_REACH = 1.1, KICK_FREE = 0.2, RESET = 1.8, STALE = 8;
 const VARY = 1.5;
 /** Kiesett vagy elérhetetlen labda helyett ennyivel jön új. */
 const LOST = 1;
-/** A kép aljáról visszadobott labda sebessége: a pálya közepe felé és felfelé. */
-const THROW_IN = [3.5, 20];
-/** Ha a labda ennyi ideig egy keskeny helyen pattog (pl. egy zugban többen fejelgetik), ugyanígy kidobja onnan. */
+/** A kép aljáról visszapattanó labda sebessége: oldalra (arra, amerre ment, legalább és legfeljebb ennyivel) és felfelé. */
+const THROW_IN = { MIN: 3.5, MAX: 7, UP: 20 };
+/** Ha a labda ennyi ideig egy keskeny helyen pattog (pl. egy zugban többen fejelgetik), ugyanígy kidobja onnan (ha nem ér hozzá
+ *  senki, nem: csak fekszik). */
 const JAM = 5, NOOK = 1.5;
 /** Ennél erősebb becsapódás hátralöki, akit eltalál. */
 const HARD = 15;
@@ -197,10 +198,13 @@ export class Soccer {
     }
     if (Math.abs(b.x - this.nook.x) > NOOK) this.nook = { x: b.x, t: g.time };
     const low = b.y > w.H + BALL_R && !g.lava;
-    // Ha a pálya széle mellett leesik, a kép alja visszadobja középre (ne kelljen új labdára várni); beszorulva is kirepül
-    if (low || g.time - this.nook.t > JAM) {
+    // Ha a pálya széle mellett leesik, a kép alja visszadobja (ne kelljen új labdára várni) arra, amerre ment; beszorulva
+    // is kirepül, a pálya közepe felé
+    if (low || (g.time - this.nook.t > JAM && g.time - b.at < 1)) {
       this.nook.t = g.time;
-      if (low) b.y = w.H; b.px = b.x - Math.sign(w.W / 2 - b.x) * THROW_IN[0] * dt; b.py = b.y + THROW_IN[1] * dt;
+      const go = (b.x - b.px) / dt, dir = low && Math.abs(go) > 0.5 ? Math.sign(go) : Math.sign(w.W / 2 - b.x);
+      if (low) b.y = w.H;
+      b.px = b.x - dir * Math.max(THROW_IN.MIN, low ? Math.min(THROW_IN.MAX, Math.abs(go)) : 0) * dt; b.py = b.y + THROW_IN.UP * dt;
       sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y - 0.3, '#ffd23b'));
       return;
     }
@@ -426,7 +430,7 @@ export class Soccer {
     }
     // A saját kapuja előtti labdát a mező felől nem tolja be: megáll előtte (onnan a feje fölött átemelve menti)
     if (own && (p.x - b.x) * own.side < 0 && Math.abs(own.x - b.x) < CLEAR && Math.abs(own.y - b.y) < 3) return { x: b.x - own.side * 0.85, y: b.y + BALL_R };
-    return this.rescue.out(b.x) ?? { x: Math.max(0.5, Math.min(g.world.W - 0.5, b.x - dir * 0.5)), y: b.y + BALL_R };
+    return this.rescue.out(b.x, this.ball ? (this.ball.x - this.ball.px) * 60 : 0) ?? { x: Math.max(0.5, Math.min(g.world.W - 0.5, b.x - dir * 0.5)), y: b.y + BALL_R };
   }
 
   /** A saját kapuja felé nézve a kapuja előtt van a labda: innen menteni kell (merre), különben 0. */

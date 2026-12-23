@@ -12,11 +12,11 @@ export const DANCES = 7;
 export const DUO_GAP: Record<number, number> = { 7: 0.6, 8: 0.5 };
 /** A közös tánc hossza (a pacsi-sor kétszer 1,5 mp), és a csattanások ideje egy soron belül. */
 export const DUO_T = 3, CLAPS = [0.4, 0.8, 1.25];
-/** Győzelmi pózok a meccs végén: 9 bicepsz, 10 meghajlás, 11 magasba emelt karok. */
-export const VICTORY = [9, 10, 11];
 /** Bemutatkozás az ajándékbontásnál: helyenként egy saját tánc (12 piruett, 13 léggitár, 14 hula csillagugrással, 15 kozáktánc),
  *  utána oldalra mutat a következőre. */
 export const SOLO = 12, POINT = 16;
+/** A győztesek táncai közvetlenül a meccs végén: a látványosak (a bemutatkozó táncok, amik ugrással zárnak, és a fejenpörgés). */
+export const SHOW = [12, 13, 14, 15, 6];
 
 /** Egyszeri mozdulatok (csak látvány): foci (a második sor a merészebb: keresztezett, sarkazás, skorpió, pörgő kapásrúgás, csukafejes),
  *  kosár, öröm (twirl: perdülés, salto: szaltó, back: hát mögötti dobás); mennyi ideig tartanak. */

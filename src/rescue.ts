@@ -10,6 +10,8 @@ import { World, type WSeg } from './world';
 const DEEP = 2.3, WIDE = 7;
 /** Ennyi ideig lehet elérhetetlen helyen; ilyen magasra repül a gödör pereme fölé; ennyire a peremen túl ér le. */
 const LOST = 1.2, OVER = 2.4, PAST = 0.9;
+/** Ha a gödörben van ugródeszka, a mellette guruló labda ekkora gyorsulással gurul felé (csak onnan pattan ki). */
+const ROLL = 10;
 
 /** Ennyivel lehet rosszabb az új labda helye a legjobbnál (kb. kétszer ennyi egységnyi szórás oldalra); ilyen közel nem lehet
  *  a kapukhoz, palánkokhoz. */
@@ -48,10 +50,12 @@ export class Rescue {
     const q = this.pits.find((o) => x > o.x0 - 0.1 && x < o.x1 + 0.1 && y > Math.max(o.top0, o.top1) + 0.8);
     return q ? (toX < (q.x0 + q.x1) / 2 ? { x: q.x0 - PAST, y: q.top0 } : { x: q.x1 + PAST, y: q.top1 }) : null;
   }
+  /** Merre dobja ki: amerre a labda megy (vx); ha egyenesen esett le, a kapuktól távolabbi oldalra. */
+  private dirOf(q: Pit, vx: number) { return Math.abs(vx) > 0.5 ? Math.sign(vx) : q.dir; }
   /** Ha az x mély gödör fölött van: ahol a gödörből kidobott labda leér (a robotok ott várják, nem mennek le érte). */
-  out(x: number): Vec | null {
+  out(x: number, vx: number): Vec | null {
     const q = this.pits.find((o) => x > o.x0 && x < o.x1);
-    return q ? (q.dir < 0 ? { x: q.x0 - PAST, y: q.top0 } : { x: q.x1 + PAST, y: q.top1 }) : null;
+    return q ? (this.dirOf(q, vx) < 0 ? { x: q.x0 - PAST, y: q.top0 } : { x: q.x1 + PAST, y: q.top1 }) : null;
   }
 
   /** Új labda lehetséges helyei: talaj fölött, nagyjából félúton a kapuk (palánkok) közt, több szinten is, ahová az összes megadott pontról (kapuk,
@@ -80,12 +84,22 @@ export class Rescue {
   /** Szabad labdára, minden lépésben. 'out': most dobta ki a gödör; 'lost': új labda kell. */
   step(b: Pt, r: number, players: Player[], dt: number, time: number): 'out' | 'lost' | null {
     this.flash = Math.max(0, this.flash - dt * 2);
-    const pit = this.pits.find((q) => b.x > q.x0 && b.x < q.x1 && b.y > q.y(b.x) - r - (q.spring ? 0.3 : 0.06) && b.y < q.y(b.x) + 0.1);
+    const pit = this.pits.find((q) => b.x > q.x0 && b.x < q.x1 && b.y > q.y(b.x) - r - (q.spring ? 0.3 : 0.06) && b.y < q.y(b.x) + 0.1), sp = pit?.spring;
+    if (pit && sp && (b.x < Math.min(sp.ax, sp.bx) - r / 2 || b.x > Math.max(sp.ax, sp.bx) + r / 2)) {
+      // Az ugródeszka mellett nem pattan fel, csak odagurul
+      b.px -= Math.sign((sp.ax + sp.bx) / 2 - b.x) * ROLL * dt * dt;
+      this.lost = 0;
+      return null;
+    }
     if (pit) {
-      // Olyan magasra, hogy a perem fölött már szabadon átérjen; ha a fal tövében van, előbb a gödör közepe felé pattan
-      const h = b.y - (pit.dir < 0 ? pit.top0 : pit.top1) + r, vy = Math.sqrt(2 * this.grav * (h + OVER)), q = Math.sqrt(2 * this.grav * OVER);
-      const up = (vy - q) / this.grav, down = (vy + q) / this.grav, wall = pit.dir < 0 ? b.x - pit.x0 : pit.x1 - b.x, vx = (wall + PAST) / down;
-      const v = vx * up < wall - r - 0.05 ? vx * pit.dir : ((pit.x0 + pit.x1) / 2 - b.x) / (up + down);
+      // Olyan magasra, hogy a perem fölött már szabadon átérjen; ha a fal tövében van, a másik oldalra vagy a gödör közepe felé pattan
+      const q = Math.sqrt(2 * this.grav * OVER), dir = this.dirOf(pit, (b.x - b.px) / dt);
+      const jump = (d: number) => {
+        const vy = Math.sqrt(2 * this.grav * (b.y - (d < 0 ? pit.top0 : pit.top1) + r + OVER)), up = (vy - q) / this.grav, down = (vy + q) / this.grav;
+        const wall = d < 0 ? b.x - pit.x0 : pit.x1 - b.x, vx = (wall + PAST) / down;
+        return { vy, v: vx * d, ok: vx * up < wall - r - 0.05, T: up + down };
+      };
+      const one = jump(dir), two = jump(-dir), { vy, v } = one.ok ? one : two.ok ? two : { vy: one.vy, v: ((pit.x0 + pit.x1) / 2 - b.x) / one.T };
       b.px = b.x - v * dt; b.py = b.y + vy * dt;
       this.flash = 1; this.lost = 0;
       if (pit.spring) pit.spring.hitAt = time;
