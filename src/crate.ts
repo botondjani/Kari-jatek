@@ -128,6 +128,7 @@ export class Plane {
     return now.map((x) => new Crate(x, this.y + 0.4));
   }
 
+  get vx() { return this.dir * PLANE_V; }
   gone(w: World) { return this.x < -3 || this.x > w.W + 3; }
 
   draw(ctx: CanvasRenderingContext2D, s: number, time: number) {

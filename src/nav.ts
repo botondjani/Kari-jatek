@@ -145,6 +145,19 @@ export class Nav {
 
   /** A következő lépés a célvonal felé (Dijkstra, költség ≈ idő), null ha nincs út. skip: ezt a vonalat innen most kerülje. */
   next(from: number, to: number, px: number, skip = -1): Edge | null {
+    const { via } = this.search(from, to, px, skip);
+    let e = via[to];
+    while (e && e.from !== from) e = via[e.from];
+    return e;
+  }
+
+  /** Kb. mennyi idő innen a célvonal x pontja (végtelen, ha nincs út). */
+  cost(from: number, to: number, px: number, x: number) {
+    const { dist, pos } = this.search(from, to, px);
+    return dist[to] + Math.abs(x - pos[to]) / 6.5;
+  }
+
+  private search(from: number, to: number, px: number, skip = -1) {
     const n = this.segs.length, dist = new Array(n).fill(Infinity), via: (Edge | null)[] = new Array(n).fill(null);
     const pos = new Array(n).fill(0);
     dist[from] = 0; pos[from] = px;
@@ -160,10 +173,7 @@ export class Nav {
         if (d < dist[e.to]) { dist[e.to] = d; via[e.to] = e; pos[e.to] = e.lx; }
       }
     }
-    if (dist[to] === Infinity) return null;
-    let e = via[to]!;
-    while (e.from !== from) e = via[e.from]!;
-    return e;
+    return { dist, via, pos };
   }
 }
 

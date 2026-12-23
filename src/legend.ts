@@ -7,8 +7,8 @@ import { World } from './world';
 /** Ultraritka különleges fegyverek: a meccs vége felé legfeljebb kétszer hozza helikopter. Aki felveszi, eldobja:
  *  ahol a jeladó földet ér, ott csap le (a dobót nem éri). color: a jeladó és a fegyver színe. */
 export const LEGENDS: Record<LegendKind, { name: string; hint: string; dur: number; color: string }> = {
-  meteor: { name: '☄️ Armageddon!', hint: 'Meteoreső! Bújj be valami alá!', dur: 5, color: '#ff8a3a' },
-  storm: { name: '⚡ Villámvihar!', hint: 'Villámok csapnak le! Bújj be valami alá!', dur: 3.8, color: '#9fd0ff' },
+  meteor: { name: '☄️ Armageddon!', hint: 'Meteoreső! Mozogj, és fuss az óriásmeteor elől!', dur: 6.5, color: '#ff8a3a' },
+  storm: { name: '⚡ Villámvihar!', hint: 'A villámok követnek! Válts irányt, mielőtt lecsapnak!', dur: 6, color: '#9fd0ff' },
   hole: { name: '🌀 Fekete lyuk!', hint: 'Mindent beszív! Fuss előle!', dur: 5, color: '#c080ff' },
 };
 
@@ -172,10 +172,10 @@ export class Heli {
   }
 }
 
-/** Meteor: ferdén zuhan, az első vonalba (vagy játékosba) csapódva felrobban. */
+/** Meteor: ferdén zuhan, az első vonalba (vagy játékosba) csapódva felrobban; big: nagyobb, és nagyobbat robban. */
 export class Meteor {
   dead = false;
-  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number) {}
+  constructor(readonly owner: Player, public x: number, public y: number, public vx: number, public vy: number, readonly big = false) {}
 
   /** Mozgatás; ha becsapódott, a helye. */
   update(w: World, dt: number, players: Player[]): { x: number; y: number } | null {
@@ -196,6 +196,7 @@ export class Meteor {
 
   draw(ctx: CanvasRenderingContext2D, s: number) {
     const m = Math.hypot(this.vx, this.vy), ux = this.vx / m, uy = this.vy / m;
+    if (this.big) { fireball(ctx, s, this.x, this.y, 0.38, ux, uy); return; }
     // Csóva: két áttetsző vonal (színátmenet és elmosás nélkül, hogy sok meteor se lassítson)
     ctx.save();
     ctx.lineCap = 'round'; ctx.strokeStyle = '#ff7a2a';
@@ -209,22 +210,76 @@ export class Meteor {
   }
 }
 
-/** Ahol a fentről függőlegesen lecsapó villám (vagy bármi) először vonalat ér x-nél; ha nincs, a kép alja alatt. */
-export function firstLineBelowTop(w: World, x: number) {
-  let t = 1;
-  for (const s of w.segs) { const c = crossT(x, -1, x, w.H + 2, s.ax, s.ay, s.bx, s.by); if (c !== null && c < t) t = c; }
-  return -1 + (w.H + 3) * t;
+/** Izzó kőgolyó lángcsóvával; (ux, uy): merre repül. */
+function fireball(ctx: CanvasRenderingContext2D, s: number, x: number, y: number, r: number, ux: number, uy: number) {
+  ctx.save();
+  ctx.translate(x * s, y * s); ctx.rotate(Math.atan2(uy, ux));   // +x: előre
+  const R = r * s;
+  for (const [len, w, c, a] of [[7, 1.1, '#d83a10', 0.35], [5, 0.85, '#ff7a2a', 0.5], [3.2, 0.6, '#ffd070', 0.7]] as const) {
+    ctx.globalAlpha = a; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(0.3 * R, -w * R);
+    ctx.quadraticCurveTo(-len * 0.4 * R, -w * R * (0.8 + 0.3 * Math.random()), -len * R * (0.85 + 0.3 * Math.random()), (Math.random() - 0.5) * R * 0.6);
+    ctx.quadraticCurveTo(-len * 0.4 * R, w * R * (0.8 + 0.3 * Math.random()), 0.3 * R, w * R);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.shadowColor = '#ff8a30'; ctx.shadowBlur = 0.6 * R;
+  ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.arc(0, 0, R * 1.1, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#5a2a1c'; ctx.beginPath(); ctx.arc(-0.08 * R, 0, R * 0.92, 0, Math.PI * 2); ctx.fill();
+  // Kráterek és izzó repedések
+  ctx.fillStyle = '#3c1a12';
+  for (const [cx, cy, cr] of [[-0.35, -0.35, 0.22], [0.2, 0.3, 0.26], [-0.45, 0.4, 0.14]]) { ctx.beginPath(); ctx.arc(cx * R, cy * R, cr * R, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = '#ff9a3a'; ctx.lineWidth = Math.max(1, 0.09 * R); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0.7 * R, -0.3 * R); ctx.lineTo(0.25 * R, -0.12 * R); ctx.lineTo(0.05 * R, -0.45 * R);
+  ctx.moveTo(0.25 * R, -0.12 * R); ctx.lineTo(-0.1 * R, 0.1 * R); ctx.lineTo(-0.2 * R, 0.6 * R); ctx.stroke();
+  ctx.restore();
 }
 
-/** Villám: előbb figyelmeztető jel (WARN mp), aztán lecsap x-nél; HALF félszélességben sebez. */
-export interface Bolt { t: number; x: number; owner: Player }
-export const BOLT = { WARN: 0.8, DMG: 50, HALF: 0.8 };
+/** Az Armageddon óriásmeteorja: DUR mp alatt ér a célpontjába, addig egyre szűkülő jel mutatja, hová csapódik. */
+export const COMET = { DUR: 1.7, R: 5.2, DMG: 95, SIZE: 1.05 };
+export class Comet {
+  private t = 0;
+  private side = Math.random() < 0.5 ? 1 : -1;
+  constructor(readonly owner: Player, readonly tx: number, readonly ty: number) {}
+  private get k() { return Math.min(1, this.t / COMET.DUR) ** 1.7; }
+  get x() { return this.tx + this.side * 9 * (1 - this.k); }
+  get y() { return this.ty - (this.ty + 4) * (1 - this.k); }
+  /** true: most csapódik be. */
+  update(dt: number) { return (this.t += dt) >= COMET.DUR; }
+  draw(ctx: CanvasRenderingContext2D, s: number, time: number) {
+    const k = this.t / COMET.DUR, x = this.tx * s, y = this.ty * s;
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.1 * k; ctx.fillStyle = '#ff4020';
+    ctx.beginPath(); ctx.arc(x, y, COMET.R * 0.8 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * (10 + 14 * k)); ctx.strokeStyle = '#ff6030'; ctx.lineWidth = Math.max(2, 0.07 * s);
+    ctx.setLineDash([0.35 * s, 0.22 * s]);
+    ctx.beginPath(); ctx.arc(x, y, COMET.R * 0.8 * s, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(x, y, COMET.R * 0.8 * (1 - k) * s, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    const d = Math.hypot(9, this.ty + 4);
+    fireball(ctx, s, this.x, this.y, COMET.SIZE, (-this.side * 9) / d, (this.ty + 4) / d);
+  }
+}
+
+/** Ahol a fentről függőlegesen lecsapó villám először tömör vonalat ér x-nél (az átjárható polcokon átcsap); ha nincs, a kép alja. */
+export function boltEnd(w: World, x: number) {
+  let t = 1;
+  for (const s of w.segs) { if (s.kind === 'oneway') continue; const c = crossT(x, -1, x, w.H + 2, s.ax, s.ay, s.bx, s.by); if (c !== null && c < t) t = c; }
+  return Math.min(w.H, -1 + (w.H + 3) * t);
+}
+
+/** Villám: előbb figyelmeztető jel (WARN mp), aztán lecsap x-nél; HALF félszélességben sebez. on: akit követ; az utolsó LOCK mp-ben
+ *  már nem mozdul (oda céloz, ahol a mostani irányába futva lenne). Akit eltalál, arról CHAIN távolságig átugrik a többiekre. */
+export interface Bolt { t: number; x: number; owner: Player; on?: Player }
+export const BOLT = { WARN: 0.95, LOCK: 0.32, DMG: 55, HALF: 0.8, CHAIN: 3.5, CHAIN_DMG: 22 };
 
 /** A villám figyelmeztetése: villódzó célkereszt és szaggatott vonal az égből. */
 export function drawBoltWarning(ctx: CanvasRenderingContext2D, s: number, b: Bolt, y: number, time: number) {
-  const k = 1 - b.t / BOLT.WARN, on = Math.floor(time * (6 + 14 * k)) % 2 === 0;
+  const k = 1 - b.t / BOLT.WARN, locked = b.t < BOLT.LOCK, on = locked || Math.floor(time * (6 + 14 * k)) % 2 === 0;
   ctx.save();
-  ctx.strokeStyle = ctx.shadowColor = '#bfe0ff'; ctx.shadowBlur = 0.2 * s;
+  if (locked) { ctx.globalAlpha = 0.22; ctx.fillStyle = '#9fd0ff'; ctx.fillRect((b.x - BOLT.HALF) * s, 0, BOLT.HALF * 2 * s, y * s); }
+  ctx.strokeStyle = ctx.shadowColor = locked ? '#ffffff' : '#bfe0ff'; ctx.shadowBlur = 0.2 * s;
   ctx.globalAlpha = on ? 0.9 : 0.35;
   ctx.setLineDash([0.15 * s, 0.15 * s]); ctx.lineWidth = Math.max(1, 0.03 * s);
   ctx.beginPath(); ctx.moveTo(b.x * s, 0); ctx.lineTo(b.x * s, y * s); ctx.stroke();
@@ -234,27 +289,100 @@ export function drawBoltWarning(ctx: CanvasRenderingContext2D, s: number, b: Bol
   ctx.restore();
 }
 
-/** Lecsapó villám: cikcakk vonal az égből a becsapódásig; gyorsan elhalványul. */
+/** Cikcakkos villámvonal pontjai két pont közt. */
+function zigzag(x0: number, y0: number, x1: number, y1: number, step: number, jitter: number) {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / step)), pts: number[] = [];
+  for (let i = 0; i <= n; i++) { const k = i / n, j = i && i < n ? jitter : 0; pts.push(x0 + (x1 - x0) * k + (Math.random() - 0.5) * j, y0 + (y1 - y0) * k + (Math.random() - 0.5) * j); }
+  return pts;
+}
+const trace = (ctx: CanvasRenderingContext2D, s: number, p: number[]) => { ctx.moveTo(p[0] * s, p[1] * s); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * s, p[i + 1] * s); };
+
+/** Lecsapó villám: cikcakk az égből a becsapódásig, elágazásokkal; egyszer újra felvillan, a helyén izzó folt marad. flash: a kép is felvillan. */
 export class Lightning {
   private age = 0;
-  private pts: number[] = [];
-  constructor(private x: number, private y: number) {
-    for (let v = 0; v < y; v += 0.6) this.pts.push(x + (Math.random() - 0.5) * 0.5);
-  }
-  update(dt: number) { return (this.age += dt) < 0.35; }
-  draw(ctx: CanvasRenderingContext2D, s: number) {
-    const k = 1 - this.age / 0.35;
-    ctx.save();
-    if (this.age < 0.06) { ctx.fillStyle = 'rgba(220,235,255,0.35)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
-    ctx.lineJoin = 'round';
-    for (const [w, c] of [[0.2, '#7fb8ff'], [0.07, '#ffffff']] as const) {
-      ctx.globalAlpha = k; ctx.strokeStyle = ctx.shadowColor = c; ctx.shadowBlur = 0.4 * s; ctx.lineWidth = w * s;
-      ctx.beginPath(); ctx.moveTo(this.x * s, 0);
-      this.pts.forEach((px, i) => ctx.lineTo(px * s, i * 0.6 * s));
-      ctx.lineTo(this.x * s, this.y * s); ctx.stroke();
+  private main: number[];
+  private twigs: number[][] = [];
+  constructor(private x: number, private y: number, private flash = false) {
+    this.main = zigzag(x + (Math.random() - 0.5) * 1.6, -0.2, x, y, 0.55, 0.6);
+    for (let i = 0; i < 4; i++) {
+      const j = 2 * Math.floor((0.15 + 0.6 * Math.random()) * (this.main.length / 2)), px = this.main[j], py = this.main[j + 1], side = i % 2 ? 1 : -1;
+      this.twigs.push(zigzag(px, py, px + side * (0.8 + Math.random() * 1.6), Math.min(y, py + 0.8 + Math.random() * 1.8), 0.35, 0.35));
     }
+  }
+  update(dt: number) { return (this.age += dt) < 0.55; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    const a = this.age, k = a < 0.16 ? 1 - a / 0.2 : a < 0.24 ? 0.9 : Math.max(0, 0.8 * (1 - (a - 0.24) / 0.3));
+    ctx.save();
+    if (this.flash && a < 0.07) { ctx.fillStyle = 'rgba(220,235,255,0.22)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const [w, c, glow] of [[0.34, '#5a9aff', 0.5], [0.16, '#a8d4ff', 0], [0.07, '#ffffff', 0]] as const) {
+      ctx.globalAlpha = k * (glow ? 0.6 : 1); ctx.strokeStyle = ctx.shadowColor = c; ctx.shadowBlur = glow * s; ctx.lineWidth = w * s;
+      ctx.beginPath(); trace(ctx, s, this.main); ctx.stroke();
+      ctx.lineWidth = w * 0.45 * s;
+      ctx.beginPath(); for (const t of this.twigs) trace(ctx, s, t); ctx.stroke();
+    }
+    ctx.globalAlpha = k * 0.7; ctx.fillStyle = '#d8ecff'; ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.ellipse(this.x * s, this.y * s, (0.5 + a * 2.2) * s, (0.12 + a * 0.25) * s, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
+}
+
+/** Átugró villám: az eltalált játékosról a közelben állóra. */
+export class Arc {
+  private age = 0;
+  private pts: number[];
+  constructor(x0: number, y0: number, x1: number, y1: number) { this.pts = zigzag(x0, y0, x1, y1, 0.3, 0.35); }
+  update(dt: number) { return (this.age += dt) < 0.3; }
+  draw(ctx: CanvasRenderingContext2D, s: number) {
+    ctx.save();
+    ctx.globalAlpha = 1 - this.age / 0.3; ctx.lineJoin = 'round';
+    for (const [w, c] of [[0.16, '#7fb8ff'], [0.05, '#ffffff']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w * s; ctx.beginPath(); trace(ctx, s, this.pts); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+
+/** Viharos ég: sötét, itt-ott belülről felvillanó felhők a kép tetején és szakadó eső; k: mennyire erős (0..1). */
+export function drawStormSky(ctx: CanvasRenderingContext2D, s: number, time: number, k: number) {
+  const W = ctx.canvas.width / s, H = ctx.canvas.height / s, n = Math.ceil(W / 1.7);
+  ctx.save();
+  ctx.globalAlpha = 0.3 * k; ctx.fillStyle = '#0a1430'; ctx.fillRect(0, 0, W * s, H * s);
+  ctx.globalAlpha = 0.4 * k; ctx.strokeStyle = '#8fb4e8'; ctx.lineWidth = Math.max(1, 0.02 * s);
+  ctx.beginPath();
+  for (let i = 0; i < 46; i++) {
+    const x = ((i * 0.618 * W + time * -3) % (W + 2) + W + 2) % (W + 2), y = ((i * 0.37 * H + time * (15 + (i % 5))) % (H + 1));
+    ctx.moveTo(x * s, y * s); ctx.lineTo((x - 0.12) * s, (y + 0.6) * s);
+  }
+  ctx.stroke();
+  for (let row = 1; row >= 0; row--) for (let i = -1; i <= n; i++) {
+    const x = i * 1.7 + row * 0.9 + Math.sin(time * 0.5 + i * 2.1 + row) * 0.35, y = (row ? 0.55 : 0.05) - (1 - k) * 1.8, lit = Math.sin(time * 9 + i * 12.9 + row * 5) > 0.93;
+    ctx.globalAlpha = 0.85 * k; ctx.fillStyle = lit ? '#a9c4f0' : row ? '#2c3654' : '#46547a';
+    ctx.beginPath(); ctx.ellipse(x * s, y * s, 1.45 * s, (0.62 + 0.14 * Math.sin(i * 3.7)) * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Lángoló ég: felül izzó vörös fény, a háttérben távoli hullócsillagok, lentről szálló parázs. */
+export function drawFireSky(ctx: CanvasRenderingContext2D, s: number, time: number, k: number) {
+  const W = ctx.canvas.width / s, H = ctx.canvas.height / s;
+  ctx.save();
+  const g = ctx.createLinearGradient(0, 0, 0, H * s);
+  g.addColorStop(0, 'rgba(255, 80, 20, 0.5)'); g.addColorStop(0.45, 'rgba(180, 30, 10, 0.22)'); g.addColorStop(1, 'rgba(120, 10, 0, 0.1)');
+  ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(time * 7)); ctx.fillStyle = g; ctx.fillRect(0, 0, W * s, H * s);
+  ctx.globalAlpha = 0.45 * k; ctx.strokeStyle = '#ffb070'; ctx.lineWidth = Math.max(1, 0.03 * s); ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const u = (time * 0.45 + i * 0.381) % 1, x = ((i * 0.618) % 1) * (W + 4) - u * 4, y = u * H * 0.75 - 0.5;
+    ctx.moveTo(x * s, y * s); ctx.lineTo((x + 0.4) * s, (y - 0.75) * s);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#ffc060';
+  ctx.beginPath();
+  for (let i = 0; i < 26; i++) {
+    const u = (time * (0.12 + (i % 4) * 0.04) + i * 0.271) % 1, x = ((i * 0.753) % 1) * W + Math.sin(time * 1.5 + i) * 0.4, y = H * (1 - u), r = 0.03 + 0.02 * (i % 3);
+    ctx.moveTo((x + r) * s, y * s); ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
 }
 
 /** Fekete lyuk: forgó, sötét örvény világító peremmel. */
@@ -272,17 +400,5 @@ export function drawHole(ctx: CanvasRenderingContext2D, s: number, x: number, y:
   }
   ctx.fillStyle = '#000'; ctx.shadowColor = '#c080ff'; ctx.shadowBlur = 0.6 * s;
   ctx.beginPath(); ctx.arc(0, 0, r * s, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-/** Meteoreső területe: halvány vörös sáv a kép tetejétől az aljáig, lüktető szélekkel. */
-export function drawMeteorZone(ctx: CanvasRenderingContext2D, s: number, x0: number, x1: number, time: number, k: number) {
-  const H = ctx.canvas.height;
-  ctx.save();
-  ctx.globalAlpha = 0.12 * k; ctx.fillStyle = '#ff5020';
-  ctx.fillRect(x0 * s, 0, (x1 - x0) * s, H);
-  ctx.globalAlpha = (0.35 + 0.25 * Math.sin(time * 8)) * k; ctx.strokeStyle = '#ff7a2a'; ctx.lineWidth = Math.max(2, 0.05 * s);
-  ctx.setLineDash([0.3 * s, 0.2 * s]);
-  ctx.beginPath(); ctx.moveTo(x0 * s, 0); ctx.lineTo(x0 * s, H); ctx.moveTo(x1 * s, 0); ctx.lineTo(x1 * s, H); ctx.stroke();
   ctx.restore();
 }

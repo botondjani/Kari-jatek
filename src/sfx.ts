@@ -6,7 +6,7 @@
 const COUNTS = {
   pistol: 4, shotgun: 1, explosion: 2, jump: 4, land: 4, spring: 4, push: 2, throw: 4, bounce: 3, sword: 5, swordHit: 4,
   snowHit: 4, hit: 4, wallHit: 2, death: 4, pickup: 1, crateLand: 3, respawn: 2, join: 4, leave: 2, blip: 3, pauseOn: 1,
-  pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, engine: 1, star: 3, starGold: 1,
+  pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, plane: 1, heli: 1, star: 3, starGold: 1,
 };
 export type Name = keyof typeof COUNTS;
 
@@ -125,6 +125,8 @@ export const sfx = {
   bounce: (pan: number) => play('bounce', { pan, vol: 0.3, jitter: 0.1 }),
   explosion: (pan: number) => play('explosion', { pan, vol: 1, jitter: 0.08 }),
   meteor: (pan: number) => play('explosion', { pan, vol: 0.4, rate: 1.25, jitter: 0.15 }),
+  /** Közeledő óriásmeteor: mélyülő süvítés. */
+  comet: (pan: number) => { play('siren', { pan, vol: 0.5, rate: 0.6 }); play('explosion', { pan, vol: 0.35, rate: 0.35 }); },
   thunder: (pan: number) => { play('explosion', { pan, vol: 0.9, rate: 0.6 }); play('shotgun', { pan, vol: 0.6, rate: 0.5 }); },
   sword: (pan: number) => play('sword', { pan, vol: 0.55 }),
   swordHit: (pan: number) => play('swordHit', { pan, vol: 0.6 }),
@@ -160,9 +162,10 @@ export const sfx = {
   done: (pan: number) => play('capture', { pan, vol: 0.6, rate: 1.2 }),
 };
 
-/** Repülőgép-motor: folyamatos zúgás, a gép helyével együtt vándorol. */
-export function engine() {
-  const buf = buffers.engine?.[0];
+/** Repülő vagy helikopter: folyamatos motorhang, a gép helyével együtt vándorol. */
+const ENGINE = { plane: { vol: 0.4, rate: 1 }, heli: { vol: 0.6, rate: 0.82 } };
+export function engine(kind: keyof typeof ENGINE) {
+  const buf = buffers[kind]?.[0], E = ENGINE[kind];
   if (!ac || muted || !buf) return null;
   const src = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner();
   src.buffer = buf; src.loop = true;
@@ -170,9 +173,11 @@ export function engine() {
   src.connect(g).connect(p).connect(master);
   src.start();
   return {
-    update(pan: number, vol: number) {
+    /** v: a gép vízszintes sebessége; közeledve kicsit magasabb, távolodva mélyebb a hangja (Doppler). */
+    update(pan: number, vol: number, v: number) {
       p.pan.value = Math.max(-1, Math.min(1, pan));
-      g.gain.setTargetAtTime(vol * 0.35, ac!.currentTime, 0.05);
+      g.gain.setTargetAtTime(vol * E.vol, ac!.currentTime, 0.05);
+      src.playbackRate.setTargetAtTime(E.rate * (1 - Math.max(-0.1, Math.min(0.1, pan * v * 0.02))), ac!.currentTime, 0.1);
     },
     stop() { g.gain.setTargetAtTime(0, ac!.currentTime, 0.1); src.stop(ac!.currentTime + 0.5); },
   };

@@ -52,6 +52,8 @@ export class Podium {
   /** A győztes landolása óta eltelt idő (előtte negatív). */
   private get won() { return this.t - this.wonAt; }
 
+  /** Már fent van a győztes, és elhangzott a harsona (indulhat a győzelmi zene). */
+  get winner() { return this.won > 1.1; }
   /** Lement az ünneplés (jöhetnek a díjak). */
   get ready() { return this.won > PARTY; }
 

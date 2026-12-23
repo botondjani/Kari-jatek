@@ -29,7 +29,7 @@ export class Paint {
   private heldAt = 0;
   /** Akitől kiesett (meglökték), és meddig nem veheti vissza. */
   private dropped: { p: Player; until: number } | null = null;
-  private flying: { x: number; y: number; vx: number; vy: number; by: Player } | null = null;
+  flying: { x: number; y: number; vx: number; vy: number; by: Player } | null = null;
   private bombAt = BOMB_FIRST;
   private count = new Map<number, number>();
 
@@ -127,7 +127,7 @@ export class Paint {
     }
     const n = this.paintAround(f.x, f.y, BOMB_R, f.by, null), c = f.by.color;
     g.effects.push(new Sparks(f.x, f.y, c, 70, 13, 0.7), new Sparks(f.x, f.y, '#ffffff', 14, 7, 0.4), new Ring(f.x, f.y, c), new FloatText(`+${n}`, f.x, f.y - 1.2, c));
-    g.plays.push(modePlay(g, 'paint', f.x, f.y, f.by, n * 0.08));
+    g.plays.push(modePlay(g, 'paint', f.x, f.y, f.by, n * 0.08, f));
     g.addShake(0.35);
     sfx.slam(this.pan(f.x), true);
     g.slotOf(f.by).src.rumble?.(0.7, 0.7, 250);

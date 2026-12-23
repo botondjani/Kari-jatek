@@ -193,10 +193,9 @@ export class Lava {
   startsIn(playTime: number) { return this.delay - playTime; }
 
   /** playTime: a visszaszámlálás utáni idő. */
-  update(playTime: number) {
-    const k = Math.max(0, Math.min(1, (playTime - this.delay) / LAVA_RISE));
-    this.y = this.start + (this.end - this.start) * k;
-  }
+  update(playTime: number) { this.y = this.at(playTime); }
+  /** Milyen magasan áll (fog állni) akkor. */
+  at(playTime: number) { return this.start + (this.end - this.start) * Math.max(0, Math.min(1, (playTime - this.delay) / LAVA_RISE)); }
 
   kills(p: Player) { return p.alive && p.y - 0.25 > this.y; }
 

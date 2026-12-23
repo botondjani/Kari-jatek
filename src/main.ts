@@ -471,6 +471,7 @@ function draw() {
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
 function currentMood() {
   if (intro) return intro.mood;
+  if (screen === 'podium') return podium?.winner ? 'victory' : 'pause';   // a győztes landolásáig csendesebb
   if (screen !== 'match') return 'lobby';   // menük, szerkesztő, eredmény
   if (!game) return 'off';
   if (paused) return 'pause';
