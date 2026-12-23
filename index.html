@@ -123,11 +123,12 @@
   </div>
 
   <div id="results" class="overlay">
-    <div class="winHead"><canvas class="winners"></canvas><div><h1 id="resultTitle"></h1><div id="resultSub"></div></div></div>
-    <table>
+    <h1 id="resultTitle"></h1>
+    <div id="resultSub"></div>
+    <div class="winRow"><canvas class="winners"></canvas><table>
       <thead><tr><th></th><th>Játékos</th><th>Kiütés</th><th>Halál</th><th id="resultScoreHead">Élet</th><th title="Győzelmek ma este">🏆</th></tr></thead>
       <tbody id="resultRows"></tbody>
-    </table>
+    </table></div>
     <div class="actions">
       <button id="rAgain" class="primary big" data-nav>↻ Új kör ugyanitt</button>
       <button id="rGames" class="big" data-nav>Másik játék</button>
@@ -146,9 +147,9 @@
   </div>
 
   <div id="cup" class="overlay">
-    <div class="winHead"><canvas class="winners"></canvas><h1 id="cupTitle"></h1></div>
+    <h1 id="cupTitle"></h1>
     <div id="cupTrack"></div>
-    <div id="cupRows"></div>
+    <div class="winRow"><canvas class="winners"></canvas><div id="cupRows"></div></div>
     <div id="cupNext"></div>
     <div class="actions">
       <button id="cupGo" class="primary big" data-nav></button>

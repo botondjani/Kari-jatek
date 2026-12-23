@@ -208,7 +208,7 @@ function openPodium() {
   setScreen('podium');
 }
 
-/** A felirat mellett táncoló győztesek (csapatnál mind, ugyanazt a táncot), és mióta. */
+/** Az eredmények mellett táncoló győztesek (csapatnál mind, ugyanazt a táncot), és mióta. */
 let dancers: { name: string; color: string; flow: Flow }[] = [], dancedAt = 0, dancedT = 0;
 /** Egymás után ezeket táncolják (magasba emelt karokkal kezdik), és mennyi ideig egyet (mp). */
 const WIN_DANCES = [11, 0, 14, 4, 13, 1, 15, 3, 12, 5, 9], WIN_T = 2.4;
@@ -218,8 +218,9 @@ function drawDancers() {
   if (!cv) return;
   cv.hidden = !dancers.length;
   if (cv.hidden) return;
-  const H = Math.round(innerHeight * 0.26 * devicePixelRatio), s = H * 0.52, gap = s * 1.02, W = Math.round(gap * dancers.length + s * 0.3), t = performance.now() / 1000 - dancedAt, c = cv.getContext('2d')!;
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  // Egy-két figura a táblázattal egymagas, többen kisebbek (hogy mellé férjenek)
+  const vh = dancers.length > 2 ? 24 : 32, H = Math.round((innerHeight * vh * devicePixelRatio) / 100), s = H * 0.52, gap = s * 1.02, W = Math.round(gap * dancers.length + s * 0.3), t = performance.now() / 1000 - dancedAt, c = cv.getContext('2d')!;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.height = `${vh}vh`; }
   c.clearRect(0, 0, W, H);
   dancers.forEach((d, i) => {
     const x = W / 2 + (i - (dancers.length - 1) / 2) * gap, y = H * 0.87;

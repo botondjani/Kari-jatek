@@ -122,14 +122,14 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 #roster .empty { color: var(--c); font-size: 3vh; }
 #resultSub { color: #ffd23b; font-size: 3.2vh; margin: -1vh 0 2vh; }
 #resultSub:empty { display: none; }
-/* A győztes a felirat mellett táncol */
-.winHead { display: flex; align-items: center; justify-content: center; gap: 3vh; }
-.winners { height: 26vh; flex: none; animation: rise 0.5s ease-out both; }
+/* A győztes az eredmények mellett táncol, a felirat felettük */
+.winRow { display: flex; align-items: center; justify-content: center; gap: 4vh; max-width: 96vw; }
+.winners { flex: none; animation: rise 0.5s ease-out both; }
 [hidden] { display: none !important; }
 #levelsMsg { color: #ff7070; min-height: 3vh; font-size: 2.6vh; }
 #results table { border-collapse: collapse; font-size: 3vh; }
-#results th { color: #888; font-weight: normal; padding: 0 2.5vh 1vh; }
-#results td { padding: 0.6vh 2.5vh; font-weight: bold; }
+#results th { color: #888; font-weight: normal; padding: 0 min(2.5vh, 1.2vw) 1vh; }
+#results td { padding: 0.6vh min(2.5vh, 1.2vw); font-weight: bold; white-space: nowrap; }
 #results td.wins { color: #ffd23b; }
 #results.coop tr > :first-child, #results.skill tr > :nth-child(3), #results.skill tr > :nth-child(4) { display: none; }
 

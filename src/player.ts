@@ -23,10 +23,12 @@ export const SOLO = 12, POINT = 16;
 export const ACTS = {
   kick: 0.3, volley: 0.42, bicycle: 0.55, header: 0.35, shoot: 0.45, cheer: 0.7,
   rabona: 0.42, heel: 0.4, scorpion: 0.6, tornado: 0.5, dive: 0.5, twirl: 0.55, salto: 0.55, back: 0.45,
-  dunk0: 0.65, dunk1: 0.7, dunk2: 0.75, dunk3: 0.98, dunk4: 0.96, dunk5: 1,
+  dunk0: 1.12, dunk1: 1.14, dunk2: 1.24, dunk3: 1.32, dunk4: 1.28, dunk5: 1.34,
 };
 /** Zsákolásonként mennyi ideig repül a gyűrűig: egykezes, kétkezes, szélmalom, láb alatt átvett, 360 fokos, szaltós. */
-export const DUNK_FLY = [0.16, 0.2, 0.26, 0.52, 0.48, 0.55];
+export const DUNK_FLY = [0.42, 0.44, 0.54, 0.62, 0.58, 0.64];
+/** A repülés ekkora részénél kezdi lecsapni a labdát (előtte a csúcson hátrafeszül); ilyen gyorsan leng a gyűrűn lógva. */
+export const SLAM_AT = 0.84, SWING_W = 8.4;
 export type Act = keyof typeof ACTS;
 /** Öröm (csillag, gól): magasba emelt karok, perdülés vagy a levegőben szaltó. */
 export const joy = (p: Player): Act => (Math.random() < 0.3 ? 'cheer' : !p.grounded && Math.random() < 0.6 ? 'salto' : 'twirl');
@@ -204,7 +206,9 @@ export class Player {
   doing: Act | null = null;
   doingT = 0;
   /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
-  carry: { x: number; y: number; two: boolean; other?: boolean } | null = null;
+  carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean } | null = null;
+  /** Zsákolásnál a test dőlése (radián), egyébként null. */
+  lean: number | null = null;
   /** Ebben a lépésben kezdett táncolni. */
   danced = false;
   private prevTaunt = false;
@@ -265,7 +269,7 @@ export class Player {
     this.windup = this.kick = 0;
     this.tackle = this.down = 0;
     this.lastHitBy = null;
-    this.frost = 0; this.airJump = true; this.doing = null; this.carry = null;
+    this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = null;
     this.shield = 0; this.pull = this.climb = null; this.dance = 0;
     this.hat = true;
   }
