@@ -14,7 +14,7 @@ export const CUP_ROUNDS = [3, 5, 7];
 /** Rövidebb körök, mint külön játszva: idő (perc), cél, életek. */
 const SHORT: Partial<Record<GameKind, { time: number; goal?: number; lives?: number }>> = {
   kills: { time: 2.5, goal: 8 }, duel: { time: 2.5 }, snow: { time: 2.5 }, brawl: { time: 2.5 }, survive: { time: 3 },
-  soccer: { time: 2.5, goal: 3 }, potato: { time: 3, lives: 2 }, paint: { time: 1.5 }, stars: { time: 2.5, goal: 8 }, hoops: { time: 2.5, goal: 5 }, koth: { time: 2.5, goal: 20 },
+  soccer: { time: 2.5, goal: 3 }, potato: { time: 3, lives: 2 }, paint: { time: 1.5 }, stars: { time: 2.5, goal: 15 }, hoops: { time: 2.5, goal: 7 }, koth: { time: 2.5, goal: 20 },
 };
 
 /** Amit a díjakhoz számolunk. */

@@ -17,6 +17,10 @@ const POST_BALL = 1.6;
 /** Ami egy jelenet után ennyi mp-en belül történik, még hozzá tartozik (ugyanattól a játékostól STREAK-en belül is); egy összefűzött
  *  jelenet ütései legfeljebb ennyi időt ölelnek fel. */
 const JOIN = 1.5, SPAN = 8.5;
+/** Ha a meccsen kevés igazán jó jelenet volt, ennyi legyen: a hiányzók a következő legjobbak, legalább ennyi ponttal. */
+const FEW = 3, FAIR = 2;
+/** Ugyanazzal a felirattal legfeljebb ennyi jelenet (a gólok, kosarak kivételével), és minden ismétlés ennyivel ér kevesebbet. */
+const SAME = 3, AGAIN = 0.7;
 /** Ennyivel ér többet a legjobb vicces jelenet (hogy ha akad, legyen benne egy). */
 const FUNNY = 2.5;
 /** A kamerarugó keménysége: ennyivel (2 / STIFF mp) előre is néz, így nem marad le a szereplőkről. */
@@ -146,7 +150,7 @@ export class Replay {
   }
 
   private keep(play: Play, now: number) {
-    if (!play.final && play.score < BAR) return;
+    if (!play.final && play.score < (this.clips.length < FEW ? FAIR : BAR)) return;
     const ms = play.moments, last = ms[ms.length - 1], to = Math.min(now, play.end + (last.on === 'ball' ? POST_BALL : play.final ? POST_FINAL : POST));
     // Az előző jelenet végét nem mutatja még egyszer
     const before = Math.max(-Infinity, ...this.clips.filter((c) => c.from < ms[0].t).map((c) => c.to));
@@ -155,8 +159,12 @@ export class Replay {
     if (frames.length < 20) return;
     const clip: Clip = { play, from: frames[0].t, to: frames.at(-1)!.t, frames, sounds: this.sounds.filter((s) => s.t >= from && s.t <= to) };
     const all = [...this.clips, clip], fun = all.filter((c) => c.play.funny).sort((a, b) => b.play.score - a.play.score)[0];
-    const worth = (c: Clip) => (c.play.final ? 1e9 : c.play.score + (c === fun ? FUNNY : 0));
-    if (all.length > MAX_CLIPS) all.splice(all.indexOf(all.reduce((a, b) => (worth(b) < worth(a) ? b : a))), 1);
+    // Hányadik legjobb az azonos feliratúak közt: változatosság kell, ne ötször ugyanaz
+    const rank = (c: Clip) => all.filter((o) => o !== c && o.play.label === c.play.label && (o.play.score > c.play.score || (o.play.score === c.play.score && o.from < c.from))).length;
+    const worth = (c: Clip) => (c.play.final ? 1e9 : c.play.score + (c === fun ? FUNNY : 0) - rank(c) * AGAIN);
+    const fair = all.length > FEW ? all.filter((c) => !c.play.final && c.play.score < BAR).sort((a, b) => worth(a) - worth(b))[0] : undefined;
+    const dull = fair ?? all.find((c) => !c.play.final && c.play.moments.at(-1)!.on !== 'ball' && rank(c) >= SAME);
+    if (dull || all.length > MAX_CLIPS) all.splice(all.indexOf(dull ?? all.reduce((a, b) => (worth(b) < worth(a) ? b : a))), 1);
     if (all.includes(clip)) for (const f of frames) f.kept = true;
     this.clips = all.sort((a, b) => a.from - b.from);
   }
@@ -311,7 +319,7 @@ export class Replay {
       z = mix(1.7, 2.6, near);
     } else if (m.kind === 'spot') {
       // Csapás, csúszás, kiesés: csak az áldozat számít
-      [x, y] = b; z = mix(mix(1.8, 2.7, near), 2, after);
+      [x, y] = b; z = mix(mix(1.8, 2.7, near), m.by ? 2 : 1.5, after);
     } else if (m.kind === 'slam') {
       // Kalapácsos lecsapás, zsákolás: az ugrót követi
       const k = d < 0 ? 0.15 : mix(Math.min(0.5, (w.W * 0.26) / Math.max(1e-3, far)), 0.9, after);
@@ -417,7 +425,9 @@ export class Replay {
     if (last) {
       const k = this.hits === peak ? Math.min(1, (this.since < 9 ? this.since : 9) / 0.16) : 1, s = mix(1.9, 1, smooth(k));
       const label = p.label.toUpperCase() + '!';
-      ctx.font = `900 italic ${Math.round(u * 9.5)}px system-ui, sans-serif`;
+      // A hosszú felirat kisebb, hogy a kép szélén ne lógjon ki
+      const font = (v: number) => { ctx.font = `900 italic ${Math.round(u * v)}px system-ui, sans-serif`; };
+      font(9.5); font(9.5 * Math.min(1, (W - u * 12) / ctx.measureText(label).width));
       ctx.translate(u * 5, H - bar - u * 7); ctx.scale(s, s); ctx.rotate(-0.03);
       ctx.globalAlpha = k * vis;
       ctx.lineJoin = 'round'; ctx.lineWidth = u * 1.8; ctx.strokeStyle = '#000'; ctx.strokeText(label, 0, 0);

@@ -1379,7 +1379,8 @@ export class Game {
   /** Különleges szállítmány: a meccs vége felé helikopter hoz arany ládát; benne különleges fegyver, amit oda lehet dobni, ahová akarod. */
   private updateLegend(dt: number) {
     const W = this.world.W;
-    if (!this.heli && this.legendsLeft > 0 && !this.noCrates && this.kind !== 'practice' && this.time >= this.nextLegend
+    // Az utolsó perc kezdetével ne egyszerre jöjjön (két üzenet és a helikopter egymáson)
+    if (!this.heli && !(this.timeLeft < FINALE + 3 && this.timeLeft > FINALE - 4) && this.legendsLeft > 0 && !this.noCrates && this.kind !== 'practice' && this.time >= this.nextLegend
       && this.intensity >= (this.legendsLeft === LEGEND.COUNT ? LEGEND.FIRST : LEGEND.SECOND) && this.world.segs.some((s) => s.walkable)) {
       const z = this.zone ?? [0, W];
       let x = (z[0] + z[1]) / 2;
@@ -2014,6 +2015,11 @@ export class Game {
     ctx.globalAlpha = o.alpha ?? Math.min(1, ((o.dur ?? Infinity) - t) * 2);
     ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = s * 0.3;
     ctx.font = `bold ${Math.round(s * (1 + 0.35 * Math.exp(-t * 8)))}px system-ui, sans-serif`;
+    // Halvány sötét háttér, hogy a mögötte elrepülő gép mellett is olvasható legyen
+    const wide = (t2: string, size: number) => { ctx.font = `bold ${Math.round(size)}px system-ui, sans-serif`; return Math.min(max, ctx.measureText(t2).width); };
+    const font = ctx.font, w = Math.max(wide(text, s), o.sub ? wide(o.sub, s * 0.5) : 0) + s * 0.6;
+    ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x + s * 0.3 - w, this.noteY, w, s * (o.sub ? 1.85 : 1.2)); ctx.restore();
+    ctx.font = font;
     ctx.fillText(text, x, this.noteY + s * 0.6, max);
     this.noteY += s * 1.25;
     if (o.sub) {

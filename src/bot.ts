@@ -179,6 +179,8 @@ export class Bot implements InputSource {
     }
     // Foci: rúgás, ha a labda előtte van, és a kapu felé néz
     if (g.soccer?.shotFor(p)) { c.fire = true; return; }
+    const save = g.soccer?.clearFor(p);
+    if (save) { c.aimX = save; c.aimY = -0.9; c.fire = true; return; }
 
     // Festékbomba: oda dobja, ahol a legtöbbet fest
     if (g.paint?.carrier === p) { const a = g.paint.throwFor(p); if (a) { [c.aimX, c.aimY] = a; c.fire = true; } return; }
@@ -222,8 +224,8 @@ export class Bot implements InputSource {
       case 'hook': c.fire = shoot && d > 2 && d < 8; break;
       // Mászóhorog: ha az ellenfél fölötte van, felhúzza magát hozzá
       case 'grapple': c.fire = enemy.y < p.y - 2 && Math.abs(ex) < 6; break;
-      // Banánhéj: célzás nélkül maga mögé ejti, ha mögötte, közel üldözi valaki
-      case 'banana': c.fire = d < 3 && Math.sign(ex) === -Math.sign(p.vx) && Math.abs(p.vx) > 2; c.aimX = c.aimY = 0; break;
+      // Banánhéj: célzás nélkül maga mögé ejti, ha mögötte, közel üldözi valaki, vagy ha összeakaszkodtak (utána már lökhet)
+      case 'banana': c.fire = d < 3 && Math.sign(ex) === -Math.sign(p.vx) && Math.abs(p.vx) > 2 || (close && d < 1.2 && Math.random() < 0.15); c.aimX = c.aimY = 0; break;
       case 'hammer': c.fire = (close && d < 1.2) || (p.grounded && enemy.grounded && Math.abs(enemy.y - p.y) < 0.4 && ex * p.facing > 0 && Math.abs(ex) < 1.8) || (!p.grounded && Math.abs(ex) < 1.5 && enemy.y > p.y + 0.5); break;
     }
   }

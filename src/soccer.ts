@@ -30,12 +30,18 @@ const VARY = 1.5;
 const LOST = 1;
 /** A kép aljáról visszadobott labda sebessége: a pálya közepe felé és felfelé. */
 const THROW_IN = [3.5, 20];
+/** Ha a labda ennyi ideig egy keskeny helyen pattog (pl. egy zugban többen fejelgetik), ugyanígy kidobja onnan. */
+const JAM = 5, NOOK = 1.5;
 /** Ennél erősebb becsapódás hátralöki, akit eltalál. */
 const HARD = 15;
 /** Ennyire van a test közepétől a hozzáérő labda. */
 const TOUCH = BALL_R + P.R + 0.03;
 /** A gépi játékos ekkora eséllyel rúg, valahányszor (másodpercenként kb. hétszer) dönt. */
 const BOT_KICK = 0.2;
+/** A saját kapujához ilyen közeli labdát a gépi játékos a feje fölött átemelve menti, ha a kapuja felé néz (ne vezesse be). */
+const CLEAR = 6;
+/** Ha a lövés után ennyi időn belül egy védőről pattan be, a gól a lövőé (nem öngól). */
+const DEFLECT = 1.6;
 /** A labda sebességcsökkenése egy tervezési lépés (1/30 mp) alatt: két képkockányi 0,999. */
 const DRAG = 0.999 ** 2;
 
@@ -58,6 +64,10 @@ export class Soccer {
   private bulge = new Map<Goal, { x: number; y: number; dx: number; dy: number; t: number }>();
   private nextAt = 3;
   private touched = new Map<Player, number>();
+  /** Hol (x) és mióta van a labda nagyjából egy helyben. */
+  private nook = { x: 0, t: 0 };
+  /** Az utolsó rúgás. */
+  private shotBy: { p: Player; t: number } | null = null;
   /** Az utolsó érintés helye és ideje (a visszajátszáshoz). */
   private lastTouch: { t: number; x: number; y: number; how?: string } = { t: 0, x: 0, y: 0 };
   /** A pálya vonalai a kapuk nélkül, és a kapufák, háló mint vonalak (a labda ezekkel ütközik). */
@@ -185,9 +195,12 @@ export class Soccer {
       if (g.time >= this.nextAt) this.spawnBall();
       return;
     }
-    // Ha a pálya széle mellett leesik, a kép alja visszadobja középre (ne kelljen új labdára várni)
-    if (b.y > w.H + BALL_R && !g.lava) {
-      b.y = w.H; b.px = b.x - Math.sign(w.W / 2 - b.x) * THROW_IN[0] * dt; b.py = b.y + THROW_IN[1] * dt;
+    if (Math.abs(b.x - this.nook.x) > NOOK) this.nook = { x: b.x, t: g.time };
+    const low = b.y > w.H + BALL_R && !g.lava;
+    // Ha a pálya széle mellett leesik, a kép alja visszadobja középre (ne kelljen új labdára várni); beszorulva is kirepül
+    if (low || g.time - this.nook.t > JAM) {
+      this.nook.t = g.time;
+      if (low) b.y = w.H; b.px = b.x - Math.sign(w.W / 2 - b.x) * THROW_IN[0] * dt; b.py = b.y + THROW_IN[1] * dt;
       sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y - 0.3, '#ffd23b'));
       return;
     }
@@ -290,7 +303,7 @@ export class Soccer {
     } else [vx, vy] = this.cross(b, dir);
     const dt = 1 / 60;
     b.px = b.x - (vx + p.vx * 0.3) * dt; b.py = b.y - vy * dt;
-    b.from = p; b.at = g.time;
+    b.from = p; b.at = g.time; this.shotBy = { p, t: g.time };
     this.lastTouch = { t: g.time, x: b.x, y: b.y };
     this.touched.set(p, g.time + KICK_FREE); this.wasX.set(p, p.x);
     const [bold, often] = FLAIR[how]!, trick: Act = how === 'kick' && turned && Math.random() < 0.6 ? 'heel' : (bold !== 'dive' || !p.grounded) && Math.random() < often ? bold : how;
@@ -373,7 +386,8 @@ export class Soccer {
   }
 
   private score(o: Goal, team: number) {
-    const g = this.g, x = o.x + o.side * GOAL.D * 0.5, y = o.y - GOAL.H * 0.5, by = this.ball?.from;
+    const g = this.g, x = o.x + o.side * GOAL.D * 0.5, y = o.y - GOAL.H * 0.5, shot = this.shotBy;
+    const by = shot && shot.p.team === team && g.time - shot.t < DEFLECT ? shot.p : this.ball?.from;
     g.addScore(team, 1);
     g.lastScore = { t: g.time, x, y };
     const own = !!by && by.team !== team, k = this.lastTouch, far = Math.abs(k.x - x) > 8, trick = TRICKS[k.how ?? ''];
@@ -392,7 +406,7 @@ export class Soccer {
   private reset() { this.ball = null; this.next(LOST); }
 
   /** Új labda a kezdőpont fölül leesik. */
-  private spawnBall() { this.ball = newBall(this.start.x, this.start.y, this.g.time); this.ball.px += (Math.random() - 0.5) * SERVE / 30; sfx.respawn(0); }
+  private spawnBall() { this.ball = newBall(this.start.x, this.start.y, this.g.time); this.ball.px += (Math.random() - 0.5) * SERVE / 30; this.nook = { x: this.start.x, t: this.g.time }; sfx.respawn(0); }
 
   /** A gépi játékos célja: a labdához legközelebbi társ a labda mögé megy (onnan a kapu felé rúg), a többi védekezik
    *  (a labda és a saját kapu közé). */
@@ -405,12 +419,21 @@ export class Soccer {
     if (closest !== p && own) {
       // Ha a labda messze van a saját kaputól, feljebb jön, kicsit a labda mögé (a lepattanóért)
       const up = b.x + (own.x - b.x) * 0.35, at = segBelow(g.world, up, b.y - 1);
-      if (Math.abs(b.x - own.x) > 8 && at >= 0 && !this.rescue.inPit(up)) return { x: up, y: World.yAt(navFor(g.world).segs[at], up) };
+      if (Math.abs(b.x - own.x) > 6 && at >= 0 && !this.rescue.inPit(up)) return { x: up, y: World.yAt(navFor(g.world).segs[at], up) };
       // Védő: a saját kapu előtt, a kapu talaján, a labda felé eltolva
       const s = navFor(g.world).segs[segAt(g.world, own.x, own.y)], x = (b.x + own.x) / 2;
       return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.4, Math.min(Math.max(s.ax, s.bx) - 0.4, x)) : x, y: own.y };
     }
+    // A saját kapuja előtti labdát a mező felől nem tolja be: megáll előtte (onnan a feje fölött átemelve menti)
+    if (own && (p.x - b.x) * own.side < 0 && Math.abs(own.x - b.x) < CLEAR && Math.abs(own.y - b.y) < 3) return { x: b.x - own.side * 0.85, y: b.y + BALL_R };
     return this.rescue.out(b.x) ?? { x: Math.max(0.5, Math.min(g.world.W - 0.5, b.x - dir * 0.5)), y: b.y + BALL_R };
+  }
+
+  /** A saját kapuja felé nézve a kapuja előtt van a labda: innen menteni kell (merre), különben 0. */
+  clearFor(p: Player): number {
+    const b = this.ball, own = this.goals.find((o) => o.team === p.team);
+    return b && !b.dead && own && p.facing === own.side && Math.abs(own.x - b.x) < CLEAR && Math.abs(own.y - b.y) < 3
+      && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.random() < 0.7 ? -own.side : 0;
   }
 
   /** Rúgjon-e most a gépi játékos: közel a labda, és a jó irányba néz (nem rögtön: közben vezeti, így van idő közbelépni). */

@@ -45,6 +45,8 @@ export function killPlay(g: Game, ev: KillEvent): Play {
   let score = 0, funny = false;
   const add = (n: number, label: string) => { score += n; if (label) opts.push([n, label]); };
   const fun = (n: number, label: string) => { add(n, label); funny = true; };
+  // Ha a döntő pillanat egy magányos kiesés: mi történt
+  const z = g.zone, alone = g.lava && p.y > g.lava.y - 0.5 ? 'Lávába esett' : z && (p.x < z[0] || p.x > z[1]) ? 'Kint rekedt' : p.y > g.world.H ? 'Lezuhant' : 'Kiesés';
   if (self) fun(4.5, 'Saját magát ütötte ki');
   else if (!k) {
     // Senki nem bántotta: csak akkor jelenet, ha mulatságos
@@ -81,7 +83,7 @@ export function killPlay(g: Game, ev: KillEvent): Play {
   // Sorozatnál minden kiütés egy-egy pillanat
   const all = k ? g.kills.filter((e) => e.killer === k && g.time - e.t < STREAK) : [];
   const moments = (all.length ? all : [ev]).map(moment).sort((a, b) => a.t - b.t);
-  return { moments, end: g.time, score, label: opts.sort((a, b) => b[0] - a[0])[0]?.[1] ?? 'Kiesés', who: nameOf(g, k ?? p), victim: k ? nameOf(g, p) : null, funny };
+  return { moments, end: g.time, score, label: opts.sort((a, b) => b[0] - a[0])[0]?.[1] || alone, who: nameOf(g, k ?? p), victim: k ? nameOf(g, p) : null, funny };
 }
 
 /** Gól vagy kosár: from az utolsó érintés (rúgás, dobás) helye és ideje. */
