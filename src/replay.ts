@@ -361,6 +361,7 @@ export class Replay {
       const up = y - (head - 1.25 + hh * 0.78);
       if (Math.abs(q[0] - x) < hw && up > 0) y -= Math.min(up, hh * 0.8);
     }
+    if (heads) y = Math.max(y, Math.min(w.H - hh * 0.6, b[1] - hh * 0.5));   // de akivel történik, az zuhanás közben se lógjon ki alul
     return { x, y, z, roll };
   }
 

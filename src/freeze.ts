@@ -8,6 +8,7 @@ import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { joy, type Player } from './player';
 import { scene } from './plays';
 import { Dust, FloatText, Ring, Sparks } from './projectiles';
+import { SPAWN_ANIM } from './render';
 import { sfx } from './sfx';
 import { spot } from './spots';
 
@@ -43,8 +44,6 @@ const V: Record<string, [number, number]> = {
   p: [-0.25, -0.92], q: [0.24, -1.04], r: [0.27, -0.26], s: [-0.3, -0.3],
 };
 const RIM = 'abcdefgh', FACES: [string, number][] = [['absa', 0.34], ['bcps', 0.5], ['cdp', 0.75], ['deqp', 0.9], ['efq', 0.42], ['fgrq', 0.2], ['ghr', 0.14], ['ahrs', 0.26], ['spqr', 0.1]];
-/** Kis kristályok a tömb tövében: hely, magasság, dőlés. */
-const SHARDS = [[-0.52, 0.3, -0.14], [-0.4, 0.2, -0.05], [0.44, 0.24, 0.07], [0.55, 0.34, 0.16]];
 
 export class Freeze {
   catcher!: Player;
@@ -155,7 +154,7 @@ export class Freeze {
     for (const { p, src } of runners) {
       p.rub = false;
       if (!p.alive) { this.frozen.delete(p); this.fell.add(p); continue; }
-      if (this.fell.delete(p)) this.freeze(p);
+      if (this.fell.delete(p)) this.freeze(p, SPAWN_ANIM);   // előbb megérkezik, aztán nő rá a jég
       const ice = this.frozen.get(p);
       if (ice) {
         p.frost = 1.4;   // kicsit jégkék (de látszik, ki az), és messzebbre csúszik, ha meglökik
@@ -171,7 +170,7 @@ export class Freeze {
         // Aki olvaszt, két kézzel dörzsöli a jeget
         for (const { p: q } of by) if (Math.abs(q.vx) < 2.5 && q.grounded) {
           q.rub = true; q.facing = Math.sign(p.x - q.x) || q.facing;
-          if (Math.abs(p.x - q.x) < 0.55) q.vx = -q.facing * 2;   // a tömb mellé áll, nem bele
+          if (Math.abs(p.x - q.x) < 0.64) q.vx = -q.facing * 2.6;   // a tömb mellé áll, nem bele
         }
         if (by.length && g.time - this.tapAt > 0.13) { this.tapAt = g.time; sfx.iceTap(this.pan(p.x)); g.effects.push(new Sparks((p.x + by[0].p.x) / 2, p.y - 0.65, '#e6f8ff', 5, 3.5, 0.3)); }
         if (ice.melt < 1) continue;
@@ -227,12 +226,12 @@ export class Freeze {
     g.effects.push(new FloatText(`+${n}`, p.x, p.y - 1.6 - up, p.color));
   }
 
-  private freeze(p: Player) {
-    this.frozen.set(p, { at: this.g.time, melt: 0, hopAt: this.g.time, held: true, jolts: p.jolts, slide: null });
+  private freeze(p: Player, wait = 0) {
+    this.frozen.set(p, { at: this.g.time + wait, melt: 0, hopAt: this.g.time, held: true, jolts: p.jolts, slide: null });
     p.stopAct(); p.dance = p.tackle = p.down = p.invuln = 0; p.rub = false;
     if (p.grounded && Math.abs(p.vx) < 2.5) p.act('startle');   // aki áll, ijedten kapja fel a kezét, és úgy fagy meg
     p.iced = true;
-    this.g.effects.push(new Ring(p.x, p.y - 0.5, ICE), new Sparks(p.x, p.y - 0.5, ICE, 18, 6, 0.4));
+    this.g.effects.push(new Sparks(p.x, p.y - 0.5, ICE, 14, 5, 0.35));
     sfx.freeze(this.pan(p.x));
   }
 
@@ -240,7 +239,7 @@ export class Freeze {
   private thaw(p: Player, saved: boolean) {
     this.free(p);
     if (p.grounded) p.act('shiver');
-    this.g.effects.push(new Sparks(p.x, p.y - 0.6, '#e6f8ff', 34, 9, 0.6), new Ring(p.x, p.y - 0.5, p.color));
+    this.g.effects.push(new Sparks(p.x, p.y - 0.6, '#e6f8ff', 26, 7, 0.5));
     sfx.thaw(this.pan(p.x), saved);
   }
 
@@ -269,19 +268,19 @@ export class Freeze {
     ctx.save();
     ctx.shadowBlur = 0; ctx.lineCap = 'round';
     for (const o of this.trail) {
-      // Kis jégkristályok nőnek ki a földből, aztán elolvadnak
+      // Dérvonalkák, aztán elolvadnak
       const age = time - o.t, k = Math.min(1, age / 0.15) * Math.min(1, (1.8 - age) / 0.9);
       if (k <= 0) continue;
-      ctx.globalAlpha = 0.75 * k;
-      for (const [dx, h, lean] of [[-0.09, 0.09, -0.04], [0, 0.17, 0.02], [0.1, 0.11, 0.05]]) spike(ctx, (o.x + dx + (o.k - 0.5) * 0.12) * s, o.y * s, h * (0.7 + 0.6 * o.k) * k * s, lean * s, 0.035 * s);
+      ctx.globalAlpha = 0.6 * k; ctx.strokeStyle = ICE; ctx.lineWidth = Math.max(1, 0.025 * s);
+      ctx.beginPath(); for (const [dx, h] of [[-0.08, 0.07], [0, 0.13], [0.08, 0.08]]) { ctx.moveTo((o.x + dx) * s, o.y * s); ctx.lineTo((o.x + dx * 1.6) * s, (o.y - h * (0.7 + 0.6 * o.k) * k) * s); } ctx.stroke();
     }
     if (c.alive && !c.cheering) {
       const x = c.x * s, y = (c.y - 0.6 * c.mods.scale) * s, r = 0.95 * s, g = ctx.createRadialGradient(x, y, 0.1 * s, x, y, r);
-      g.addColorStop(0, 'rgba(110,205,255,0.5)'); g.addColorStop(0.55, 'rgba(90,180,255,0.16)'); g.addColorStop(1, 'rgba(90,180,255,0)');
+      g.addColorStop(0, 'rgba(110,205,255,0.32)'); g.addColorStop(0.55, 'rgba(90,180,255,0.1)'); g.addColorStop(1, 'rgba(90,180,255,0)');
       ctx.globalAlpha = 0.85 + 0.15 * Math.sin(time * 4); ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e8f8ff';
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 4; i++) {
         const u = (time * (0.35 + 0.05 * (i % 4)) + i * 0.37) % 1, a = i * 2.4 + time * 0.9;
         ctx.globalAlpha = 0.9 * Math.sin(Math.PI * u);
         ctx.beginPath(); ctx.arc(x + Math.cos(a) * (0.3 + 0.3 * ((i * 0.618) % 1)) * s, (c.y - 1.35 * c.mods.scale + 1.4 * u) * s, (0.016 + 0.012 * (i % 3)) * s, 0, Math.PI * 2); ctx.fill();
@@ -304,17 +303,13 @@ export class Freeze {
   }
 }
 
-/** Egy jégkristály: a bal lapja világos, a jobb sötétebb. */
-function spike(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, lean: number, w: number) {
-  ctx.fillStyle = '#f2fbff'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x + lean, y - h); ctx.lineTo(x + w * 0.2, y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#6cc4f5'; ctx.beginPath(); ctx.moveTo(x + w * 0.2, y); ctx.lineTo(x + lean, y - h); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
-}
-
 /** Jégtömbbe fagyott figura: áttetsző, csiszolt lapok, a széle a játékos színében is dereng, hósapka, csillanás; olvadva reped és fogy. */
 function drawIce(ctx: CanvasRenderingContext2D, p: Player, ice: Ice, s: number, time: number) {
-  const age = time - ice.at, grow = Math.min(1, age / 0.16), pop = grow < 1 ? 0.3 + 0.7 * grow : 1 + 0.1 * Math.exp(-(age - 0.16) * 9) * Math.cos((age - 0.16) * 30);
+  const age = time - ice.at;
+  if (age < 0) return;
+  const grow = Math.min(1, age / 0.22), pop = grow < 1 ? 0.1 + 0.9 * grow : 1 + 0.06 * Math.exp(-(age - 0.22) * 9) * Math.sin((age - 0.22) * 30);   // a lábától kúszik fel rá
   const m = ice.melt, u = s * p.mods.scale, tall = (1.1 + p.mods.head) / 1.2, flip = p.color.charCodeAt(1) % 2 ? -1 : 1;
-  const pt = (k: string): [number, number] => [V[k][0] * flip * u * (1 - 0.1 * m), V[k][1] * u * pop * tall * (1 - 0.12 * m)];
+  const pt = (k: string): [number, number] => [0.9 * V[k][0] * flip * u * (1 - 0.1 * m), V[k][1] * u * pop * tall * (1 - 0.12 * m)];
   const path = (ks: string) => { ctx.beginPath(); [...ks].forEach((k, i) => { const [x, y] = pt(k); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); };
   ctx.save();
   ctx.translate((p.x + (m > 0 ? Math.sin(time * 70) * 0.018 * m : 0)) * s, p.y * s);
@@ -322,19 +317,17 @@ function drawIce(ctx: CanvasRenderingContext2D, p: Player, ice: Ice, s: number, 
   // Csiszolt lapok
   for (const [ks, light] of FACES) {
     path(ks);
-    ctx.globalAlpha = (0.16 + 0.34 * light) * (1 - 0.45 * m); ctx.fillStyle = light > 0.45 ? '#d9f4ff' : '#4fb2f0'; ctx.fill();
-    ctx.globalAlpha = 0.4; ctx.strokeStyle = '#c4ecff'; ctx.lineWidth = Math.max(1, 0.012 * u); ctx.stroke();
+    ctx.globalAlpha = (0.05 + 0.2 * light) * (1 - 0.45 * m); ctx.fillStyle = light > 0.45 ? '#d9f4ff' : '#4fb2f0'; ctx.fill();
+    ctx.globalAlpha = 0.3; ctx.strokeStyle = '#c4ecff'; ctx.lineWidth = Math.max(1, 0.012 * u); ctx.stroke();
   }
   // Körvonal: kívül a játékos színe dereng, belül jégfehér
   path(RIM);
   ctx.globalAlpha = 0.9; ctx.strokeStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 0.16 * u; ctx.lineWidth = Math.max(2, 0.06 * u); ctx.stroke();
   ctx.globalAlpha = 1; ctx.strokeStyle = '#f0fbff'; ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1.5, 0.028 * u); ctx.stroke();
-  // Kristályok a tövében
-  for (const [x, h, lean] of SHARDS) spike(ctx, x * u, 0, h * pop * (1 - 0.6 * m) * u, lean * u, 0.06 * u);
   // Hósapka
   const [dx, dy] = pt('d'), [ex, ey] = pt('e'), [cx, cy] = pt('c'), mix = (a: number, b: number, k: number) => a + (b - a) * k;
-  if (m < 0.6) {
-    const k = 1 - m / 0.6, l = [mix(dx, cx, 0.35), mix(dy, cy, 0.35)], h = 0.1 * u * k;
+  if (m < 0.6 && grow === 1) {
+    const k = Math.min(1, (age - 0.22) / 0.3) * (1 - m / 0.6), l = [mix(dx, cx, 0.35), mix(dy, cy, 0.35)], h = 0.07 * u * k;
     ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.95;
     ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.quadraticCurveTo(mix(l[0], dx, 0.4) - 0.05 * u * flip, dy - h, mix(dx, ex, 0.4), Math.min(dy, ey) - h * 0.9); ctx.quadraticCurveTo(ex, ey - h * 1.1, ex + 0.03 * u * flip, ey + 0.05 * u);
     ctx.quadraticCurveTo(mix(dx, ex, 0.75), ey + 0.09 * u * k, mix(dx, ex, 0.5), mix(dy, ey, 0.5) + 0.03 * u); ctx.quadraticCurveTo(dx, dy + 0.12 * u * k, l[0], l[1]); ctx.fill();
@@ -344,11 +337,11 @@ function drawIce(ctx: CanvasRenderingContext2D, p: Player, ice: Ice, s: number, 
   if (gl < 1) {
     ctx.save(); path(RIM); ctx.clip();
     const x = mix(-0.8, 0.8, gl) * u, y = 1.4 * u;
-    ctx.globalAlpha = 0.45; ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.moveTo(x - 0.05 * u, 0); ctx.lineTo(x + 0.25 * u, -y); ctx.lineTo(x + 0.37 * u, -y); ctx.lineTo(x + 0.07 * u, 0); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  if (m > 0) {
+  if (m > 0.04) {
     // Repedések, és fölötte telő ív: mennyi van még hátra
     ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, 0.025 * u); ctx.lineCap = 'round';
     ctx.beginPath();

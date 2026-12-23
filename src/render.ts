@@ -109,7 +109,7 @@ export function spinPoint(x: number, y: number, a: number): [number, number] {
 
 /** Kétcsuklós végtag: a középső ízület (térd, könyök) az (nx, ny) irány oldalára hajlik. Ha a végtag épp arra mutat, az ízület
  *  folyamatosan fordul át a másik oldalra (mintha a tengelye körül csavarodna), nem ugrik. Visszaadja az ízületet és a végpontot. */
-function limb(root: V, target: V, a: number, b: number, nx: number, ny: number): [V, V] {
+export function limb(root: V, target: V, a: number, b: number, nx: number, ny: number): [V, V] {
   const dx = target.x - root.x, dy = target.y - root.y, len = Math.max(1e-4, Math.hypot(dx, dy)), ux = dx / len, uy = dy / len;
   const d = Math.min(len, a + b - 1e-4), along = Math.max(-a, Math.min(a, (a * a + d * d - b * b) / (2 * Math.max(d, 1e-4))));
   const v = Math.max(-1, Math.min(1, (ux * ny - uy * nx) / 0.5)), h = Math.sqrt(a * a - along * along) * v * (1.5 - 0.5 * v * v);
@@ -624,7 +624,7 @@ interface Anim {
   stand: number;
 }
 const anims = new WeakMap<Player, Anim>();
-const SPAWN_ANIM = 0.5;
+export const SPAWN_ANIM = 0.5;
 
 function animOf(p: Player): Anim {
   let a = anims.get(p);
@@ -650,7 +650,7 @@ function animate(p: Player, time: number): Anim {
   if (p.alive && !a.alive) { a.spawn = 1; a.leapT = 9; a.pose = null; a.face = p.facing; a.ghosts = []; a.crouch = a.land = a.acc = a.faceV = a.hurt = a.tilt = 0; a.spin = a.tumble = a.flailT = a.flail = a.tuck = 0; a.kind = ''; }
   a.alive = p.alive;
   if (!p.alive || dt === 0) return a;
-  if (p.iced && a.pose && !p.cheering && (p.doing !== 'startle' || p.doingT > 0.14)) return a;   // jégbe fagyva a mozdulata is megáll
+  if (p.iced && a.pose && a.spawn <= 0 && !p.cheering && (p.doing !== 'startle' || p.doingT > 0.14)) return a;   // jégbe fagyva a mozdulata is megáll
   const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
   if (p.grounded && !a.grounded) a.land = Math.max(a.land, Math.min(1, (a.vy - 3) / 14) * 1.25);
   a.acc = ease(a.acc, p.grounded && !p.doing && a.hurt <= 0 && p.tackle <= 0 && p.down <= 0 ? Math.max(-1, Math.min(1, (p.vx - a.vx) / dt / 45)) : 0, 11);
@@ -746,7 +746,7 @@ function animate(p: Player, time: number): Anim {
   a.leapT += dt;
   if (p.grounded || p.sliding) a.leapT = Math.max(a.leapT, a.leapDur);
   if (a.leap === 4) a.tuck = Math.max(a.tuck, 0.85 * leapK(a));
-  a.crouch = p.carry?.low ? ease(a.crouch, 0.5, 12) : ease(a.crouch, a.land, 30);
+  a.crouch = p.carry?.low ? ease(a.crouch, 0.5, 12) : p.carry?.dip ? ease(a.crouch, p.carry.dip, 30) : ease(a.crouch, a.land, 30);
   a.land = Math.max(0, a.land - dt * 4.5);   // állva pattogtatva rogyaszt
   a.hurt = Math.max(0, a.hurt - dt * 2.4);
   a.spawn = Math.max(0, a.spawn - dt / SPAWN_ANIM);
@@ -855,7 +855,7 @@ export function poseOf(p: Player): Pose {
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
     dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo || p.danceKind === POINT ? p.facing : 1 } : undefined,
-    stand: a.stand, idle: idleOf(a), crown: p.crown, icy: p.icy, noHat: !p.hat,
+    stand: a.stand, idle: idleOf(a), crown: p.crown && p.dig === null, icy: p.icy, noHat: !p.hat,
     spin: a.spin, tuck: a.tuck, flail: a.flail,
     hit: a.hurt > 0 && p.hitH !== null ? { zone: p.hitH < LEG ? 0 : p.hitH < HEAD ? 1 : 2, dir: p.hitDir, k: Math.min(1, a.hurt * 1.3) } : undefined,
     leap: a.leap < 3 && a.leapT < a.leapDur ? { kind: a.leap, k: leapK(a) } : undefined,

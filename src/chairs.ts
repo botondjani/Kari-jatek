@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
 import { scene } from './plays';
-import { Dust, FloatText, Ring, Sparks } from './projectiles';
+import { Dust, FloatText, Sparks } from './projectiles';
 import { strokeStyle } from './render';
 import { sfx } from './sfx';
 import { spot } from './spots';
@@ -21,6 +21,8 @@ const NOTICE = 0.45;
 const FREE = '#ffe27a';
 /** Konyhaszék, fotel, gurulós irodai szék, vécé, trónus (ilyen gyakran van egy; ennyivel ér többet). */
 type Kind = 'wood' | 'arm' | 'office' | 'toilet' | 'throne';
+/** A székek körvonala: fajtánként egy, a játékosokétól eltérő semleges szín (az ülő figura így elválik tőle). */
+const COLOR: Record<Kind, string> = { wood: '#e0a872', arm: '#d3a3bd', office: '#a9bccf', toilet: '#f2f7fa', throne: '#ffb52e' };
 const THRONE = { OFTEN: 0.4, N: 2 };
 /** A zene üteme (mp), amire a székek ugrálnak. */
 const BEAT = 0.42;
@@ -47,16 +49,16 @@ export class Chairs {
 
   constructor(private g: Game) {
     this.until = 3 + this.length();   // visszaszámlálás után
-    this.fill();
+    this.fill(false);
   }
 
-  /** Új székek a következő körre: mind más fajta; néha az egyik trónus. */
-  private fill() {
+  /** Új székek a következő körre: mind más fajta; néha az egyik trónus. drop: fentről potyognak be, egymás után. */
+  private fill(drop = true) {
     const n = Math.max(1, this.g.players.length - 1), kinds = (['wood', 'arm', 'office', 'toilet'] as Kind[]).sort(() => Math.random() - 0.5);
     this.seats = [];
     for (let i = 0; i < n; i++) {
       const kind = i === 0 && Math.random() < THRONE.OFTEN ? 'throne' : kinds[i % 4], at = this.place(this.seats);
-      this.seats.push({ ...at, kind, f: Math.random() < 0.5 ? 1 : -1, p: null, at: 0, hop: null, moveAt: this.g.time + 1 + Math.random() * 2, sq: 0.3, sv: 0, rock: 0, lost: null });
+      this.seats.push({ ...at, kind, f: Math.random() < 0.5 ? 1 : -1, p: null, at: 0, hop: !drop ? null : { x: at.x, y: -1, t: -0.12 * i, dur: 0.25 + 0.05 * at.y, h: (at.y + 1) / 4 }, moveAt: this.g.time + 1 + Math.random() * 2, sq: 0, sv: 0, rock: 0, lost: null });
     }
   }
   private pan(x: number) { return ((x / this.g.world.W) * 2 - 1) * 0.8; }
@@ -83,7 +85,7 @@ export class Chairs {
   private where(s: Seat): Vec & { up: number } {
     const h = s.hop;
     if (!h) return { x: s.x, y: s.y, up: 0 };
-    const k = Math.min(1, h.t / h.dur);
+    const k = Math.max(0, Math.min(1, h.t / h.dur));
     return { x: h.x + (s.x - h.x) * k, y: h.y + (s.y - h.y) * k - h.h * 4 * k * (1 - k), up: 1 };
   }
   private length() { return MUSIC[0] + Math.random() * (MUSIC[1] - MUSIC[0]); }
@@ -129,8 +131,8 @@ export class Chairs {
       if (g.time - this.since > REST) {
         // Újra szól a zene: a székek kidobják magukból, aki bennük maradt
         for (const s of this.seats) if (s.p) { const p = s.p; p.sitting = false; p.vy = -10; p.vx = -s.f * 2.5; p.grounded = false; p.act(Math.random() < 0.5 ? 'salto' : 'cheer'); sfx.spring(pan(s.x)); }
+        for (const s of this.seats) g.effects.push(new Dust(s.x, s.y - 0.1, 6, 2));
         this.fill(); this.go('music'); this.until = g.time + this.length();
-        for (const s of this.seats) g.effects.push(new Ring(s.x, s.y - 0.4, '#d8cdb4'));
       }
       return;
     }
@@ -151,7 +153,7 @@ export class Chairs {
       p.facing = s.f; p.sitKind = s.kind === 'throne' ? 3 : s.kind === 'toilet' ? 2 : s.kind === 'arm' ? 1 : Math.random() < 0.5 ? 0 : 1;
       s.sv += 5.5; s.rock = p.vx * 0.03;
       this.jolts.set(p, p.jolts);
-      g.effects.push(new Ring(s.x, s.y - 0.4, p.color), new Sparks(s.x, s.y - 0.3, p.color, 10, 4, 0.3));
+      g.effects.push(new Dust(s.x, s.y - 0.05, 4, 1.6));
       if (s.kind === 'throne') sfx.throne(pan(s.x)); else sfx.sit(pan(s.x));
       if (s.kind === 'arm' || s.kind === 'office' ? Math.random() < 0.45 : s.kind === 'toilet') { sfx.cushion(pan(s.x)); g.effects.push(new Dust(s.x, s.y - 0.25, 5, 1.6, 0, 1)); }
       src.rumble?.(0.4, 0.5, 120);
@@ -168,7 +170,7 @@ export class Chairs {
     const g = this.g;
     this.go('stop');
     this.fullAt = Infinity;
-    for (const s of this.seats) { g.effects.push(new Ring(s.x, s.y - 0.4, FREE)); s.lost = null; }
+    for (const s of this.seats) s.lost = null;
     for (const { p, src } of g.players) { p.dance = 0; src.rumble?.(0.5, 0.5, 200); }
     sfx.scratch();
   }
@@ -191,7 +193,7 @@ export class Chairs {
       const p = s.p!;
       const v = this.worth(s, n - i);
       g.addScore(p.team, v);
-      g.effects.push(new FloatText(`+${v}`, s.x, s.y - 1.4, p.color), new Sparks(s.x, s.y - 0.6, p.color, 18, 6, 0.4));
+      g.effects.push(new FloatText(`+${v}`, s.x, s.y - 1.4, p.color), new Sparks(s.x, s.y - 0.6, p.color, 10, 5, 0.4));
       g.slotOf(p).src.rumble?.(0.6, 0.6, 200);
     });
     for (const { p } of g.players) if (p.alive && !this.sits(p) && p.grounded) { p.act(Math.random() < 0.5 ? 'sulk' : 'stomp'); if (this.seats.every((s) => s.p)) sfx.miss(this.pan(p.x)); }
@@ -234,10 +236,10 @@ export class Chairs {
       ctx.save();
       if (!front && !o.p && stop) {
         // Szabad szék: fényoszlop és lefelé mutató nyíl, hogy messziről is látszódjon
-        const c = o.kind === 'throne' ? '#ffb52e' : FREE, g = ctx.createLinearGradient(0, y - 2.6 * s, 0, y), a = y - ((o.kind === 'throne' ? 1.65 : 1.3) + 0.12 * Math.sin(time * 8)) * s;
-        g.addColorStop(0, 'rgba(255,226,122,0)'); g.addColorStop(1, c);
-        ctx.shadowBlur = 0; ctx.globalAlpha = 0.3 * k; ctx.fillStyle = g; ctx.fillRect(x - 0.42 * s, y - 2.6 * s, 0.84 * s, 2.6 * s);
-        strokeStyle(ctx, c, s, k);
+        const g = ctx.createLinearGradient(0, y - 2.6 * s, 0, y), a = y - ((o.kind === 'throne' ? 1.65 : 1.3) + 0.12 * Math.sin(time * 8)) * s;
+        g.addColorStop(0, 'rgba(255,226,122,0)'); g.addColorStop(1, FREE);
+        ctx.shadowBlur = 0; ctx.globalAlpha = 0.2 * k; ctx.fillStyle = g; ctx.fillRect(x - 0.42 * s, y - 2.6 * s, 0.84 * s, 2.6 * s);
+        strokeStyle(ctx, FREE, s, k);
         ctx.beginPath(); ctx.moveTo(x, a - 0.45 * s); ctx.lineTo(x, a); ctx.moveTo(x - 0.16 * s, a - 0.17 * s); ctx.lineTo(x, a); ctx.lineTo(x + 0.16 * s, a - 0.17 * s); ctx.stroke();
       }
       if (!front && o.p && stop) {
@@ -246,7 +248,7 @@ export class Chairs {
       }
       ctx.translate(x, y - b * 0.13 * s); ctx.rotate(tilt); ctx.scale(o.f * (1 + sq * 0.6), 1 - sq);
       // Zene alatt halványabb: még nem lehet ráülni
-      drawChair(ctx, o.kind, o.p?.color ?? (music ? '#d8cdb4' : FREE), s, music ? 0.75 : 1, front, b * (o.f > 0 ? 1 : -1));
+      drawChair(ctx, o.kind, s, music ? 0.75 : 1, front, b * (o.f > 0 ? 1 : -1), stop && !o.p);
       ctx.restore();
     }
   }
@@ -256,54 +258,45 @@ export class Chairs {
 /** Az ülőke magassága (a rajzolt ülő figurához, render.ts SIT). */
 const SEAT_H = 0.26;
 
-/** Egy szék a (0, 0) talajpont fölé, jobbra nézve (a támla bal oldalt); c: a körvonala; lift: melyik lábát emeli tánc közben. */
-function drawChair(ctx: CanvasRenderingContext2D, kind: Kind, c: string, s: number, alpha: number, front: boolean, lift: number) {
-  const h = -SEAT_H * s, u = (v: number) => v * s, up = (q: number) => -0.09 * s * Math.max(0, lift * q);
-  const shape = (fill: string, draw: () => void, line = true, lw = 0.05) => { ctx.beginPath(); draw(); ctx.globalAlpha = alpha; ctx.shadowBlur = 0; ctx.fillStyle = fill; ctx.fill(); if (line) { strokeStyle(ctx, c, s, alpha); ctx.lineWidth = Math.max(1.5, lw * s); ctx.stroke(); } };
-  const rr = (x: number, y: number, w: number, hh: number, r: number) => ctx.roundRect(u(x), u(y), u(w), u(hh), u(r));
-  const bar = (col: string, w: number, ...p: number[]) => { ctx.globalAlpha = alpha; ctx.shadowBlur = 0; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, w * s); ctx.beginPath(); for (let i = 0; i < p.length; i += 4) { ctx.moveTo(p[i], p[i + 1]); ctx.lineTo(p[i + 2], p[i + 3]); } ctx.stroke(); };
+/** Egy szék a (0, 0) talajpont fölé, jobbra nézve (a támla bal oldalt): világító körvonal, sötét belső; lift: melyik lábát emeli tánc
+ *  közben; lit: szabad és le lehet ülni. */
+function drawChair(ctx: CanvasRenderingContext2D, kind: Kind, s: number, alpha: number, front: boolean, lift: number, lit: boolean) {
+  const c = COLOR[kind], h = -SEAT_H, up = (q: number) => -0.09 * Math.max(0, lift * q);
+  const pen = (w: number, k = 1) => { strokeStyle(ctx, c, s, alpha * k); ctx.lineWidth = w; if (!lit) ctx.shadowBlur *= 0.4; };
+  const shape = (draw: () => void, w = 0.05) => { ctx.beginPath(); draw(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fill(); ctx.globalAlpha = 0.2 * alpha; ctx.fillStyle = c; ctx.fill(); pen(w); ctx.stroke(); };
+  /** Vonalláncok: [x, y, x, y, …]; k: a hátsó részek halványabbak. */
+  const line = (w: number, k: number, ...ps: number[][]) => { pen(w, k); ctx.beginPath(); for (const p of ps) for (let i = 0; i < p.length; i += 2) if (i) ctx.lineTo(p[i], p[i + 1]); else ctx.moveTo(p[i], p[i + 1]); ctx.stroke(); };
+  ctx.scale(s, s);
   if (front) {
     // Az ülő figura elé: a fotel karfája
-    if (kind === 'arm') { shape('#5c2f3f', () => rr(-0.24, -0.43, 0.46, 0.13, 0.065)); shape('#7a4155', () => ctx.arc(u(0.17), u(-0.365), u(0.075), 0, 7)); }
-    return;
-  }
-  if (kind === 'wood') {
-    // Konyhaszék: hátsó lábak sötétebben, lécelt támla, párna
-    bar('#6b4a2b', 0.05, u(-0.13), h, u(-0.13), up(1), u(0.3), h, u(0.3), up(-1));
-    strokeStyle(ctx, c, s, alpha); ctx.lineWidth = u(0.055);
-    ctx.beginPath(); ctx.moveTo(u(-0.3), u(-0.82)); ctx.lineTo(u(-0.24), h); ctx.lineTo(u(-0.26), up(-1)); ctx.moveTo(u(0.21), h); ctx.lineTo(u(0.24), up(1)); ctx.stroke();
-    bar('#c89a63', 0.045, u(-0.29), u(-0.76), u(-0.17), u(-0.79), u(-0.28), u(-0.62), u(-0.16), u(-0.65), u(-0.265), u(-0.48), u(-0.145), u(-0.51)); bar('#8d6438', 0.05, u(-0.17), u(-0.84), u(-0.12), h);
-    shape('#a8743f', () => rr(-0.27, -0.29, 0.56, 0.07, 0.03)); shape('#d9624e', () => rr(-0.22, -0.335, 0.45, 0.055, 0.027), false);
+    if (kind === 'arm') shape(() => ctx.roundRect(-0.22, -0.43, 0.44, 0.12, 0.06), 0.045);
+  } else if (kind === 'wood') {
+    line(0.05, 0.5, [-0.17, -0.84, -0.13, h, -0.13, up(1)], [0.3, h, 0.3, up(-1)]);
+    line(0.035, 0.8, [-0.29, -0.76, -0.17, -0.79], [-0.28, -0.62, -0.16, -0.65], [-0.265, -0.48, -0.145, -0.51]);
+    line(0.055, 1, [-0.3, -0.82, -0.24, h, -0.26, up(-1)], [0.21, h, 0.24, up(1)]);
+    shape(() => ctx.roundRect(-0.27, -0.3, 0.57, 0.07, 0.03));
   } else if (kind === 'arm') {
-    // Fotel: nagy, gombokkal tűzött háttámla, duci ülőpárna, falábak
-    bar('#8d6438', 0.06, u(-0.24), u(-0.08), u(-0.27), up(1), u(0.24), u(-0.08), u(0.27), up(-1));
-    shape('#5c2f3f', () => { ctx.moveTo(u(-0.2), u(-0.1)); ctx.lineTo(u(-0.36), u(-0.1)); ctx.bezierCurveTo(u(-0.46), u(-0.5), u(-0.5), u(-0.92), u(-0.32), u(-0.95)); ctx.bezierCurveTo(u(-0.16), u(-0.97), u(-0.14), u(-0.6), u(-0.12), u(-0.25)); ctx.closePath(); });
-    ctx.fillStyle = '#e7b7c6'; ctx.shadowBlur = 0; ctx.beginPath(); for (const [x, y] of [[-0.3, -0.78], [-0.28, -0.6], [-0.27, -0.42]]) { ctx.moveTo(u(x + 0.025), u(y)); ctx.arc(u(x), u(y), u(0.025), 0, 7); } ctx.fill();
-    shape('#7a4155', () => rr(-0.3, -0.2, 0.6, 0.15, 0.05)); shape('#9a566d', () => rr(-0.2, -0.31, 0.5, 0.13, 0.06), false);
-    ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.18 * alpha; ctx.beginPath(); rr(-0.15, -0.29, 0.38, 0.03, 0.015); ctx.fill();
+    line(0.055, 0.7, [-0.24, -0.06, -0.27, up(1)], [0.24, -0.06, 0.27, up(-1)]);
+    shape(() => { ctx.moveTo(-0.2, -0.1); ctx.lineTo(-0.36, -0.1); ctx.bezierCurveTo(-0.46, -0.5, -0.5, -0.92, -0.32, -0.95); ctx.bezierCurveTo(-0.16, -0.97, -0.14, -0.6, -0.12, -0.25); ctx.closePath(); });
+    shape(() => ctx.roundRect(-0.3, -0.2, 0.6, 0.14, 0.05)); shape(() => ctx.roundRect(-0.2, -0.31, 0.5, 0.11, 0.05), 0.035);
   } else if (kind === 'office') {
-    // Gurulós irodai szék: csillagláb kerekekkel, gázrugó, hálós támla
-    bar('#8a94a3', 0.05, 0, h, 0, u(-0.1), 0, u(-0.1), u(-0.25), u(-0.06) + up(1), 0, u(-0.1), u(0.25), u(-0.06) + up(-1), 0, u(-0.1), u(0.05), u(-0.05));
-    ctx.fillStyle = '#d5dbe3'; ctx.beginPath(); for (const [x, q] of [[-0.26, 1], [0.05, 0], [0.26, -1]]) { ctx.moveTo(u(x + 0.045), u(-0.045) + up(q)); ctx.arc(u(x), u(-0.045) + up(q), u(0.045), 0, 7); } ctx.fill();
-    bar('#8a94a3', 0.05, u(-0.1), u(-0.27), u(-0.29), u(-0.4));
-    shape('#27313d', () => { ctx.moveTo(u(-0.3), u(-0.38)); ctx.quadraticCurveTo(u(-0.22), u(-0.62), u(-0.33), u(-0.92)); ctx.quadraticCurveTo(u(-0.27), u(-0.97), u(-0.22), u(-0.9)); ctx.quadraticCurveTo(u(-0.12), u(-0.62), u(-0.21), u(-0.38)); ctx.closePath(); });
-    bar('#5d6b7c', 0.018, u(-0.25), u(-0.8), u(-0.19), u(-0.8), u(-0.24), u(-0.68), u(-0.17), u(-0.68), u(-0.245), u(-0.56), u(-0.175), u(-0.56));
-    shape('#33404f', () => rr(-0.25, -0.32, 0.54, 0.1, 0.05));
+    // Csillagláb kerekekkel, gázrugó, íves támla
+    line(0.045, 0.8, [0, h, 0, -0.12], [-0.25, -0.07 + up(1), 0, -0.12, 0.25, -0.07 + up(-1)], [-0.1, -0.27, -0.29, -0.4]);
+    pen(0.03); ctx.beginPath(); for (const [x, q] of [[-0.26, 1], [0, 0], [0.26, -1]]) { ctx.moveTo(x + 0.04, -0.045 + up(q)); ctx.arc(x, -0.045 + up(q), 0.04, 0, Math.PI * 2); } ctx.stroke();
+    shape(() => { ctx.moveTo(-0.3, -0.38); ctx.quadraticCurveTo(-0.22, -0.62, -0.33, -0.92); ctx.quadraticCurveTo(-0.27, -0.97, -0.22, -0.9); ctx.quadraticCurveTo(-0.12, -0.62, -0.21, -0.38); ctx.closePath(); }, 0.045);
+    shape(() => ctx.roundRect(-0.25, -0.32, 0.54, 0.09, 0.045));
   } else if (kind === 'toilet') {
-    // Vécé: tartály a lehúzóval, felhajtott tető, csésze, papírtekercs
-    shape('#dfe7ee', () => rr(-0.4, -0.78, 0.17, 0.44, 0.03)); shape('#f6fafc', () => rr(-0.42, -0.84, 0.21, 0.08, 0.03), true, 0.035);
-    bar('#aeb9c4', 0.03, u(-0.3), u(-0.86), u(-0.26), u(-0.86));
-    shape('#eef4f8', () => { ctx.moveTo(u(-0.24), u(-0.3)); ctx.lineTo(u(-0.17), u(-0.76)); ctx.quadraticCurveTo(u(-0.12), u(-0.8), u(-0.11), u(-0.7)); ctx.lineTo(u(-0.17), u(-0.3)); ctx.closePath(); }, true, 0.03);
-    shape('#eef4f8', () => { ctx.moveTo(u(-0.32), u(-0.27)); ctx.lineTo(u(0.3), u(-0.27)); ctx.bezierCurveTo(u(0.3), u(-0.1), u(0.14), u(-0.12), u(0.12), up(-1)); ctx.lineTo(u(-0.22), up(1)); ctx.bezierCurveTo(u(-0.2), u(-0.12), u(-0.33), u(-0.12), u(-0.32), u(-0.27)); ctx.closePath(); });
-    shape('#ffffff', () => rr(-0.28, -0.32, 0.61, 0.06, 0.03), true, 0.035);
-    ctx.fillStyle = '#9fb2c3'; ctx.globalAlpha = 0.5 * alpha; ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(u(-0.3), u(-0.24)); ctx.bezierCurveTo(u(-0.3), u(-0.12), u(-0.17), u(-0.13), u(-0.19), 0); ctx.lineTo(u(-0.1), 0); ctx.bezierCurveTo(u(-0.1), u(-0.14), u(-0.2), u(-0.14), u(-0.2), u(-0.24)); ctx.fill();
+    // Tartály, felhajtott tető, csésze, ülőke
+    shape(() => ctx.roundRect(-0.4, -0.8, 0.17, 0.46, 0.03)); line(0.04, 1, [-0.43, -0.8, -0.2, -0.8]);
+    line(0.05, 0.8, [-0.2, -0.32, -0.13, -0.74]);
+    shape(() => { ctx.moveTo(-0.32, -0.27); ctx.lineTo(0.3, -0.27); ctx.bezierCurveTo(0.3, -0.1, 0.14, -0.12, 0.12, up(-1)); ctx.lineTo(-0.22, up(1)); ctx.bezierCurveTo(-0.2, -0.12, -0.33, -0.12, -0.32, -0.27); ctx.closePath(); });
+    shape(() => ctx.roundRect(-0.28, -0.32, 0.61, 0.05, 0.025), 0.035);
   } else {
-    // Trónus: magas, csipkés arany támla, bíbor párna, oroszlánlábak, ékkövek
-    bar('#a8741a', 0.075, u(-0.24), h, u(-0.27), up(1), u(0.22), h, u(0.27), up(-1));
-    shape('#f0b429', () => { ctx.moveTo(u(-0.18), u(-0.2)); ctx.lineTo(u(-0.4), u(-0.2)); ctx.lineTo(u(-0.44), u(-1.12)); ctx.lineTo(u(-0.36), u(-1.02)); ctx.lineTo(u(-0.29), u(-1.24)); ctx.lineTo(u(-0.22), u(-1.02)); ctx.lineTo(u(-0.13), u(-1.12)); ctx.closePath(); });
-    shape('#8d1f4b', () => rr(-0.37, -0.95, 0.17, 0.66, 0.05), false);
-    ctx.fillStyle = '#fff3c4'; ctx.beginPath(); for (const [x, y] of [[-0.44, -1.14], [-0.29, -1.27], [-0.13, -1.14]]) { ctx.moveTo(u(x + 0.035), u(y)); ctx.arc(u(x), u(y), u(0.035), 0, 7); } ctx.fill();
-    shape('#f0b429', () => rr(-0.3, -0.26, 0.61, 0.09, 0.03)); shape('#c22c66', () => rr(-0.26, -0.33, 0.53, 0.08, 0.04), false);
-    ctx.fillStyle = '#7be0ff'; ctx.beginPath(); for (const x of [-0.15, 0, 0.15]) { ctx.moveTo(u(x), u(-0.245)); ctx.lineTo(u(x + 0.03), u(-0.215)); ctx.lineTo(u(x), u(-0.185)); ctx.lineTo(u(x - 0.03), u(-0.215)); } ctx.fill();
+    // Trónus: magas, háromágú támla, gömbökkel a csúcsain
+    line(0.065, 0.8, [-0.24, h, -0.27, up(1)], [0.22, h, 0.27, up(-1)]);
+    shape(() => { ctx.moveTo(-0.18, -0.2); ctx.lineTo(-0.4, -0.2); ctx.lineTo(-0.44, -1.12); ctx.lineTo(-0.36, -1.02); ctx.lineTo(-0.29, -1.24); ctx.lineTo(-0.22, -1.02); ctx.lineTo(-0.13, -1.12); ctx.closePath(); });
+    ctx.fillStyle = c; ctx.beginPath(); for (const [x, y] of [[-0.44, -1.15], [-0.29, -1.28], [-0.13, -1.15]]) { ctx.moveTo(x + 0.04, y); ctx.arc(x, y, 0.04, 0, Math.PI * 2); } ctx.fill();
+    line(0.03, 0.6, [-0.35, -0.9, -0.31, -0.32], [-0.23, -0.9, -0.22, -0.32]);
+    shape(() => ctx.roundRect(-0.3, -0.3, 0.61, 0.12, 0.04));
   }
 }

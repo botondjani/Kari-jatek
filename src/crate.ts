@@ -6,6 +6,27 @@ const CHUTE_VY = 3.5;
 const PLANE_V = 9;
 const LIFETIME = 25;
 
+/** Csíkos ejtőernyő a (0, top) pont fölé r sugárral; a zsinórjai a w széles teher tetejéhez (load) futnak. */
+export function drawChute(ctx: CanvasRenderingContext2D, top: number, r: number, load: number, w: number, s: number, color: string) {
+  const n = 6;
+  ctx.lineWidth = Math.max(1, 0.025 * s); ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 0.1 * s;
+  ctx.beginPath();
+  ctx.moveTo(-r, top); ctx.lineTo(-w / 2, load); ctx.moveTo(r, top); ctx.lineTo(w / 2, load);
+  ctx.moveTo(-r * 0.35, top + 0.05 * s); ctx.lineTo(-w / 4, load); ctx.moveTo(r * 0.35, top + 0.05 * s); ctx.lineTo(w / 4, load);
+  ctx.stroke();
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i % 2 ? '#ffffff' : color;
+    ctx.beginPath(); ctx.moveTo(0, top);
+    ctx.arc(0, top, r, Math.PI + (i / n) * Math.PI, Math.PI + ((i + 1) / n) * Math.PI);
+    ctx.closePath(); ctx.globalAlpha = 0.85; ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // a kupola alja hullámos
+  ctx.strokeStyle = '#ffffff'; ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const px = -r + (2 * r * i) / n; if (i) ctx.quadraticCurveTo(px - r / n, top + 0.08 * s, px, top); else ctx.moveTo(px, top); }
+  ctx.stroke();
+}
+
 /** Fegyveres láda: ejtőernyővel esik, a vonalakon (átjárhatón is) megáll. */
 export class Crate {
   landed = false;
@@ -46,23 +67,7 @@ export class Crate {
     // Az ernyő a kidobás után kinyílik (addig nem takarja a repülőt)
     const open = Math.min(1, Math.max(0, (this.age - 0.15) / 0.45));
     if (!this.landed && open > 0) {
-      const top = -h - 0.95 * s * open, r = 0.6 * s * open, n = 6;
-      ctx.lineWidth = Math.max(1, 0.025 * s); ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 0.1 * s;
-      ctx.beginPath();
-      ctx.moveTo(-r, top); ctx.lineTo(-wd / 2, -h); ctx.moveTo(r, top); ctx.lineTo(wd / 2, -h);
-      ctx.moveTo(-r * 0.35, top + 0.05 * s); ctx.lineTo(-wd / 4, -h); ctx.moveTo(r * 0.35, top + 0.05 * s); ctx.lineTo(wd / 4, -h);
-      ctx.stroke();
-      for (let i = 0; i < n; i++) {
-        ctx.fillStyle = i % 2 ? '#ffffff' : '#ff4a4a';
-        ctx.beginPath(); ctx.moveTo(0, top);
-        ctx.arc(0, top, r, Math.PI + (i / n) * Math.PI, Math.PI + ((i + 1) / n) * Math.PI);
-        ctx.closePath(); ctx.globalAlpha = 0.85; ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      // a kupola alja hullámos
-      ctx.strokeStyle = '#ffffff'; ctx.beginPath();
-      for (let i = 0; i <= n; i++) { const px = -r + (2 * r * i) / n; if (i) ctx.quadraticCurveTo(px - r / n, top + 0.08 * s, px, top); else ctx.moveTo(px, top); }
-      ctx.stroke();
+      drawChute(ctx, -h - 0.95 * s * open, 0.6 * s * open, -h, wd, s, '#ff4a4a');
     }
     // Láda: sötét deszkák, világító keret, középen kérdőjel
     ctx.fillStyle = '#3a2410';

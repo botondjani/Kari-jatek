@@ -210,7 +210,7 @@ export class Player {
   doing: Act | null = null;
   doingT = 0;
   /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
-  carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
+  carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** Ennyire hajol le érte, rogyaszt a súlya alatt (0..1). */ dip?: number; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
   /** Széken ül (Székfoglaló). */
   sitting = false;
   /** Hogyan ül: 0 kéz a térden, 1 hátradől, tarkóra tett kézzel, 2 könyököl (gondolkodó), 3 integet, mint egy király. */
