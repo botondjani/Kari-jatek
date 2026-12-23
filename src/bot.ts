@@ -155,6 +155,7 @@ export class Bot implements InputSource {
     if (this.chasing) { gx = this.chasing.cx; gy = this.chasing.y; }
     [gx, gy] = this.outOfPit(gx, gy, p.x);
     [gx, gy] = this.keepMoving(gx, gy);
+    if (!obj) [gx, gy] = this.outOfNook(gx, gy);
     // Láva: a cél a láva fölött legyen
     if (g.lava && gy > g.lava.y - 1.5) [gx, gy] = this.aboveLava(g.lava.y - 1.5);
     const danger = g.grenades.find((n) => Math.hypot(n.x - p.x, n.y - (p.y - 0.5)) < 3.5 && n.fuse < 1.3 - this.react * 0.8);
@@ -169,6 +170,7 @@ export class Bot implements InputSource {
 
     this.goal = [gx, gy];
     this.navigate(gx, gy);
+    if (g.time < this.leave.until) return;
     // Kosárlabda: a palánk alól néha zsákol, különben a közelében dob
     if (g.hoops?.holder === p) {
       if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.45 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
@@ -267,6 +269,20 @@ export class Bot implements InputSource {
   private downAt = Infinity;
   private lowAt = Infinity;
   private away = 0;
+
+  /** Keskeny zugban ne lökdösődjön sokáig valakivel: pár másodperc után kimegy egy szomszédos vonalra, és ott folytatja. */
+  private outOfNook(gx: number, gy: number): [number, number] {
+    const g = this.game!, p = this.p, now = g.time, l = this.leave;
+    if (Math.hypot(p.x - this.nook.x, p.y - this.nook.y) > NOOK) this.nook = { x: p.x, y: p.y, at: now };
+    else if (now - this.nook.at > 3.5 && now > l.until && p.grounded) {
+      const nav = navFor(g.world), i = segAt(g.world, p.x, p.y), s = nav.segs[i];
+      if (s && Math.abs(s.bx - s.ax) < NOOK) { const out = nav.edges[i].filter((e) => nav.reachable(e.to).size > 2), e = out[Math.floor(Math.random() * out.length)]; if (e) this.leave = { x: e.lx, y: World.yAt(nav.segs[e.to], e.lx), until: now + 2.5 }; }
+    }
+    if (now >= l.until || (p.grounded && Math.hypot(l.x - p.x, l.y - p.y) < 0.6)) { l.until = Math.min(l.until, now); return [gx, gy]; }
+    return [l.x, l.y];
+  }
+  private nook = { x: 0, y: 0, at: 0 };
+  private leave = { x: 0, y: 0, until: -1 };
 
   /** Ne álldogáljon: ha már jó helyen van, ott járkál; ha elakadt, elindul valahova máshova, és onnan próbálja újra. */
   private keepMoving(gx: number, gy: number): [number, number] {
@@ -456,6 +472,8 @@ export function ballistic(dx: number, dy: number, v: number, g: number): [number
 }
 
 /** Pályánként a mély gödrök. */
+/** Ennél keskenyebb vonal zug (két robot ott csak egymást lökdösné). */
+const NOOK = 2;
 const pits = new WeakMap<World, Rescue>();
 
 /** Ennyi ideig tarthat egy ugrás előtti nekifutás vagy lelépés a polcról. */
