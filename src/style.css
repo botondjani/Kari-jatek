@@ -14,7 +14,8 @@ button.active { background: #2f6fd0; border-color: #5c95ef; }
 button.primary { background: #1f8f4e; border-color: #38b56d; }
 #playHint { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); color: #555; font-size: 13px; display: none; }
 body:not([data-screen="edit"]) #toolbar, body.hidePanel #toolbar { display: none; }
-body[data-screen="match"] #playHint { display: block; }
+body[data-screen="match"] #playHint { display: block; animation: hintOut 1s 15s forwards; }
+@keyframes hintOut { to { opacity: 0; } }
 
 .overlay {
   position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;

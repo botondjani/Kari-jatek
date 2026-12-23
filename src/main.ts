@@ -203,7 +203,7 @@ function openPodium() {
   const c = cup!, first = c.standings.filter((m) => c.placeOf(m) === 1), awards = c.awards();
   $('podiumTitle').textContent = `🏆 ${first.map((m) => m.name).join(' és ')} nyerte a Kari-kupát!`;
   $('podiumTitle').style.color = first.length > 1 ? '#ffd23b' : first[0].color;
-  $('awards').innerHTML = c.standings.map((m, i) => { const a = awards.get(m.slot)!; return `<div class="award" style="--c:${m.color};animation-delay:${0.3 + i * 0.5}s"><span class="ic">${a.icon}</span><b>${esc(m.name)}</b><span class="ti">${a.title}</span><small>${a.text}</small><small class="pts">${m.total} pont</small></div>`; }).join('');
+  $('awards').innerHTML = c.standings.map((m, i, all) => { const a = awards.get(m.slot)!, next = all[i + 1], byFinal = next?.total === m.total && m.last > next.last; return `<div class="award" style="--c:${m.color};animation-delay:${0.3 + i * 0.5}s"><span class="ic">${a.icon}</span><b>${esc(m.name)}</b><span class="ti">${a.title}</span><small>${a.text}</small><small class="pts">${m.total} pont${byFinal ? ', jobb döntő' : ''}</small></div>`; }).join('');
   $('podium').classList.remove('ready');
   setScreen('podium');
 }

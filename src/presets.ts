@@ -11,14 +11,14 @@ export interface Preset {
   level: Level;
 }
 
-/** Ugródeszka a padlón, közvetlenül a kályha mellett (a kályha és a vitrin belső oldalához mérve, így a behangolt pályán is jó
+/** Ugródeszka a padlón, a kályha falától a gödör közepéig (a kályha és a vitrin belső oldalához mérve, így a behangolt pályán is jó
  *  helyre kerül). A korábbi változatban a kettő közt középen volt: azt áthelyezi. */
 function withSpring(l: Level): Level | null {
   const a = l.segs[5], b = l.segs[7];
   if (!a || !b || Math.abs(a.a.x - a.b.x) > 0.03 || Math.abs(b.a.x - b.b.x) > 0.03 || b.b.x - a.b.x < 0.08) return null;
   const x = (k: number) => a.b.x + (b.b.x - a.b.x) * k, y = Math.max(a.b.y, b.b.y) - 0.016;
   const here = (s: Level['segs'][number]) => s.kind === 'spring' && Math.min(s.a.x, s.b.x) > x(-0.05) && Math.max(s.a.x, s.b.x) < x(1.05) && Math.abs(s.a.y - y) < 0.05;
-  return { ...l, segs: [...l.segs.filter((s) => !here(s)), { a: { x: x(0.03), y }, b: { x: x(0.39), y }, kind: 'spring' }] };
+  return { ...l, segs: [...l.segs.filter((s) => !here(s)), { a: { x: x(0), y }, b: { x: x(0.5), y }, kind: 'spring' }] };
 }
 
 /** A palánkok és a kapuk lehetséges helyei: a vonal (bal vége, magassága), azon belül hol, és a gyűrű magassága. Oldalanként
@@ -43,7 +43,7 @@ function withSpots(l: Level): Level {
  */
 export const PRESETS: Preset[] = [{
   name: 'Nappali – kályha és vitrin',
-  version: 6,
+  version: 7,
   prev: [750215706, 2292896463],
   patch: (had) => { const l = withSpring(had); return l && withSpots(l); },
   level: withSpots(withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [

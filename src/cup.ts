@@ -70,10 +70,11 @@ export class Cup {
     });
   }
 
-  /** Állás: több pont, aztán több megnyert kör. */
-  get standings() { return [...this.members].sort((a, b) => b.total - a.total || b.wins - a.wins); }
+  /** Állás: több pont, a kupa végén holtversenynél a jobb döntő, aztán több megnyert kör. */
+  private cmp(a: Member, b: Member) { return b.total - a.total || (this.over ? b.last - a.last : 0) || b.wins - a.wins; }
+  get standings() { return [...this.members].sort((a, b) => this.cmp(a, b)); }
   /** Helyezés (egyforma eredménynél közös). */
-  placeOf(m: Member) { return 1 + this.members.filter((x) => x.total > m.total || (x.total === m.total && x.wins > m.wins)).length; }
+  placeOf(m: Member) { return 1 + this.members.filter((x) => this.cmp(x, m) < 0).length; }
 
   /** Csapatjátékban: az első az utolsóval van, a két középső együtt; három játékosnál az első egyedül. */
   private teamOf(slot: number) { const i = this.standings.findIndex((m) => m.slot === slot); return i === 0 || i === 3 ? 0 : 1; }
