@@ -142,6 +142,8 @@ export class Player {
   invuln = 0;
   /** Fagyás: minden hógolyótalálat növeli, és minél nagyobb, annál messzebbre repül a következő találattól vagy lökéstől. */
   frost = 0;
+  /** Fagyos fogócska: jégbe fagyva (a mozdulata is megáll); ő a fogó (jégkorona van rajta). */
+  iced = false; icy = false;
   pushAnim = 0;
   /** Hányszor lökték meg vagy találták el (a rajzolás ebből tudja, mikor ránduljon). */
   jolts = 0;
@@ -274,7 +276,7 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = this.grip = null;
-    this.shield = 0; this.pull = this.climb = null; this.dance = 0; this.sitting = false;
+    this.shield = 0; this.pull = this.climb = null; this.dance = 0; this.sitting = this.iced = false;
     this.hat = true;
   }
 

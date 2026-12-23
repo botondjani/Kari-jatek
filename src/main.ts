@@ -477,7 +477,7 @@ function currentMood() {
   if (!game) return 'off';
   if (paused) return 'pause';
   if (replay.playing) return 'replay';
-  if (game.countdown > 0 || game.finished) return 'off';
+  if ((game.countdown > 0 && !game.freeze?.round) || game.finished) return 'off';   // a Fagyos fogócska körei közt szól tovább
   if (game.chairs?.quiet) return 'hush';
   return 'match';
 }

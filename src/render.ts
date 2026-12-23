@@ -28,6 +28,8 @@ export interface Pose {
   dance?: { kind: number; t: number; side?: number };
   /** 0..1: nyugodtan áll (kihúzza magát, kis terpesz, a karok lazán a teste mellett). */
   stand?: number;
+  /** Jégkorona (Fagyos fogócska: ő a fogó). */
+  icy?: boolean;
   /** Széken ül. */
   sit?: boolean;
   /** Tétlenkedés: melyik (0 nyújtózik, 1 csípőre tett kézzel dobol a lábával, 2 nézelődik, 3 melegít: helyben rugózik), mennyire (0..1) és mióta. */
@@ -465,8 +467,23 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
     }
     ctx.stroke();
   }
-  if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, x + head.x * s, y + (head.y - head.r - 0.07) * s, 0.13 * s, '#ffd23b'); }
+  if (pose.icy) { ctx.globalAlpha = alpha; iceCrown(ctx, x + head.x * s, y + head.y * s, head.r * s, s); }
+  else if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, x + head.x * s, y + (head.y - head.r - 0.07) * s, 0.13 * s, '#ffd23b'); }
   else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, x + head.x * s, y + head.y * s, head.r * s, pose.facing); }
+  ctx.restore();
+}
+
+/** Jégkorona: a fejből kinövő kristályok (a bal lapjuk világos, a jobb sötétebb). */
+function iceCrown(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, s: number) {
+  ctx.save();
+  ctx.translate(x, y); ctx.shadowColor = '#6cc4f5';
+  for (const [k, len, lean] of [[-0.9, 0.17, -0.05], [0.9, 0.17, 0.05], [-0.47, 0.23, -0.03], [0.47, 0.23, 0.03], [0, 0.32, 0]]) {
+    const w = 0.034 * s, X = k * r * 1.05, b = -r * Math.sqrt(1 - 0.75 * k * k) + 0.02 * s, tip = b - len * s, m = b - len * 0.62 * s, T = X + lean * s;
+    ctx.shadowBlur = 0.1 * s;
+    ctx.fillStyle = '#f4fcff'; ctx.beginPath(); ctx.moveTo(X - w, b); ctx.lineTo(X - w + lean * 0.6 * s, m); ctx.lineTo(T, tip); ctx.lineTo(X, b); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#62bdf2'; ctx.beginPath(); ctx.moveTo(X + w, b); ctx.lineTo(X + w + lean * 0.6 * s, m); ctx.lineTo(T, tip); ctx.lineTo(X, b); ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -603,6 +620,7 @@ function animate(p: Player, time: number): Anim {
   if (p.alive && !a.alive) { a.spawn = 1; a.leapT = 9; a.pose = null; a.face = p.facing; a.ghosts = []; a.crouch = a.land = a.acc = a.faceV = a.hurt = a.tilt = 0; a.spin = a.tumble = a.flailT = a.flail = a.tuck = 0; a.kind = ''; }
   a.alive = p.alive;
   if (!p.alive || dt === 0) return a;
+  if (p.iced && a.pose && !p.cheering) return a;   // jégbe fagyva a mozdulata is megáll
   const ease = (cur: number, to: number, rate: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
   if (p.grounded && !a.grounded) a.land = Math.max(a.land, Math.min(1, (a.vy - 3) / 14) * 1.25);
   a.acc = ease(a.acc, p.grounded && !p.doing && a.hurt <= 0 && p.tackle <= 0 && p.down <= 0 ? Math.max(-1, Math.min(1, (p.vx - a.vx) / dt / 45)) : 0, 11);
@@ -807,7 +825,7 @@ export function poseOf(p: Player): Pose {
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
     dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo || p.danceKind === POINT ? p.facing : 1 } : undefined,
-    stand: a.stand, idle: idleOf(a), crown: p.crown, noHat: !p.hat,
+    stand: a.stand, idle: idleOf(a), crown: p.crown, icy: p.icy, noHat: !p.hat,
     spin: a.spin, tuck: a.tuck, flail: a.flail,
     hit: a.hurt > 0 && p.hitH !== null ? { zone: p.hitH < LEG ? 0 : p.hitH < HEAD ? 1 : 2, dir: p.hitDir, k: Math.min(1, a.hurt * 1.3) } : undefined,
     leap: a.leap < 3 && a.leapT < a.leapDur ? { kind: a.leap, k: leapK(a) } : undefined,
@@ -945,7 +963,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   const blink = p.invuln > 0 && a.spawn <= 0 && Math.floor(time * 12) % 2 === 0;
   const alpha = blink ? 0.3 : 1;
   const color = p.hitFlash > 0 ? '#ffffff' : p.color;
-  const pose = poseOf(p);
+  const pose = p.iced && a.pose && !p.cheering ? { ...a.pose, spin: 0, tilt: 0 } : poseOf(p);
   const X = p.x * ppu, Y = p.y * ppu;
 
   // Utóképek: elrepüléskor halványuló másolatok

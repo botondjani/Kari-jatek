@@ -231,7 +231,7 @@ export class Game {
   constructor(world: World, readonly settings: Settings, roster: Entry[], private demo = false) {
     this.kind = settings.game;
     this.world = world = this.kind === 'hoops' || this.kind === 'soccer' ? world.clone() : world;
-    this.timeLeft = this.kind === 'horde' || this.kind === 'practice' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
+    this.timeLeft = this.kind === 'horde' || this.kind === 'practice' || this.kind === 'freeze' ? Infinity : this.coop || this.kind === 'paint' ? coopTime(settings) * 60 : settings.time ? settings.time * 60 : Infinity;
     this.lessons = LESSONS.filter((l) => !l.need || l.need(world));
     const ch = new Set(settings.chaos);
     this.baseMods = {
@@ -268,7 +268,7 @@ export class Game {
     if (this.kind === 'hoops') this.hoops = new Hoops(this);
     if (this.kind === 'paint') this.paint = new Paint(this);
     if (this.kind === 'chairs') this.chairs = new Chairs(this);
-    if (this.kind === 'freeze') this.freeze = new Freeze(this);
+    if (this.kind === 'freeze') this.freeze = new Freeze(this, this.goal);
     if (this.kind === 'gifts') {
       this.gifts = new Gifts(this);
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
@@ -375,6 +375,7 @@ export class Game {
       }
       return Math.min(1, Math.max(k, left <= 1 && this.humans.length > 1 ? 0.9 : 0));
     }
+    if (this.freeze) return this.freeze.tension;
     let k = 0;
     const total = this.settings.time * 60;
     if (this.timeLeft !== Infinity && total > 0) {
@@ -581,7 +582,7 @@ export class Game {
 
   /** A mikulássapka lerepül (ha van rajta; a korona alatt nem látszik, onnan nem repül). */
   private throwHat(p: Player, dt: number) {
-    if (!isXmas() || !p.hat || p.crown || p.robot) return;
+    if (!isXmas() || !p.hat || p.crown || p.icy || p.robot) return;
     this.effects.push(new LostHat(p, this.world, p.vx * 0.5 + (Math.random() - 0.5) * 3, Math.min(0, p.vy) * 0.5 - 7, dt));
   }
 
@@ -740,7 +741,7 @@ export class Game {
     this.paint?.update(dt);
     this.chairs?.update(dt);
     this.gifts?.update(dt);
-    this.freeze?.update();
+    this.freeze?.update(dt);
     if (this.hill) {
       // Ha a láva elérte a zónát, odébb ugrik
       if (this.lava && this.hill.y > this.lava.y - 0.3) this.hill.move();
@@ -823,7 +824,7 @@ export class Game {
       return;
     }
     if (!this.usesLives) {
-      if ([...this.scores.values()].some((v) => v >= this.goal) || this.timeLeft <= 0) {
+      if (this.freeze ? this.freeze.over : [...this.scores.values()].some((v) => v >= this.goal) || this.timeLeft <= 0) {
         this.finished = true;
         this.timeLeft = Math.max(0, this.timeLeft);
       }
@@ -1839,6 +1840,7 @@ export class Game {
     r?.mark('goals');
     this.hoops?.drawBack(ctx, ppu, this.time);
     this.soccer?.drawBack(ctx, ppu, this.time);
+    this.freeze?.drawBack(ctx, ppu, this.time);
     r?.mark('horde');
     this.horde?.draw(ctx, ppu, this.time);
     for (const { p } of this.players) { r?.mark(p); drawPlayer(ctx, p, ppu, this.time); }
@@ -1954,7 +1956,7 @@ export class Game {
       ctx.font = `bold ${Math.round(ppu * 0.5)}px system-ui, sans-serif`;
       ctx.save(); ctx.translate(cx, y); ctx.scale(pop, pop); ctx.fillText(this.paint ? `${v}%` : String(v), 0, 0); ctx.restore();
       // Csík a célig
-      const bw = colW * 0.7, by = y + ppu * 0.34, bh = ppu * 0.09, k = Math.min(1, v / this.goal);
+      const bw = colW * 0.7, by = y + ppu * 0.34, bh = ppu * 0.09, k = Math.min(1, v / (this.freeze ? Math.max(8, ...vals) : this.goal));
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 0.22; ctx.fillRect(cx - bw / 2, by, bw, bh);
       ctx.globalAlpha = 1; ctx.fillRect(cx - bw / 2, by, bw * k, bh);
@@ -2069,9 +2071,10 @@ export class Game {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#bbb';
     const ty = hp * 1.3;
-    if (this.timeLeft !== Infinity) {
-      const t = Math.ceil(this.timeLeft), frac = this.timeLeft - Math.floor(this.timeLeft);
-      const warn = t <= 10 && !this.finished && this.countdown <= 0, last = t <= FINALE && !this.finished;
+    const left = this.freeze?.left ?? this.timeLeft;   // Fagyos fogócskában a körből hátralévő idő
+    if (left !== Infinity) {
+      const t = Math.ceil(left), frac = left - Math.floor(left);
+      const warn = t <= 10 && !this.finished && this.countdown <= 0, last = t <= FINALE && !this.finished && !this.freeze;
       const size = hp * (warn ? 0.75 + 0.4 * frac * frac : 0.62);
       ctx.font = `bold ${Math.round(size)}px system-ui, sans-serif`;
       ctx.fillStyle = warn ? '#ff4a4a' : last ? '#ffd23b' : '#e8e8e8';
@@ -2084,12 +2087,12 @@ export class Game {
     if (this.horde) this.horde.drawHud(ctx, hp, x0, this.timeLeft !== Infinity ? ty + hp * 0.62 : ty);
     if (GAMES[this.kind].goal) {
       ctx.font = `${Math.round(hp * 0.3)}px system-ui, sans-serif`;
-      ctx.fillText(`cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, x0, this.timeLeft !== Infinity ? ty + hp * 0.55 : ty);
+      ctx.fillText(this.freeze ? `${this.freeze.round + 1}/${this.freeze.rounds}. kör` : `cél: ${this.goal} ${GAMES[this.kind].goal!.unit}`, x0, left !== Infinity ? ty + hp * 0.55 : ty);
     }
     ctx.textAlign = 'center';
     const bp = ppu * BANNER_SCALE;
     // Visszaszámlálás középen (ilyenkor még áll a játék), utána minden üzenet a sarokban
-    if (this.countdown <= 0 && this.countdown > -1) this.note(ctx, this.kind === 'practice' ? 'Hajrá!' : 'Harc!', '#ffffff', { t: -this.countdown, dur: 1 });
+    if (this.countdown <= 0 && this.countdown > -1) this.note(ctx, this.kind === 'practice' ? 'Hajrá!' : this.freeze ? 'Fussatok!' : 'Harc!', '#ffffff', { t: -this.countdown, dur: 1 });
     if (this.countdown > 0) {
       const n = Math.ceil(this.countdown), k = this.countdown - Math.floor(this.countdown);
       ctx.font = `bold ${Math.round(bp * (1.4 + k * 0.8))}px system-ui, sans-serif`;
@@ -2101,21 +2104,28 @@ export class Game {
       // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
       ctx.font = `${Math.round(bp * 0.32)}px system-ui, sans-serif`;
       // (keskeny képen több sorba törve)
-      const lines = [''];
-      for (const word of GAMES[this.kind].desc.split(' ')) {
+      const lines = [''], again = !!this.freeze?.round, name = again ? `${this.freeze!.round + 1}/${this.freeze!.rounds}. kör` : GAMES[this.kind].name;   // új körnél a szabály már nem kell
+      for (const word of again ? [] : GAMES[this.kind].desc.split(' ')) {
         const s = `${lines[lines.length - 1]} ${word}`.trim();
         if (ctx.measureText(s).width > W * 0.92) lines.push(word); else lines[lines.length - 1] = s;
       }
       const top = ctx.canvas.height * 0.2, under = top + bp * (0.7 + 0.4 * lines.length), title = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`, small = ctx.font;
       // Sötét háttér, hogy a pálya vonalai ne menjenek át a szövegen
-      const wide = Math.max(...lines.map((s) => ctx.measureText(s).width), (ctx.font = title, ctx.measureText(GAMES[this.kind].name).width)) / 2 + bp * 0.35;
+      const wide = Math.max(...lines.map((s) => ctx.measureText(s).width), (ctx.font = title, ctx.measureText(name).width)) / 2 + bp * 0.35;
       const tall = under - top + bp * ((this.lava ? 0.5 : 0) + (this.settings.chaos.length ? 0.5 : 0) + 0.65);
       ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(W / 2 - wide, top - bp * 0.85, wide * 2, tall);
-      ctx.fillStyle = '#9fd3ff'; ctx.fillText(GAMES[this.kind].name, W / 2, top);
+      ctx.fillStyle = '#9fd3ff'; ctx.fillText(name, W / 2, top);
       ctx.font = small;
       lines.forEach((s, i) => ctx.fillText(s, W / 2, top + bp * (0.6 + 0.4 * i)));
       if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, under); }
       if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, under + (this.lava ? bp * 0.5 : 0)); }
+      if (this.freeze) {
+        const c = this.freeze.catcher, text = `${this.slotOf(c).name} a fogó!`, y = ctx.canvas.height * 0.46 + bp * 1.1;
+        ctx.font = title;
+        const w = ctx.measureText(text).width / 2 + bp * 0.35;
+        ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(W / 2 - w, y - bp * 0.8, w * 2, bp * 1.1);
+        ctx.fillStyle = ctx.shadowColor = c.color; ctx.shadowBlur = bp * 0.2; ctx.fillText(text, W / 2, y); ctx.shadowBlur = 0;
+      }
     }
     if (this.finished) {
       if (!this.readyForResults && this.slow <= 0) this.note(ctx, this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', '#ffffff');
@@ -2126,9 +2136,9 @@ export class Game {
       if (ev && this.time - ev.at < 2.5) this.note(ctx, EVENTS[ev.kind].name, '#ffe680', { t: this.time - ev.at, dur: 2.5 });
       // Láva: figyelmeztetés az indulás előtt és után
       if (lavaIn < 4 && lavaIn > -2.5) this.note(ctx, lavaIn > 0 ? `Jön a láva! ${Math.ceil(lavaIn)}` : 'Emelkedik a láva!', '#ff9a3c', { alpha: lavaIn > 0 ? 0.6 + 0.4 * Math.sin(this.time * 12) : Math.min(1, (lavaIn + 2.5) * 2) });
-      const quiet = this.chairs?.stopped, fr = this.freeze, c = fr?.catcher, hunt = c ? this.time - fr!.since : 9;
+      const quiet = this.chairs?.stopped, fm = this.freeze?.message;
       if (quiet != null && quiet < 3) this.note(ctx, 'Megállt a zene! Ülj le!', '#ffe27a', { t: quiet, dur: 3 });
-      if (c && hunt < 3) this.note(ctx, `${this.slotOf(c).name} a fogó!`, c.color, { t: hunt, dur: 3 });
+      if (fm) this.note(ctx, fm.text, '#a8e4ff', { t: this.time - fm.at, dur: 3 });
       if (this.zone && this.timeLeft > FINALE - 3) this.note(ctx, 'Utolsó perc! Szűkül a pálya!', '#ff5050', { t: FINALE - this.timeLeft, dur: 3 });
     }
     ctx.restore();

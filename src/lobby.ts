@@ -51,7 +51,7 @@ export const GAMES: Record<GameKind, { name: string; desc: string; icon?: string
   paint: { name: '🎨 Festés', desc: 'Amerre futsz, a talaj a te színed lesz, falon csúszva a falat is fested; a másét átfestheted. A 🎨 festékbomba nagy kört fest körülötted. Aki leesik, annak egy foltja visszaszürkül. Az idő végén a legtöbb festék nyer.', skill: true },
   chairs: { name: '🪑 Székfoglaló', desc: 'Amíg szól a zene, ugráljatok! Amikor elhallgat, ülj le gyorsan (csak állj rá): eggyel kevesebb szék van, mint játékos. Aki hamarabb ül, több pontot kap, aki lemarad, semmit. Aki ül, azt le lehet lökni (○)!', goal: { values: [5, 10, 15, 20, 30], def: 15, unit: 'pont' }, skill: true, ffaOnly: true },
   gifts: { name: '🎁 Ajándékgyűjtés', desc: 'Ajándékok potyognak az égből: vidd őket a saját színű zsákodhoz! Egyszerre egy lehet nálad, meglökve elejted. A másik zsákjából lopni is lehet: állj mellé üres kézzel egy pillanatig.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'ajándék' }, skill: true },
-  freeze: { name: '🧊 Fagyos fogócska', desc: 'Akit a hópelyhes fogó megérint, megfagy; a többiek érintéssel kiolvasztják. 20 mp-enként más a fogó. 1 pont jár minden fagyasztásért, kiolvasztásért, és annak, aki a végéig megúszta. Ha mindenki megfagyott, a fogó még egyet kap.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true, ffaOnly: true },
+  freeze: { name: '🧊 Fagyos fogócska', desc: 'Körönként más a fogó (jégkorona van rajta): akit megérint, vagy a jeges csapásával (○) elér, megfagy. A társai kiolvasztják, ha egy pillanatig mellette állnak. Fagyasztás és kiolvasztás 1 pont, a kört megúszni 2. Ha mindenki megfagyott, a fogónak ráadás: minél gyorsabb volt, annál több (1–3).', goal: { values: [1, 2, 3], def: 1, unit: 'kör fejenként' }, skill: true, ffaOnly: true },
   horde: { name: '🤖 Hordák', desc: 'Együtt a robotok ellen! Hullámokban jönnek, egyre többen. Aki kiesett, azt a társa feléleszti, ha mellé áll. Meddig bírjátok?', coop: true },
   flagdef: { name: '🚩 Zászlóvédés', desc: 'Védjétek együtt a zászlót a robotoktól, amíg le nem jár az idő! A vivő lassabb: ha leütitek, leesik: érintsétek meg, és hazakerül. Ha háromszor elviszik a kapujukba, vesztettetek.', coop: true },
   zonedef: { name: '🛡️ Területvédés', desc: 'Tartsátok meg a világító zónát, amíg le nem jár az idő! Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek.', coop: true },
@@ -76,6 +76,8 @@ export const isCoop = (s: Settings) => !s.mix && !!GAMES[s.game].coop;
 export const coopTime = (s: Settings) => s.time || 3;
 /** Időre megy, nem életre vagy célig (Festés): az időkorlát kötelező, mint a védekezős játékokban. */
 const timedOnly = (s: Settings) => !s.mix && s.game === 'paint';
+/** Körökben megy, nincs külön időkorlát. */
+const roundOnly = (s: Settings) => !s.mix && s.game === 'freeze';
 /** A beállított cél (pontos játékoknál), különben Infinity. */
 export function goalOf(s: Settings) {
   const g = GAMES[s.game].goal;
@@ -118,6 +120,7 @@ function loadSettings(): Settings {
     if ((s.mode === 'ffa' || s.mode === 'team') && s.lives >= 1 && s.lives <= 9 && TIMES.includes(s.time)) {
       // A régi külön „Láva” játék: utolsó túlélő rögtön induló lávával
       const lava = s.game === 'lava' ? 0 : LAVA_STEPS.includes(s.lava) ? s.lava : -1;
+      if (s.goals?.freeze > 3) delete s.goals.freeze;   // régen pont volt a cél, most kör
       const chaos = Array.isArray(s.chaos) ? CHAOS_KINDS.filter((k) => s.chaos.includes(k)) : [];
       return { ...s, game: GAME_KINDS.includes(s.game) ? s.game : 'survive', goals: s.goals ?? {}, lava, chaos, ff: s.ff !== false, diff: DIFF_KINDS.includes(s.diff) ? s.diff : 'normal' };
     }
@@ -421,7 +424,7 @@ export class Lobby {
     if (s.cup) return ['🏆 Kari-kupa', `${this.cupRounds} kör`, this.cupPool.length < CUP_GAMES.length - 1 ? `${this.cupPool.length || 1} kiválasztott játékból` : 'mindig más játék', `döntő: ${gameLabel(this.cupFinal).join(' ')}`];
     const parts = [s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' '), coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : this.teams ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice && !timedOnly(s)) parts.push(`${s.lives} élet`);
-    if (!practice && !(coop && s.game === 'horde')) parts.push(coop || timedOnly(s) ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
+    if (!practice && !roundOnly(s) && !(coop && s.game === 'horde')) parts.push(coop || timedOnly(s) ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
     if (!practice && s.lava >= 0) parts.push(`🌋 láva ${lavaText(s.lava)}`);
     if (s.chaos.length) parts.push(s.chaos.map((k) => CHAOS[k].name).join(' '));
     return parts;
@@ -465,7 +468,7 @@ export class Lobby {
     $('diff').textContent = DIFFS[s.diff];
     const timed = coop || timedOnly(s);
     $('moreRow').hidden = !!s.cup;
-    $('timeRow').hidden = practice || !!s.cup || (coop && s.game === 'horde');
+    $('timeRow').hidden = practice || !!s.cup || roundOnly(s) || (coop && s.game === 'horde');
     $('time').textContent = timed ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs';
     $('lavaRow').hidden = practice;
     $('lava').textContent = lavaText(s.lava);
