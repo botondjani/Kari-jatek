@@ -54,7 +54,7 @@ export interface Pose {
   /** Amit a kezében tart: a fogás helye a talpponthoz képest (karaktermagasságban); two: két kézzel; other: a másik kezével. */
   carry?: { x: number; y: number; two: boolean; other?: boolean; rim?: boolean };
   /** A gyűrűn lóg: mióta (mp), és mennyire húzza fel magát (0..1). */
-  grip?: { t: number; pull: number };
+  grip?: { t: number; pull: number; lag?: number };
   /** Vízszintes gyorsulás -1..1: induláskor előredől, fékezéskor hátradől és kitámaszt. */
   acc?: number;
 }
@@ -202,7 +202,7 @@ export function figureParts(p: Pose): Parts {
         : act.kind === 'twirl' ? (p.air > 0.5 ? add(hip, i ? -f * 0.12 : f * 0.1, i ? 0.24 : 0.44) : foot)
         : act.kind === 'salto' ? add(hip, f * (i ? 0.1 : 0.17), i ? 0.2 : 0.15)
         // Láb alatt átvett: az első láb a magasban, alatta megy át a labda, aztán terpesz; 360: behúzott térd; szaltós: gombóc, a végén kinyúlik
-        : act.kind.startsWith('dunk') ? dunkFoot(+act.kind[4], i, du, slam, hang, hip, f, p.grip?.pull ?? 0)
+        : act.kind.startsWith('dunk') ? dunkFoot(+act.kind[4], i, du, slam, hang, hip, f, p.grip?.pull ?? 0, p.grip?.lag)
         : act.kind === 'shoot' && shotHop ? { x: foot.x * 0.6, y: foot.y - shotHop * 0.95 } : foot;
       foot = mixV(foot, t, act.w);
     }
@@ -715,12 +715,12 @@ const twirlE = (kind: Act, k: number) => (kind === 'dunk4' ? easeInOut(Math.min(
 const actPose = (kind: Act, k: number) => ({ kind, k, w: Math.max(0, Math.min(1, k / 0.08, (1 - k) / (kind.startsWith('dunk') ? 0.08 : 0.3))) });
 
 /** Zsákoló lába: elrugaszkodás, a csúcson hátrahúzott sarkak, lecsapáskor előrerúg, aztán a gyűrűn lógva leng (húzásnál felrántja a térdét). */
-function dunkFoot(kind: number, i: number, du: number, slam: number, hang: number, hip: V, f: number, pull: number): V {
+function dunkFoot(kind: number, i: number, du: number, slam: number, hang: number, hip: V, f: number, pull: number, whip?: number): V {
   const go = kind === 3 ? (i ? [-0.2, 0.41] : du < 0.52 ? [0.4, -0.02] : [0.2, 0.26])   // az első láb a magasban, alatta megy át a labda
     : kind === 5 ? (i ? [0.1, 0.2] : [0.17, 0.15])   // gombóc
     : kind === 4 ? (i ? [-0.24, 0.24] : [0.12, 0.36]) : kind === 1 ? (i ? [0.02, 0.3] : [0.2, 0.18]) : i ? [-0.22, 0.4] : [0.24, 0.17];
   const arch = kind === 1 ? (i ? [-0.22, 0.2] : [-0.12, 0.27]) : i ? [-0.3, 0.25] : [-0.1, 0.4], c = easeInOut(Math.max(0, Math.min(1, (du / SLAM_AT - 0.45) / 0.55)));
-  const lag = 0.26 * Math.cos(SWING_W * hang) * Math.exp(-1.4 * hang), end = i ? [lag * 0.6 - 0.04, 0.42] : [lag + 0.04, kind === 1 ? 0.4 - 0.2 * Math.sin(Math.PI * Math.min(1, hang / 0.5)) : 0.36];
+  const free = 0.26 * Math.cos(SWING_W * hang) * Math.exp(-1.4 * hang), lag = whip === undefined ? free : mix(free, whip, Math.min(1, hang / 0.12)), end = i ? [lag * 0.6 - 0.04, 0.42] : [lag + 0.04, kind === 1 ? 0.4 - 0.2 * Math.sin(Math.PI * Math.min(1, hang / 0.5)) : 0.36];
   return add(hip, f * mix(mix(mix(go[0], arch[0], c), end[0], slam), i ? 0.02 : 0.1, pull), mix(mix(mix(go[1], arch[1], c), end[1], slam), i ? 0.26 : 0.2, pull));
 }
 

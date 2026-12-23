@@ -18,6 +18,8 @@ export interface Settings {
   cupRounds?: number;
   /** A kupából kihagyott játékok. */
   cupSkip?: GameKind[];
+  /** A kupa döntőjének játéka. */
+  cupFinal?: GameKind;
   /** perc, 0 = nincs időkorlát */ time: number;
   /** Láva: ennyi perc után kezd emelkedni (0: rögtön), -1: nincs. Bármelyik játékhoz (a gyakorláson kívül). */
   lava: number;
@@ -183,10 +185,11 @@ export class Lobby {
       b.addEventListener('click', (e) => { e.stopPropagation(); this.settings.mode = b.dataset.mode as Mode; this.changed(); }));
     row('goalRow', (d) => { const g = GAMES[this.settings.game].goal!; this.settings.goals[this.settings.game] = step(g.values, goalOf(this.settings), d); this.changed(); });
     row('cupRow', (d) => { this.settings.cupRounds = step(CUP_ROUNDS, this.cupRounds, d); this.changed(); });
+    row('finalRow', (d) => { this.settings.cupFinal = step(CUP_GAMES, this.cupFinal, d); this.changed(); });
     $('cupGames').innerHTML = CUP_GAMES.map((k) => `<button data-cupgame="${k}" data-nav title="${GAMES[k].desc}">${gameLabel(k).join(' ')}</button>`).join(' ');
     document.querySelectorAll<HTMLButtonElement>('[data-cupgame]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.cupgame as GameKind, c = this.cupSkip;
-      if (!c.includes(k) && c.length === CUP_GAMES.length - 1) { sfx.blip(); return; }   // egynek maradnia kell
+      if (!c.includes(k) && this.cupPool.length === 1) { sfx.blip(); return; }   // egynek maradnia kell
       this.settings.cupSkip = c.includes(k) ? c.filter((x) => x !== k) : [...c, k];
       this.changed();
     }));
@@ -353,6 +356,9 @@ export class Lobby {
   get teams() { const s = this.settings; return !this.plain && !s.cup && (s.mode === 'team' || this.teamOnly) && !isCoop(s) && !(!s.mix && GAMES[s.game].ffaOnly); }
   get cupRounds() { return this.settings.cupRounds ?? CUP_ROUNDS[1]; }
   get cupSkip() { const c = this.settings.cupSkip ?? []; return CUP_GAMES.filter((k) => c.includes(k)); }
+  get cupFinal() { const k = this.settings.cupFinal; return k && CUP_GAMES.includes(k) ? k : CUP_GAMES[0]; }
+  /** A döntő előtti körök lehetséges játékai. */
+  private get cupPool() { return CUP_GAMES.filter((k) => k !== this.cupFinal && !this.cupSkip.includes(k)); }
   /** Csak két csapattal játszható játék (Foci). */
   private get teamOnly() { return !this.settings.mix && !!GAMES[this.settings.game].teamOnly; }
   /** Hány csapat közül lehet választani. */
@@ -409,7 +415,7 @@ export class Lobby {
   private brief() {
     const s = this.settings, goal = s.mix ? undefined : GAMES[s.game].goal, practice = !s.mix && s.game === 'practice';
     const coop = isCoop(s);
-    if (s.cup) return ['🏆 Kari-kupa', `${this.cupRounds} kör`, this.cupSkip.length ? `${CUP_GAMES.length - this.cupSkip.length} kiválasztott játékból` : 'mindig más játék'];
+    if (s.cup) return ['🏆 Kari-kupa', `${this.cupRounds} kör`, this.cupPool.length < CUP_GAMES.length - 1 ? `${this.cupPool.length || 1} kiválasztott játékból` : 'mindig más játék', `döntő: ${gameLabel(this.cupFinal).join(' ')}`];
     const parts = [s.mix ? '🎲 Vegyes' : gameLabel(s.game).join(' '), coop ? `${DIFFS[s.diff].toLowerCase()} robotok` : this.teams ? 'csapatban' : 'mindenki mindenki ellen'];
     if (goal) parts.push(`cél: ${goalOf(s)} ${goal.unit}`); else if (!practice && !timedOnly(s)) parts.push(`${s.lives} élet`);
     if (!practice && !(coop && s.game === 'horde')) parts.push(coop || timedOnly(s) ? `${coopTime(s)} perc` : s.time ? `${s.time} perc` : 'nincs időkorlát');
@@ -443,9 +449,10 @@ export class Lobby {
     const goal = s.mix ? undefined : GAMES[s.game].goal;
     $('cupRow').hidden = !s.cup;
     $('cupRounds').textContent = `${this.cupRounds} kör`;
-    $('cupGamesRow').hidden = $('cupInfo').hidden = !s.cup;
-    document.querySelectorAll<HTMLButtonElement>('[data-cupgame]').forEach((b) => b.classList.toggle('active', !this.cupSkip.includes(b.dataset.cupgame as GameKind)));
-    $('cupInfo').textContent = `A kékek közül sorsol a játék; a döntő mindig ❤️ Utolsó túlélő.${CUP_GAMES.length - this.cupSkip.length < this.cupRounds - 1 ? ' Kevesebb a játék, mint a kör: lesz, ami ismétlődik.' : ''}`;
+    $('cupGamesRow').hidden = $('finalRow').hidden = $('cupInfo').hidden = !s.cup;
+    $('cupFinal').textContent = gameLabel(this.cupFinal).join(' ');
+    document.querySelectorAll<HTMLButtonElement>('[data-cupgame]').forEach((b) => { const k = b.dataset.cupgame as GameKind; b.hidden = k === this.cupFinal; b.classList.toggle('active', !this.cupSkip.includes(k)); });
+    $('cupInfo').textContent = `A döntő előtti köröket a kékek közül sorsolja a játék.${this.cupPool.length < this.cupRounds - 1 ? ' Kevesebb a játék, mint a kör: lesz, ami ismétlődik.' : ''}`;
     $('modeRow').hidden = coop || !!s.cup || (!s.mix && (!!GAMES[s.game].ffaOnly || !!GAMES[s.game].teamOnly));
     $('goalRow').hidden = !goal;
     if (goal) $('goal').textContent = `${goalOf(s)} ${goal.unit}`;

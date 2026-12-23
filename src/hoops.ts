@@ -31,7 +31,7 @@ const LOST = 1;
 const THROW_V = 13, ASSIST = 13;
 /** Zsákolás: utána ennyit lóg a gyűrűn (YANK: amikor meg is rángatja); ilyen közelről (vízszintesen, és a talpa legfeljebb ennyivel a
  *  gyűrű alatt) magától, illetve a dobás gombbal messzebbről is. */
-const DUNK = { HANG: 0.6, YANK: 1.55, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
+const DUNK = { HANG: 0.6, YANK: 0.92, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
 /** Az új labda ekkora oldalirányú lendülettel (véletlenül) esik le. */
 const SERVE = 2.5;
 /** A zsákolások neve a legjobb jeleneteknél. */
@@ -68,12 +68,17 @@ function dunkLean(kind: number, u: number) {
 /** Lecsapáskor ennyire csuklik előre; a gyűrűn lógva a lengés szöge a t. pillanatban (a talpa a gyűrű alá, aztán vissza). */
 const SNAP = 0.3;
 const swing = (t: number) => (-SNAP * Math.cos(SWING_W * t) + 0.24 * Math.sin(SWING_W * t)) * Math.exp(-1.1 * t);
-/** Rángatás: mikor kezdi, egy húzás ideje, hány húzás; ilyen gyakran rángatja meg. Húzáskor felhúzza magát, aztán elengedi a
- *  súlyát, és a gyűrű nagyot rándul. */
-const YANK = { FROM: 0.32, T: 0.36, N: 3, OFTEN: 0.45 };
+/** Rángatás: ilyen gyakran csinálja. SWING: a lengés fordulópontjai (idő, szög): a lendülete előreviszi, visszaleng, még egy kisebb,
+ *  és hátrafelé lengve engedi el. PULLS: előrelengés közben felhúzza magát (kezdete, teteje), aztán ráejti a súlyát (ekkor rándul a
+ *  gyűrű), és mekkorát: egy nagy és egy kisebb húzás. */
+const YANK = { OFTEN: 0.45, SWING: [[0, -SNAP], [0.27, 0.3], [0.58, -0.15], [0.76, 0.12], [1.02, -0.2]], PULLS: [[0.1, 0.32, 0.44, 1], [0.58, 0.74, 0.84, 0.6]] };
+function yankSwing(t: number) {
+  const i = Math.max(1, YANK.SWING.findIndex((q) => q[0] > t)), [t0, a0] = YANK.SWING[i - 1], [t1, a1] = YANK.SWING[i], u = Math.min(1, (t - t0) / (t1 - t0));
+  return a0 + (a1 - a0) * (i === 1 ? Math.sin((Math.PI / 2) * u) : (1 - Math.cos(Math.PI * u)) / 2);
+}
 function pullAt(t: number) {
-  const v = (t - YANK.FROM) / YANK.T, u = v % 1;
-  return v <= 0 || v >= YANK.N ? 0 : u < 0.6 ? easeInOut(u / 0.6) : 1 - ((u - 0.6) / 0.4) ** 2;
+  const q = YANK.PULLS.find(([from, , end]) => t > from && t < end);
+  return !q ? 0 : q[3] * (t < q[1] ? easeInOut((t - q[0]) / (q[1] - q[0])) : 1 - ((t - q[1]) / (q[2] - q[1])) ** 2);
 }
 /** Zsákolás közben a test a gyűrű előtt marad: a talppont ennyire van a gyűrű közepétől a csúcson, és a válla a kezétől lógva. */
 const CLEAR = { TOP: RIM.HW + 0.36, ARM: 0.22 };
@@ -337,18 +342,19 @@ export class Hoops {
         this.score(o, p.team, 2, p, true);
       }
     } else {
-      const t = d.t - fly, pull = d.yank ? pullAt(t) : 0, n = d.yank ? Math.min(YANK.N, Math.floor((t - YANK.FROM) / YANK.T)) : 0;
+      const t = d.t - fly, pull = d.yank ? pullAt(t) : 0, n = d.yank ? YANK.PULLS.filter((q) => t >= q[2]).length : 0;
       // Minden húzás végén a teljes súlya a gyűrűre esik
       if (n > d.pulls) {
-        d.pulls = n; o.hitAt = this.g.time; o.power = 0.75;
-        this.g.addShake(0.18); this.g.slotOf(p).src.rumble?.(0.5, 0.5, 90);
+        const big = YANK.PULLS[n - 1][3];
+        d.pulls = n; o.hitAt = this.g.time; o.power = 0.95 * big;
+        this.g.addShake(0.2 * big); this.g.slotOf(p).src.rumble?.(0.5, 0.5, 90);
         sfx.bounce(((o.x / this.g.world.W) * 2 - 1) * 0.8);
       }
-      const dip = this.dip(o, this.g.time), a = swing(t) + (d.yank && t > YANK.FROM ? -0.13 * Math.sin(((t - YANK.FROM) / YANK.T) * Math.PI) ** 2 : 0), at = this.hang(p, o, a, pull, dip);
-      p.x = at.x; p.y = at.y; p.lean = -a * side; p.grip = { t, pull };
+      const dip = this.dip(o, this.g.time), at0 = d.yank ? yankSwing : swing, a = at0(t), at = this.hang(p, o, a, pull, dip);
+      p.x = at.x; p.y = at.y; p.lean = -a * side; p.grip = { t, pull, lag: d.yank ? 0.11 * (a - at0(Math.max(0, t - dt))) / dt : undefined };
       const [cx, cy] = unlean((o.x - side * (RIM.HW + 0.02) - p.x) / s, (o.y + dip - p.y) / s, p.lean);
       p.carry = { x: cx * s, y: cy * s, two: d.kind === 1 || d.kind === 5 || (d.yank && t > 0.12), other: d.kind === 3, rim: true };
-      if (t > (d.yank ? DUNK.YANK : DUNK.HANG)) { this.dunk = null; p.carry = p.lean = p.grip = null; p.stopAct(); p.vx = -side * 2.6; p.vy = d.yank ? -4 : -1; }
+      if (t > (d.yank ? DUNK.YANK : DUNK.HANG)) { this.dunk = null; p.carry = p.lean = p.grip = null; p.stopAct(); p.vx = -side * 2.6; p.vy = -1; o.hitAt = this.g.time; o.power = BEND / 0.16; }   // elengedve a gyűrű visszarúg
     }
   }
 

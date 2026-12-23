@@ -208,7 +208,7 @@ export class Player {
   /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
   carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
   /** A gyűrűn lóg: mióta, és mennyire húzza fel magát (0..1); a rajzhoz. */
-  grip: { t: number; pull: number } | null = null;
+  grip: { t: number; pull: number; /** Mennyire lendül előre a lába a testéhez képest. */ lag?: number } | null = null;
   /** Zsákolásnál a test dőlése (radián), egyébként null. */
   lean: number | null = null;
   /** Ebben a lépésben kezdett táncolni. */

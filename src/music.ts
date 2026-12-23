@@ -6,9 +6,9 @@ import { isMuted, muffledUntil } from './sfx';
  * A meccs feszültségével (intensity 0..1) fokozódik: gyorsul, hangosodik, erősödik a basszus, kitisztul a hang;
  * a végjátékban (FINALE_K fölött) átvált egy fenyegető, basszusos számra. Ezt felvezetés készíti elő: a meccszene elmerül,
  * közben egyre erősödő morajlás jön, és a csúcsán, nagy dobbanásra indul az új szám.
- * A kupaátadáson a győztes landolásától a győzelmi zene szól.
+ * A kupaátadáson a dobogók megjelenésétől induló szól (dobpergéskor halkan), a győztes landolásától a győzelmi zene.
  */
-export type Mood = 'off' | 'lobby' | 'match' | 'pause' | 'replay' | 'victory';
+export type Mood = 'off' | 'lobby' | 'match' | 'pause' | 'replay' | 'ceremony' | 'victory';
 
 const BASE = 0.45;
 /** Ekkora feszültségtől szól a végjáték-zene (nagyjából az utolsó másfél perc, emelkedő láva, szoros állás, kevés élet). */
@@ -19,7 +19,7 @@ const BUILD = 5000, XFADE = 1200;
 const TRACKS = {
   lobby: { src: './music/lobby.ogg', gain: 0.91 }, match1: { src: './music/match1.ogg', gain: 0.72 },
   match2: { src: './music/match2.ogg', gain: 0.56 }, finale: { src: './music/finale.ogg', gain: 0.4 },
-  victory: { src: './music/victory.ogg', gain: 0.8 },
+  ceremony: { src: './music/ceremony.ogg', gain: 1.5 }, victory: { src: './music/victory.ogg', gain: 0.8 },
 };
 type Track = keyof typeof TRACKS;
 const LS = 'kari.music';
@@ -130,7 +130,7 @@ export function setMood(m: Mood, intensity = 0) {
     switchTo(nextMatch);
     nextMatch = nextMatch === 'match1' ? 'match2' : 'match1';   // következő meccsen a másik szám kezd
   } else if (m === 'replay') switchTo('finale');
-  else if (m === 'victory') switchTo('victory');
+  else if (m === 'ceremony' || m === 'victory') switchTo(m);
   else if (m === 'off') switchTo(null);
 }
 

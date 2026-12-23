@@ -183,7 +183,7 @@ function startPractice() {
 /** A kupa állása és a következő kör (új kupánál az első). */
 function openCup() {
   if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = new Cup(lobby.cupRounds);
-  cup.plan(lobby.cupSkip);
+  cup.plan(lobby.cupSkip, lobby.cupFinal);
   cup.enroll(lobby.roster);
   if (!cup.done.length) dancers = [];
   const c = cup, last = c.done.at(-1), top = Math.max(1, ...c.members.map((m) => m.total)), g = GAMES[c.kind];
@@ -472,7 +472,7 @@ function draw() {
 /** Melyik zene szóljon: lobbiban nyugodt, meccsen pörgős (az utolsó percben gyorsabb), visszaszámláláskor csend. */
 function currentMood() {
   if (intro) return intro.mood;
-  if (screen === 'podium') return podium?.winner ? 'victory' : 'pause';   // a győztes landolásáig csendesebb
+  if (screen === 'podium') return podium?.mood ?? 'ceremony';
   if (screen !== 'match') return 'lobby';   // menük, szerkesztő, eredmény
   if (!game) return 'off';
   if (paused) return 'pause';

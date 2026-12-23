@@ -6,11 +6,10 @@ import type { Player } from './player';
 
 /** Pont helyezésenként; csapatjátékban (Foci) a győztes, a vesztes, döntetlennél mindenki. */
 const POINTS = [5, 3, 2, 1], TEAM_POINTS = { win: 4, lose: 1, draw: 2 };
-/** A körök felváltva harcosak és ügyességiek, a döntő mindig Utolsó túlélő. */
-const FIGHT: GameKind[] = ['kills', 'duel', 'snow', 'brawl'];
+/** A körök felváltva harcosak és ügyességiek; a döntő játéka (alapból Utolsó túlélő) előtte nem kerül sorra. */
+const FIGHT: GameKind[] = ['survive', 'kills', 'duel', 'snow', 'brawl'];
 const SKILL: GameKind[] = ['soccer', 'potato', 'paint', 'stars', 'hoops', 'koth'];
-const FINAL: GameKind = 'survive';
-/** Ezek közül lehet választani, mi kerülhessen a kupába. */
+/** Ezek közül lehet választani, mi kerülhessen a kupába, és mi legyen a döntő (alapból az első). */
 export const CUP_GAMES = [...FIGHT, ...SKILL];
 export const CUP_ROUNDS = [3, 5, 7];
 /** Rövidebb körök, mint külön játszva: idő (perc), cél, életek. */
@@ -49,28 +48,29 @@ const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const
 
 export class Cup {
   games: GameKind[] = [];
-  /** Melyik kihagyott játékokkal készült a sorrend. */
-  private skip: string | null = null;
+  /** Melyik választással készült a sorrend. */
+  private made = '';
   /** Hányadik kör jön (vagy megy éppen). */
   round = 0;
   members: Member[] = [];
   done: Round[] = [];
 
-  constructor(readonly rounds: number) { this.plan([]); }
+  constructor(readonly rounds: number) { this.plan([], CUP_GAMES[0]); }
 
   /** A hátralévő körök játékai a kihagyottak nélkül (menet közben is változhat: a lejátszott körök maradnak). Felváltva harcos
    *  és ügyességi, amíg van; ismétlés csak akkor, ha kevesebb játék van, mint kör. */
-  plan(skip: GameKind[]) {
-    if (this.skip === skip.join()) return;
-    this.skip = skip.join();
-    const all = CUP_GAMES.filter((k) => !skip.includes(k)), games = this.games.slice(0, this.round);
+  plan(skip: GameKind[], final: GameKind) {
+    const key = [final, ...skip].join();
+    if (this.made === key) return;
+    this.made = key;
+    const some = CUP_GAMES.filter((k) => k !== final && !skip.includes(k)), all = some.length ? some : [final], games = this.games.slice(0, this.round);
     let bag = shuffle(all.filter((k) => !games.includes(k)));
     while (games.length < this.rounds - 1) {
       if (!bag.length) bag = shuffle([...all]);
       const want = games.length % 2 ? SKILL : FIGHT, free = bag.filter((k) => k !== games.at(-1)), k = free.find((x) => want.includes(x)) ?? free[0] ?? bag[0];
       games.push(k); bag.splice(bag.indexOf(k), 1);
     }
-    this.games = [...games, FINAL];
+    this.games = [...games, final];
   }
 
   get kind() { return this.games[this.round]; }
