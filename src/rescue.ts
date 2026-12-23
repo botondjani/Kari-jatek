@@ -13,7 +13,7 @@ const LOST = 1.2, OVER = 2.4, PAST = 0.9;
 
 /** Ennyivel lehet rosszabb az új labda helye a legjobbnál (kb. kétszer ennyi egységnyi szórás oldalra); ilyen közel nem lehet
  *  a kapukhoz, palánkokhoz. */
-const SPREAD = 3.4, AWAY = 3.5;
+const SPREAD = 3.4, AWAY = 2;
 
 interface Pit { x0: number; x1: number; /** A két perem magassága. */ top0: number; top1: number; /** Merre dobja ki. */ dir: -1 | 1; y: (x: number) => number; /** Ugródeszka a gödör alján. */ spring?: WSeg }
 
@@ -58,7 +58,7 @@ export class Rescue {
    *  palánkok) el lehet jutni és vissza (ne egy elérhetetlen polcra vagy a gödörbe essen). A legjobb hely és a nála csak
    *  kicsit rosszabbak: ezek közül véletlenül választ a játék. */
   starts(from: Vec[]): Vec[] {
-    const w = this.w, nav = navFor(w), mid = from.reduce((a, o) => a + o.x, 0) / from.length, side = 0.3 * (Math.max(...from.map((o) => o.x)) - Math.min(...from.map((o) => o.x))), ends = from.map((o) => segAt(w, o.x, o.y));
+    const w = this.w, nav = navFor(w), mid = from.reduce((a, o) => a + o.x, 0) / from.length, side = 0.36 * (Math.max(...from.map((o) => o.x)) - Math.min(...from.map((o) => o.x))), ends = from.map((o) => segAt(w, o.x, o.y));
     const reach = (a: number, b: number) => a >= 0 && b >= 0 && nav.reachable(a).has(b);
     const all: { x: number; y: number; sc: number }[] = [];
     for (const [i, s] of nav.segs.entries()) {
@@ -67,7 +67,7 @@ export class Rescue {
       // Felülről nyitott pontok a vonalon (ne bútor belsejében), a végeitől kicsit beljebb
       for (let x = Math.min(s.ax, s.bx) + 1; x <= Math.max(s.ax, s.bx) - 1; x += 0.25) {
         const y = World.yAt(s, x);
-        if (this.inPit(x)) continue;   // gödör fölött sem: onnan beleesne
+        if (this.inPit(x) && this.rim(x, y - 0.1, x)) continue;   // a gödör aljára ne (a fölötte lévő polcra igen)
         if (from.some((o) => Math.hypot(o.x - x, o.y - y) < AWAY)) continue;
         if ([x - 0.8, x, x + 0.8].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
         all.push({ x, y: Math.max(0.6, y - 1.6), sc: y * 0.25 - Math.abs(x - mid) * 0.5 - (y < w.H * 0.35 ? 10 : 0) - (ok ? 0 : 50) - (Math.abs(x - mid) > side ? 10 : 0) });   // nagyon magas polcra ne (oda nehéz feljutni), és egyik kapuhoz se legyen sokkal közelebb
