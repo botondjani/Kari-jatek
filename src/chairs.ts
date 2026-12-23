@@ -1,6 +1,6 @@
 /** Székfoglaló: eggyel kevesebb szék van, mint játékos. Amíg szól a zene, a székek is táncolnak, és arrébb szökkennek (aki a
  *  közelükben ólálkodik, attól el); amikor elhallgat, megdermednek, és le lehet ülni. Aki hamarabb ül, több pontot kap, a trónus
- *  ráadást ér, aki lemarad, semmit; a széken ülőt le lehet lökni. Senki sem esik ki. A Game hívja. */
+ *  ráadást ér, aki lemarad, semmit; aki épp csak leült, azt még le lehet lökni. Senki sem esik ki. A Game hívja. */
 import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
@@ -14,8 +14,8 @@ import { World } from './world';
 /** Ennyi ideig szól a zene (véletlen a kettő között); legfeljebb ennyi idő van leülni; ha minden szék foglalt, ennyi idő múlva
  *  vége (addig még le lehet lökni valakit); ennyi szünet a következő zenéig. */
 const MUSIC = [4, 8], LIMIT = 9, HOLD = 1.1, REST = 2;
-/** Ennyire kell a szék közepéhez érni; akit lelöktek, ennyi ideig nem ülhet vissza. */
-const REACH = 0.42, AGAIN = 0.5;
+/** Ennyire kell a szék közepéhez érni; akit lelöktek, ennyi ideig nem ülhet vissza; leülés után ennyi ideig lehet kitúrni. */
+const REACH = 0.42, AGAIN = 0.5, SETTLE = 0.6;
 /** A robotok ennyi idő múlva veszik észre, hogy elhallgatott a zene. */
 const NOTICE = 0.45;
 const FREE = '#ffe27a';
@@ -93,6 +93,15 @@ export class Chairs {
   /** Elhallgatott-e a zene. */
   get quiet() { return this.phase !== 'music'; }
   sits(p: Player) { return this.seats.some((s) => s.p === p); }
+  /** Biztosan ül-e már (nem lehet kitúrni). */
+  firm(p: Player) { return this.seats.some((s) => s.p === p && this.settled(s)); }
+  private settled(s: Seat) { return this.g.time - s.at >= SETTLE; }
+  /** Meglökik (dir irányba): ha már biztosan ül, csak a szék billen meg alatta. */
+  holds(p: Player, dir: number) {
+    const s = this.seats.find((o) => o.p === p && this.settled(o));
+    if (s) { s.rock = 0.22 * dir; sfx.land(this.pan(s.x)); }
+    return !!s;
+  }
   /** Felirat a sarokba: mióta látszik. */
   get stopped() { return this.phase === 'stop' ? this.g.time - this.since : null; }
 
@@ -108,7 +117,7 @@ export class Chairs {
         const up = g.players.filter((s) => s.p.alive), s = up[Math.floor(Math.random() * up.length)];
         if (s) g.effects.push(new FloatText(Math.random() < 0.5 ? '♪' : '♫', s.p.x + Math.random() - 0.5, s.p.y - 1.3, s.p.color));
       }
-      if (g.time >= this.until) this.stop();
+      if (g.time >= this.until || g.timeLeft <= 0) this.stop();   // lejárt az idő: ez az utolsó kör
       return;
     }
     // Aki leugrik, akit lelöknek, vagy aki meghal, annak a széke felszabadul
@@ -126,6 +135,8 @@ export class Chairs {
         continue;
       }
       p.x += (s.x - p.x) * Math.min(1, dt * 18); p.y = s.y; p.vx = 0;
+      p.facing = s.f;   // a kar mozgatásától se forduljon el a széken
+      if (this.phase === 'stop' && this.settled(s) && g.time - dt - s.at < SETTLE) { s.sv += 2; sfx.catch(pan(s.x)); }
     }
     if (this.phase === 'done') {
       if (g.time - this.since > REST) {
@@ -208,14 +219,15 @@ export class Chairs {
     sfx.score(((last.x / g.world.W) * 2 - 1) * 0.8);
   }
 
-  /** A gépi játékos célja: zene alatt sétál, utána a legközelebbi szabad szék (ha nincs, lelöki a legközelebbi ülőt). */
+  /** A gépi játékos célja: zene alatt sétál, utána a legközelebbi szabad szék (ha nincs, a legközelebbi, ahonnan még ki lehet túrni valakit). */
   goalFor(p: Player): Vec {
     const g = this.g, mine = this.seats.find((s) => s.p === p);
     if (mine) return mine;
     if (this.phase === 'stop' && g.time - this.since > NOTICE) {
       const d = (s: Vec) => Math.hypot(s.x - p.x, (s.y - p.y) * 1.4), free = this.seats.filter((s) => !s.p).map((s) => ({ s, d: d(s) - (s.kind === 'throne' ? 1.5 : 0) + (g.players.some(({ p: q }) => q !== p && q.alive && d(s) > 1.5 && Math.hypot(q.x - s.x, (q.y - s.y) * 1.4) < d(s) - 1) ? 3 : 0) }));
       if (free.length) return free.reduce((a, b) => (b.d < a.d ? b : a)).s;
-      return this.seats.reduce((a, b) => (d(b) < d(a) ? b : a));
+      const loose = this.seats.filter((s) => !this.settled(s));
+      return (loose.length ? loose : this.seats).reduce((a, b) => (d(b) < d(a) ? b : a));
     }
     let r = this.roam.get(p);
     if (!r || g.time > r.until) { const near = this.seats[Math.floor(Math.random() * this.seats.length)];
@@ -243,8 +255,13 @@ export class Chairs {
         ctx.beginPath(); ctx.moveTo(x, a - 0.45 * s); ctx.lineTo(x, a); ctx.moveTo(x - 0.16 * s, a - 0.17 * s); ctx.lineTo(x, a); ctx.lineTo(x + 0.16 * s, a - 0.17 * s); ctx.stroke();
       }
       if (!front && o.p && stop) {
-        ctx.fillStyle = o.p.color; ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(s * 0.36)}px system-ui, sans-serif`;
-        ctx.fillText(`+${pts.get(o)}`, x, y - (o.kind === 'throne' ? 1.6 : 1.35) * s);
+        // Amíg ki lehet túrni, gyűrű telik a feje fölött; utána a pontja látszik
+        const t = time - o.at, top = y - (o.kind === 'throne' ? 1.6 : 1.35) * s;
+        if (t < SETTLE) { strokeStyle(ctx, o.p.color, s, 1); ctx.beginPath(); ctx.arc(x, top - 0.12 * s, 0.17 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, t / SETTLE)); ctx.stroke(); }
+        else {
+          ctx.fillStyle = o.p.color; ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(s * 0.36 * (1 + 0.5 * Math.exp(-(t - SETTLE) * 12)))}px system-ui, sans-serif`;
+          ctx.fillText(`+${pts.get(o)}`, x, top);
+        }
       }
       ctx.translate(x, y - b * 0.13 * s); ctx.rotate(tilt); ctx.scale(o.f * (1 + sq * 0.6), 1 - sq);
       // Zene alatt halványabb: még nem lehet ráülni

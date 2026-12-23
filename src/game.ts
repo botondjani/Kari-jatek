@@ -811,6 +811,9 @@ export class Game {
     if (this.time > g.okAt + GUIDE.PRAISE && this.time > g.since + GUIDE.MIN) Object.assign(g, { at: g.at + 1, since: this.time, okAt: Infinity });
   }
 
+  /** Pontos játékban: elérte-e valaki a célt. */
+  private get goalMet() { return !this.freeze && [...this.scores.values()].some((v) => v >= this.goal); }
+
   private checkEnd() {
     if (this.horde) {
       if (this.horde.over) { this.finished = true; this.horde.saveBest(); }
@@ -824,10 +827,9 @@ export class Game {
       return;
     }
     if (!this.usesLives) {
-      if (this.freeze ? this.freeze.over : [...this.scores.values()].some((v) => v >= this.goal) || this.timeLeft <= 0) {
-        this.finished = true;
-        this.timeLeft = Math.max(0, this.timeLeft);
-      }
+      // Székfoglalóban a megkezdett kört még végigjátsszák
+      if (this.freeze ? this.freeze.over : this.goalMet || (this.timeLeft <= 0 && (!this.chairs || this.chairs.phase === 'done'))) this.finished = true;
+      this.timeLeft = Math.max(0, this.timeLeft);
       return;
     }
     const groups = [...this.contenders().values()];
@@ -1653,6 +1655,7 @@ export class Game {
       if (!this.canStrike(p, q) || !q.alive || q.invuln > 0 || q.down > 0 || q.tackle > 0 || p.tackleHits.has(q)) continue;
       if (Math.abs(q.x - p.x) > TRIP.DX || Math.abs(q.y - p.y) > TRIP.DY) continue;
       p.tackleHits.add(q);
+      if (this.chairs?.holds(q, p.tackleDir)) continue;
       this.credit(q, p, 'slide');
       q.trip(p.tackleDir);
       sfx.trip(this.pan(q.x));
@@ -1785,6 +1788,7 @@ export class Game {
       if (!this.canStrike(p, q) || !q.alive || q.invuln > 0 || q.tackle > 0) continue;
       const dx = (q.x - p.x) * p.facing;
       if (dx < -0.2 || dx > PUSH.REACH || Math.abs(q.y - p.y) > PUSH.HEIGHT || this.clashed(p, q)) continue;
+      if (this.chairs?.holds(q, p.facing)) { hit = true; continue; }
       // Egyszerre lökik egymást: mindketten hátratántorodnak, senki nem ejt el semmit
       if (!p.robot && !q.robot && q.pushAnim > 0 && q.facing !== p.facing) { this.clash(p, q, '#ffffff', 6); sfx.hit(this.pan(p.x)); hit = true; continue; }
       if (this.bounceOff(q, p)) { hit = true; continue; }
@@ -2130,7 +2134,7 @@ export class Game {
       }
     }
     if (this.finished) {
-      if (!this.readyForResults && this.slow <= 0) this.note(ctx, this.horde?.won ? 'Kitartottatok!' : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', '#ffffff');
+      if (!this.readyForResults && this.slow <= 0) this.note(ctx, this.horde?.won ? 'Kitartottatok!' : !this.usesLives && this.goalMet ? `Cél elérve: ${this.goal} ${GAMES[this.kind].goal?.unit ?? ''}!` : this.timeLeft <= 0 ? 'Lejárt az idő!' : 'Vége!', '#ffffff');
     } else if (this.countdown <= 0) {
       const hb = this.horde?.banner, lb = this.legendBanner, ev = this.event, lavaIn = this.lava ? this.lava.startsIn(this.time - COUNTDOWN) : Infinity;
       if (hb && this.time - hb.at < 3) this.note(ctx, hb.text, hb.alarm ? ALARM : OURS, { sub: hb.sub, t: this.time - hb.at, dur: 3 });
