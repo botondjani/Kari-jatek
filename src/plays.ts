@@ -1,6 +1,7 @@
 /** Jelenetek a visszajátszáshoz: minden kiütés, gól, kosár… pontszámot kap (mennyire látványos), feliratot, és azt, hogy
  *  kit mutasson a kamera. A mércét (BAR) elérők közül a legjobbak kerülnek a meccs végi összeállításba. */
 import type { Game, KillEvent } from './game';
+import type { Vec } from './geom';
 import type { HitHow, Player } from './player';
 import { isLegend } from './weapons';
 
@@ -97,7 +98,16 @@ export function ballPlay(g: Game, label: string, score: number, x: number, y: nu
   return { moments, end: g.time, score, label, who: nameOf(g, by), victim: null, funny: label === 'Öngól' };
 }
 
-const MODE = { flag: [4.6, 'Zászlórablás'], potato: [3.4, 'Felrobbant a krumpli'], point: [4, 'Győztes pont'], gold: [4.2, 'Arany csillag'], paint: [4.2, 'Festékbomba'], slip: [4.3, 'Saját banánhéján csúszott el'], chair: [3.8, 'Az utolsó szék'], gift: [4.2, 'Ajándékrablás'], freeze: [4.4, 'Mindenki megfagyott'], thaw: [3.6, 'Kiolvasztás'] } as const;
+const MODE = { flag: [4.6, 'Zászlórablás'], potato: [3.4, 'Felrobbant a krumpli'], point: [4, 'Győztes pont'], gold: [4.2, 'Arany csillag'], paint: [4.2, 'Festékbomba'], slip: [4.3, 'Saját banánhéján csúszott el'] } as const;
+/** Jelenet a nem verekedős játékokból (Székfoglaló, Ajándékgyűjtés, Fagyos fogócska): ott nem a kiütés a lényeg, hanem hogy mennyire volt
+ *  éles, pimasz vagy mulatságos, amit csinált; ezt a pontszámot a játék adja. victim: akivel történt; from: ahol az egész kezdődött;
+ *  hold: ennyi ideig marad még a szereplőn a kamera; via: az eldobott tárgy, amit követ. */
+export function scene(g: Game, label: string, score: number, x: number, y: number, by: Player | null, o: { victim?: Player; from?: Vec & { t: number }; hold?: number; via?: object; funny?: boolean } = {}) {
+  const m: Moment = { t: g.time, end: g.time + (o.hold ?? 0), by, on: o.victim ?? by, x, y, kind: o.via ? 'ranged' : o.victim ? 'melee' : 'spot', via: o.via };
+  const moments = o.from && g.time - o.from.t < 5 ? [{ ...m, t: o.from.t, end: o.from.t, x: o.from.x, y: o.from.y, via: undefined }, m] : [m];
+  g.plays.push({ moments, end: m.end, score, label, who: nameOf(g, by), victim: o.victim ? nameOf(g, o.victim) : null, funny: o.funny });
+}
+
 /** Különleges esemény; more: ennyivel ér többet; via: a festékbomba, amit a kamera követ. */
 export function modePlay(g: Game, kind: keyof typeof MODE, x: number, y: number, by: Player | null, more = 0, via?: object): Play {
   const on = kind === 'paint' || kind === 'point' ? null : by;

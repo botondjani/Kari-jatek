@@ -19,9 +19,11 @@ export const SOLO = 12, POINT = 16;
 export const SHOW = [12, 13, 14, 15, 6];
 
 /** Egyszeri mozdulatok (csak látvány): foci (a második sor a merészebb: keresztezett, sarkazás, skorpió, pörgő kapásrúgás, csukafejes),
- *  kosár, öröm (twirl: perdülés, salto: szaltó, back: hát mögötti dobás); mennyi ideig tartanak. */
+ *  kosár, öröm (twirl: perdülés, salto: szaltó, back: hát mögötti dobás); mennyi ideig tartanak.
+ *  Ajándék begyömöszölése, kirántása a puttonyból; lemaradt a székről: térdre rogy vagy toporzékol; dideregés; ijedtében szoborrá fagy. */
 export const ACTS = {
   kick: 0.3, volley: 0.42, bicycle: 0.55, header: 0.35, shoot: 0.45, cheer: 0.7,
+  stuff: 0.5, yank: 0.55, sulk: 1.7, stomp: 1.7, shiver: 0.9, startle: 9,
   rabona: 0.42, heel: 0.4, scorpion: 0.6, tornado: 0.5, dive: 0.5, twirl: 0.55, salto: 0.55, back: 0.45,
   dunk0: 1.12, dunk1: 1.14, dunk2: 1.24, dunk3: 1.32, dunk4: 1.28, dunk5: 1.34,
 };
@@ -211,6 +213,12 @@ export class Player {
   carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
   /** Széken ül (Székfoglaló). */
   sitting = false;
+  /** Hogyan ül: 0 kéz a térden, 1 hátradől, tarkóra tett kézzel, 2 könyököl (gondolkodó), 3 integet, mint egy király. */
+  sitKind = 0;
+  /** A más puttonyában kotorászik: mióta (mp). */
+  dig: number | null = null;
+  /** A jeget dörzsöli egy megfagyott társán. */
+  rub = false;
   /** A gyűrűn lóg: mióta, és mennyire húzza fel magát (0..1); a rajzhoz. */
   grip: { t: number; pull: number; /** Mennyire lendül előre a lába a testéhez képest. */ lag?: number } | null = null;
   /** Zsákolásnál a test dőlése (radián), egyébként null. */
@@ -276,7 +284,7 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = this.grip = null;
-    this.shield = 0; this.pull = this.climb = null; this.dance = 0; this.sitting = this.iced = false;
+    this.shield = 0; this.pull = this.climb = null; this.dance = 0; this.sitting = this.iced = this.rub = false; this.dig = null;
     this.hat = true;
   }
 
@@ -460,6 +468,7 @@ export class Player {
       let acc = this.grounded ? (c.moveX ? P.ACC_GROUND : P.DEC_GROUND) * m.grip : P.ACC_AIR;
       if (this.lock > 0 || this.pound) acc *= 0.25;
       if (this.down > 0) acc = this.grounded ? P.DEC_GROUND * 0.5 * m.grip : 0;
+      if (this.iced) acc = this.grounded ? 7 * m.grip : 1;   // a jégtömb messzire siklik
       this.vx = approach(this.vx, c.moveX * P.RUN * this.speed * Math.max(P.FROST_MIN, 1 - P.FROST_SLOW * Math.max(0, this.frost - 1)), acc * dt);
       if (c.moveX && this.lock <= 0 && !this.aiming) this.facing = Math.sign(c.moveX);
     }

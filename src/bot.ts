@@ -256,7 +256,7 @@ export class Bot implements InputSource {
     if (g.potato) return g.potato.holder === q;
     if (g.soccer) { const b = g.soccer.ball; return !!b && !b.dead && Math.hypot(b.x - q.x, b.y - q.y) < 1 && Math.random() < 0.3; }
     if (g.chairs) return g.chairs.phase === 'stop' ? g.chairs.sits(q) : Math.random() < 0.05;
-    if (g.gifts) return !!g.gifts.giftOf(q);
+    if (g.gifts) return !g.gifts.giftOf(p) && p.dig === null && (!!g.gifts.giftOf(q) || g.gifts.digs(q) === p.team);
     if (g.freeze) return g.freeze.catcher === q || (g.freeze.catcher === p && !g.freeze.frozen.has(q));   // a menekülő ellöki magától a fogót, a fogó lökéssel is fagyaszt
     const t = g.stars?.target;
     return !!t && Math.hypot(t.x - q.x, t.y - q.y) < Math.hypot(t.x - p.x, t.y - p.y) && Math.random() < 0.2;

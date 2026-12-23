@@ -21,6 +21,10 @@ const JOIN = 1.5, SPAN = 8.5;
 const FEW = 3, FAIR = 2;
 /** Ugyanazzal a felirattal legfeljebb ennyi jelenet (a gólok, kosarak kivételével), és minden ismétlés ennyivel ér kevesebbet. */
 const SAME = 3, AGAIN = 0.7;
+/** A nem verekedős új játékokban minden jelenet másról szóljon, és lehetőleg más legyen a főszereplője: ennyivel ér kevesebbet, ha már volt ilyen. */
+const TWICE = 1.5, WHO = 0.6;
+/** Itt ennyi pont is elég, ha ilyen jelenet még nem volt. */
+const NEW = 3.2;
 /** Ennyivel ér többet a legjobb vicces jelenet (hogy ha akad, legyen benne egy). */
 const FUNNY = 2.5;
 /** A kamerarugó keménysége: ennyivel (2 / STIFF mp) előre is néz, így nem marad le a szereplőkről. */
@@ -79,6 +83,8 @@ export class Replay {
   /** Ennyiszeres sebességgel megy az ütések közt. */
   private pace = 1;
 
+  /** Székfoglaló, Ajándékgyűjtés, Fagyos fogócska: itt nem a kiütések érdekesek (plays.ts, scene). */
+  private get calm() { const g = this.game; return !!(g?.chairs || g?.gifts || g?.freeze); }
   get playing() { return this.at >= 0; }
   get clip(): Clip | null { return this.clips[this.at] ?? null; }
 
@@ -113,9 +119,10 @@ export class Replay {
   private collect(game: Game, all = false) {
     for (const p of game.plays.splice(0)) {
       if (!p.final && (!on || p.score < 0.5)) continue;
-      const first = p.moments[0].t, near = this.pending.find((q) => {
+      // A nem verekedős játékokban nincs sorozat: csak ami tényleg egybefolyik, az egy jelenet
+      const calm = this.calm, first = p.moments[0].t, near = this.pending.find((q) => {
         const end = Math.max(...q.map((o) => o.end)), same = p.who && q.some((o) => o.who?.name === p.who!.name);
-        return first - end < (same ? STREAK : JOIN) && p.end - Math.min(...q.map((o) => o.moments[0].t)) < SPAN;
+        return first - end < (calm ? 0.9 : same ? STREAK : JOIN) && p.end - Math.min(...q.map((o) => o.moments[0].t)) < (calm ? 5 : SPAN);
       });
       if (near) near.push(p); else this.pending.push([p]);
     }
@@ -132,25 +139,27 @@ export class Replay {
     const moments: Moment[] = [];
     for (const m of q.flatMap((p) => p.moments)) if (!moments.some((o) => o.on === m.on && Math.abs(o.end - m.end) < 0.02)
       // Ami a fő eseménnyel egyszerre, de a pálya másik felén történt, azt nem lehet megmutatni
-      && (best.moments.includes(m) || !best.moments.some((o) => Math.abs(o.t - m.t) < 0.3 && Math.hypot(o.x - m.x, o.y - m.y) > 6))) moments.push(m);
+      // (a nem verekedős játékokban csak az tartozik hozzá, ami ugyanott vagy ugyanazzal történt)
+      && (best.moments.includes(m) || (!this.calm || best.moments.some((o) => (m.by && o.by === m.by) || Math.hypot(o.x - m.x, o.y - m.y) < 3))) && (best.moments.includes(m) || !best.moments.some((o) => Math.abs(o.t - m.t) < 0.3 && Math.hypot(o.x - m.x, o.y - m.y) > 6))) moments.push(m);
     moments.sort((a, b) => a.t - b.t);
-    const out: Play = { ...best, moments, end: Math.max(...q.map((p) => p.end)), score: Math.max(...q.map((p) => p.score)) + Math.min(1.5, 0.3 * (moments.length - 1)), funny: best.funny, final: best.final };
+    const out: Play = { ...best, moments, end: Math.max(...(this.calm ? moments : q).map((p) => p.end)), score: Math.max(...q.map((p) => p.score)) + Math.min(1.5, 0.3 * (moments.length - 1)), funny: best.funny, final: best.final };
     // Hosszabb sorozat: a kiütések közt végig kevesebb telt el, mint amennyi a sorozathoz kell
     const row = new Map<string, Play[]>();
-    for (const p of q) if (p.who && p.victim) row.set(p.who.name, [...(row.get(p.who.name) ?? []), p]);
+    if (!this.calm) for (const p of q) if (p.who && p.victim) row.set(p.who.name, [...(row.get(p.who.name) ?? []), p]);
     for (const [, ps] of row) {
       const n = Math.min(ps.length, MULTI.length - 1), [v, label] = MULTI[n];
       if (n >= 3 && v + 2 > out.score) Object.assign(out, { score: v + 2, label: best.final ? best.label : label, who: best.final ? best.who : ps[0].who, victim: best.final ? best.victim : ps[ps.length - 1].victim, funny: false });
     }
     const victims = new Set(q.filter((p) => p.victim).map((p) => p.victim!.name));
-    if (out.score < BAR && victims.size >= 3) { out.score += 2.4; out.label = 'Tömegverekedés'; }
+    if (!this.calm && out.score < BAR && victims.size >= 3) { out.score += 2.4; out.label = 'Tömegverekedés'; }
     const top = best.moments[best.moments.length - 1];
     out.peak = best.label === out.label ? Math.max(0, moments.findIndex((m) => m.on === top.on && Math.abs(m.end - top.end) < 0.02)) : moments.length - 1;
     return out;
   }
 
   private keep(play: Play, now: number) {
-    if (!play.final && play.score < (this.clips.length < FEW ? FAIR : BAR)) return;
+    const calm = this.calm, fresh = !this.clips.some((c) => c.play.label === play.label);
+    if (!play.final && play.score < (this.clips.length < FEW ? FAIR : calm && fresh ? NEW : BAR)) return;
     const ms = play.moments, last = ms[ms.length - 1], to = Math.min(now, play.end + (last.on === 'ball' ? POST_BALL : play.final ? POST_FINAL : POST));
     // Az előző jelenet végét nem mutatja még egyszer
     const before = Math.max(-Infinity, ...this.clips.filter((c) => c.from < ms[0].t).map((c) => c.to));
@@ -161,9 +170,10 @@ export class Replay {
     const all = [...this.clips, clip], fun = all.filter((c) => c.play.funny).sort((a, b) => b.play.score - a.play.score)[0];
     // Hányadik legjobb az azonos feliratúak közt: változatosság kell, ne ötször ugyanaz
     const rank = (c: Clip) => all.filter((o) => o !== c && o.play.label === c.play.label && (o.play.score > c.play.score || (o.play.score === c.play.score && o.from < c.from))).length;
-    const worth = (c: Clip) => (c.play.final ? 1e9 : c.play.score + (c === fun ? FUNNY : 0) - rank(c) * AGAIN);
-    const fair = all.length > FEW ? all.filter((c) => !c.play.final && c.play.score < BAR).sort((a, b) => worth(a) - worth(b))[0] : undefined;
-    const dull = fair ?? all.find((c) => !c.play.final && c.play.moments.at(-1)!.on !== 'ball' && rank(c) >= SAME);
+    const star = (c: Clip) => all.filter((o) => o !== c && c.play.who && o.play.who?.name === c.play.who.name && o.play.score > c.play.score).length;
+    const worth = (c: Clip) => (c.play.final ? 1e9 : c.play.score + (c === fun ? FUNNY : 0) - rank(c) * (calm ? TWICE : AGAIN) - (calm ? star(c) * WHO : 0));
+    const fair = !calm && all.length > FEW ? all.filter((c) => !c.play.final && c.play.score < BAR).sort((a, b) => worth(a) - worth(b))[0] : undefined;
+    const dull = fair ?? all.find((c) => !c.play.final && c.play.moments.at(-1)!.on !== 'ball' && rank(c) >= (calm && all.length > FEW ? 1 : SAME));
     if (dull || all.length > MAX_CLIPS) all.splice(all.indexOf(dull ?? all.reduce((a, b) => (worth(b) < worth(a) ? b : a))), 1);
     if (all.includes(clip)) for (const f of frames) f.kept = true;
     this.clips = all.sort((a, b) => a.from - b.from);

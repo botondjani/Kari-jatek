@@ -4,15 +4,15 @@
  * átúsztatásával lassítva is folyamatos.
  */
 type Ctx = CanvasRenderingContext2D;
-const METHODS = ['beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'ellipse', 'quadraticCurveTo', 'rect', 'fill', 'stroke',
-  'fillRect', 'strokeRect', 'save', 'restore', 'translate', 'rotate', 'scale', 'clip', 'fillText', 'setLineDash'] as const;
+const METHODS = ['beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'ellipse', 'quadraticCurveTo', 'bezierCurveTo', 'rect', 'roundRect', 'fill', 'stroke',
+  'fillRect', 'strokeRect', 'save', 'restore', 'translate', 'rotate', 'scale', 'clip', 'fillText', 'strokeText', 'setLineDash'] as const;
 /** Tulajdonságok: a számok a számtárba, a többi (szín, átmenet, betű…) az objektumtárba kerül. */
 const NUM_PROPS = ['globalAlpha', 'lineWidth', 'shadowBlur', 'lineDashOffset'] as const;
 const OBJ_PROPS = ['fillStyle', 'strokeStyle', 'shadowColor', 'lineCap', 'lineJoin', 'font', 'textAlign', 'textBaseline'] as const;
 const OPS: string[] = [...METHODS, ...NUM_PROPS, ...OBJ_PROPS];
 const NUM0 = METHODS.length, OBJ0 = NUM0 + NUM_PROPS.length;
 const op = (n: string) => OPS.indexOf(n);
-const TEXT = op('fillText'), DASH = op('setLineDash'), ROTATE = op('rotate'), ARC = op('arc'), ELLIPSE = op('ellipse'), BLUR = op('shadowBlur'), TRANSLATE = op('translate');
+const TEXT = op('fillText'), STROKED = op('strokeText'), DASH = op('setLineDash'), ROTATE = op('rotate'), ARC = op('arc'), ELLIPSE = op('ellipse'), BLUR = op('shadowBlur'), TRANSLATE = op('translate');
 
 /** Egy képkocka: utasítások (kód, számok száma), számok, objektumok; a részek (figurák, effektek) kezdete a párosításhoz. */
 export class Frame {
@@ -62,7 +62,7 @@ const grow = <T extends Uint8Array | Float32Array>(old: T, bigger: T) => { bigge
 const proto = Recorder.prototype as any;
 METHODS.forEach((name, code) => {
   // A szöveg és a szaggatás első paramétere nem szám
-  const obj = code === TEXT || code === DASH;
+  const obj = code === TEXT || code === STROKED || code === DASH;
   proto[name] = function (...a: unknown[]) {
     if (obj) this.frame.objs.push(a[0]);
     this.put(code, a, obj ? 1 : 0);
@@ -109,7 +109,7 @@ export function playFrame(ctx: Ctx, a: Frame, b: Frame, k: number, zoom: number)
         args[z] = Math.abs(dv) > (angle ? 2 : JUMP) ? v : v + dv * k;
       }
       if (code >= NUM0) { c[OPS[code]] = code === BLUR ? args[0] * zoom : args[0]; continue; }
-      if (code === TEXT) c.fillText(a.objs[o++], ...args);
+      if (code === TEXT || code === STROKED) c[OPS[code]](a.objs[o++], ...args);
       else if (code === DASH) c.setLineDash(a.objs[o++]);
       // A képrázás közelről kisebb legyen
       else if (shake && code === TRANSLATE) c.translate(args[0] / zoom, args[1] / zoom);

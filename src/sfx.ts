@@ -7,6 +7,7 @@ const COUNTS = {
   pistol: 4, shotgun: 1, explosion: 2, jump: 4, land: 4, spring: 4, push: 2, throw: 4, bounce: 3, sword: 5, swordHit: 4,
   snowHit: 4, hit: 4, wallHit: 2, death: 4, pickup: 1, crateLand: 3, respawn: 2, join: 4, leave: 2, blip: 3, pauseOn: 1,
   pauseOff: 1, count: 1, go: 1, tick: 1, siren: 1, fanfare: 1, score: 1, capture: 2, hillMove: 1, sizzle: 1, out: 2, streak: 1, plane: 1, heli: 1, star: 3, starGold: 1,
+  freeze: 3, iceBreak: 3, iceTap: 3, paper: 4, plop: 2, creak: 2, flush: 1, sleigh: 1, scratch: 1, cushion: 3,
 };
 export type Name = keyof typeof COUNTS;
 
@@ -152,6 +153,34 @@ export const sfx = {
   score: (pan: number) => play('score', { pan, vol: 0.7, jitter: 0 }),
   /** Csillag felvétele: rövid csilingelés (az arany hosszabb, felfelé futó). */
   star: (pan: number, gold: boolean) => play(gold ? 'starGold' : 'star', { pan, vol: gold ? 0.6 : 0.5, jitter: 0 }),
+  // Székfoglaló: elhallgat a zene (lemezjátszó); székek ugrálnak; leülés, pukipárna, vécé, trónus
+  scratch: () => play('scratch', { vol: 0.9, jitter: 0 }),
+  chairHop: (pan: number) => play('land', { pan, vol: 0.22, rate: 1.7, jitter: 0.2 }),
+  sit: (pan: number) => { play('land', { pan, vol: 0.5, rate: 0.75 }); play('creak', { pan, vol: 0.35, delay: 0.06 }); },
+  cushion: (pan: number) => play('cushion', { pan, vol: 0.7, jitter: 0.12 }),
+  /** Lemaradt a székről: huppanás és durcás dobbantások. */
+  miss: (pan: number) => { play('hit', { pan, vol: 0.4, rate: 0.7 }); for (let i = 0; i < 4; i++) play('land', { pan, vol: 0.35, rate: 0.7, delay: 0.25 + i * 0.165 }); },
+  flush: (pan: number) => play('flush', { pan, vol: 0.45, jitter: 0.03 }),
+  throne: (pan: number) => { play('starGold', { pan, vol: 0.5, jitter: 0 }); play('join', { pan, vol: 0.35, rate: 1.3, delay: 0.1 }); },
+  // Ajándékgyűjtés: papírzörgés, huppanás; a puttonyba kerül (n: hány pont; dunk: felülről vágja bele); kotorászás; kirántja
+  grab: (pan: number) => { play('paper', { pan, vol: 0.55 }); play('pickup', { pan, vol: 0.25, rate: 1.4 }); },
+  giftLand: (pan: number, big: boolean) => { play('crateLand', { pan, vol: big ? 0.45 : 0.22, rate: big ? 0.9 : 1.5 }); play('paper', { pan, vol: 0.2, rate: 1.2 }); },
+  sack: (pan: number, n: number, dunk: boolean) => {
+    play('plop', { pan, vol: 0.7, rate: n > 1 ? 0.85 : 1 }); if (dunk) play('push', { pan, vol: 0.5, rate: 0.8 });
+    for (let i = 0; i < n + 1; i++) play('star', { pan, vol: 0.38, rate: [1, 1.26, 1.5, 2][i], jitter: 0, delay: 0.1 + i * 0.09 });
+  },
+  rummage: (pan: number) => play('paper', { pan, vol: 0.5, rate: 0.85, jitter: 0.2 }),
+  yank: (pan: number) => { play('plop', { pan, vol: 0.8, rate: 0.7 }); play('throw', { pan, vol: 0.4, rate: 1.2, delay: 0.03 }); },
+  wriggle: (pan: number) => play('spring', { pan, vol: 0.28, rate: 1.7, jitter: 0.2 }),
+  // Fagyos fogócska: ráfagy a jég; jeges csapás; kopogás a jégen; szétpattan, és felfelé futó csilingelés: kiszabadult!
+  freeze: (pan: number) => play('freeze', { pan, vol: 0.85 }),
+  frostBlast: (pan: number) => { play('throw', { pan, vol: 0.5, rate: 0.55 }); play('snowHit', { pan, vol: 0.35, rate: 0.7, delay: 0.05 }); },
+  iceTap: (pan: number) => play('iceTap', { pan, vol: 0.4, jitter: 0.15 }),
+  thaw: (pan: number, saved: boolean) => {
+    play('iceBreak', { pan, vol: 0.6 });
+    if (saved) [1, 1.26, 1.5, 2].forEach((rate, i) => play('star', { pan, vol: 0.42, rate, jitter: 0, delay: 0.14 + i * 0.075 }));
+  },
+  allFrozen: () => { play('freeze', { vol: 0.8, rate: 0.7 }); play('starGold', { vol: 0.5, rate: 0.75, jitter: 0, delay: 0.25 }); },
   capture: (pan: number) => play('capture', { pan, vol: 0.5 }),
   hillMove: (pan: number) => play('hillMove', { pan, vol: 0.5 }),
   sizzle: (pan: number) => play('sizzle', { pan, vol: 0.6, rate: 0.7 }),
@@ -163,7 +192,7 @@ export const sfx = {
 };
 
 /** Repülő vagy helikopter: folyamatos motorhang, a gép helyével együtt vándorol. */
-const ENGINE = { plane: { vol: 0.4, rate: 1 }, heli: { vol: 0.6, rate: 0.82 } };
+const ENGINE = { plane: { vol: 0.4, rate: 1 }, sleigh: { vol: 0.42, rate: 1 }, heli: { vol: 0.6, rate: 0.82 } };
 export function engine(kind: keyof typeof ENGINE) {
   const buf = buffers[kind]?.[0], E = ENGINE[kind];
   if (!ac || muted || !buf) return null;

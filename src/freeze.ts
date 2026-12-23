@@ -1,18 +1,20 @@
 /** Fagyos fogócska, körökben: mindenki egy teljes körben a fogó (közben nem cserélődik), minden kör új helyről, visszaszámlálással
  *  indul. Akit a fogó megérint vagy a lökésével (jeges csapás) elér, megfagy, amíg egy társa mellé állva ki nem olvasztja (kevesen játszva magától is
- *  felenged). A körnek akkor van vége, ha mindenki megfagyott, vagy lejárt az idő. A Game hívja. */
+ *  felenged). Fagyottan ugrással odébb szökkenhet a jégtömb, meglökve messzire siklik. A körnek akkor van vége, ha mindenki megfagyott, vagy lejárt az idő. A Game hívja. */
+import { Bot } from './bot';
 import type { Game } from './game';
 import type { Vec } from './geom';
-import type { Player } from './player';
-import { modePlay } from './plays';
-import { FloatText, Ring, Sparks } from './projectiles';
+import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { joy, type Player } from './player';
+import { scene } from './plays';
+import { Dust, FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 import { spot } from './spots';
 
 /** Egy kör ideje; a fogó a rajt után ennyi ideig még áll; szünet a következő kör visszaszámlálásáig, és az a visszaszámlálás. */
 const HUNT = 30, HEAD = 0.8, REST = 2.6, COUNT = 3;
 /** A fogó ennyivel gyorsabb a többieknél; fagyasztás után ennyi ideig nem fagyaszthat újra. */
-const FAST = 1.05, COOL = 1;
+const FAST = 1.04, COOL = 1.5;
 /** Ennyi idő alatt olvaszt ki egy társ, aki mellette áll; utána ennyi ideig nem fagyasztható újra. */
 const THAW = 0.5, SAFE = 2;
 /** Ennyi idő alatt magától is felenged (2, 3 és több játékosnál): ketten nincs, aki kiolvassza, hárman csak egyvalaki. */
@@ -25,9 +27,15 @@ const TOUCH = { DX: 0.75, DY: 1 };
 const BLAST = 1.5;
 /** Pont annak, aki megúszta a kört. */
 const FREE = 2;
+/** Szökkenés a jégtömbben: sebesség, és ennyi időnként egy. */
+const HOP = { X: 2.4, Y: 6.2, EVERY: 0.6 };
 const ICE = '#a8e4ff';
 
-interface Ice { /** Mióta fagyott; mennyire olvadt ki (0..1). */ at: number; melt: number }
+interface Ice {
+  /** Mióta fagyott; mennyire olvadt ki (0..1). */ at: number; melt: number;
+  /** Mikor szökkent; nyomva volt-e az ugrás; hány lökést kapott eddig. */ hopAt: number; held: boolean; jolts: number;
+  /** Meglökték: honnan siklik. */ slide: Vec | null;
+}
 
 /** A jégtömb körvonala és belső élei (egység: karaktermagasság, a talppont a 0,0), lapokra bontva: [csúcsok, világosság]. */
 const V: Record<string, [number, number]> = {
@@ -58,6 +66,9 @@ export class Freeze {
   private hunt: number;
   private self: number;
   private coolUntil = 0;
+  /** Mikor fagyasztott utoljára (duplához), és mikor kopogott utoljára valaki a jégen. */
+  private lastIce = -9;
+  private tapAt = 0;
   /** Dérnyom a fogó lába nyomán. */
   private trail: { x: number; y: number; t: number; k: number }[] = [];
   /** Minden kör lement. */
@@ -77,6 +88,21 @@ export class Freeze {
 
   /** Nem mozoghat: fagyott, vagy a fogó, amíg a többiek szétszaladnak. */
   holds(p: Player) { return this.frozen.has(p) || (p === this.catcher && this.endAt === null && this.g.time - this.since < HEAD); }
+  /** Aki nem mozoghat, annak a gombjai: a fagyott az ugrással a jégtömbbel együtt odébb szökkenhet (a robot a társa felé). */
+  hop(p: Player, src: InputSource): Controls {
+    const o = this.frozen.get(p), g = this.g;
+    if (!o || this.endAt !== null || g.countdown > 0) return NO_CONTROLS;
+    let dir = 0, jump = false;
+    if (src instanceof Bot) {
+      const q = g.players.map((s) => s.p).find((q) => q !== p && q !== this.catcher && q.alive && !this.frozen.has(q) && Math.abs(q.x - p.x) < 5 && Math.abs(q.y - p.y) < 0.6);
+      if (q && !o.melt && g.time - o.hopAt > 1.1) { dir = Math.sign(q.x - p.x); jump = true; }
+    } else { const c = src.read(); dir = c.moveX; jump = c.jump && !o.held; o.held = c.jump; }
+    if (jump && p.grounded && g.time - o.hopAt > HOP.EVERY && g.time - o.at > 0.4) {
+      o.hopAt = g.time; p.vx = dir * HOP.X; p.vy = -HOP.Y; p.grounded = false;
+      g.effects.push(new Dust(p.x, p.y, 4, 2)); sfx.iceTap(this.pan(p.x));
+    }
+    return NO_CONTROLS;
+  }
   /** A körből hátralévő idő. */
   get left() { return this.g.countdown > 0 ? this.hunt : Math.max(0, this.hunt - ((this.endAt ?? this.g.time) - this.since)); }
   /** Mennyire feszült (a zenéhez): körről körre, és a körön belül is nő. */
@@ -88,7 +114,7 @@ export class Freeze {
     const g = this.g, c = g.players[(this.first + this.round) % g.players.length].p, order = [c, ...g.players.map((s) => s.p).filter((q) => q !== c)], at = this.places(order.length);
     this.catcher = c;
     this.frozen.clear(); this.safe.clear(); this.fell.clear(); this.flee.clear(); this.trail = [];
-    this.endAt = this.message = null;
+    this.endAt = this.message = null; this.lastIce = -9;
     order.forEach((p, i) => {
       g.spawn(p);
       p.x = at[i].x; p.y = at[i].y; p.vx = p.vy = p.invuln = 0;
@@ -121,25 +147,46 @@ export class Freeze {
     }
     const runners = g.players.filter((s) => s.p !== c), near = (a: Player, b: Player) => Math.abs(a.x - b.x) < TOUCH.DX && Math.abs(a.y - b.y) < TOUCH.DY;
     const blast = c.alive && c.pushing && !this.holds(c);
+    if (blast) sfx.frostBlast(this.pan(c.x));
     if (blast) g.effects.push(new Sparks(c.x + 0.3 * c.facing, c.y - 0.7, ICE, 22, 5, 0.3, 0, c.facing * 1.6, 0));
     const last = this.trail.at(-1);
     if (c.alive && c.grounded && (!last || Math.hypot(last.x - c.x, last.y - c.y) > 0.3)) this.trail.push({ x: c.x, y: c.y, t: g.time, k: Math.random() });
     this.trail = this.trail.filter((o) => g.time - o.t < 1.8);
     for (const { p, src } of runners) {
+      p.rub = false;
       if (!p.alive) { this.frozen.delete(p); this.fell.add(p); continue; }
       if (this.fell.delete(p)) this.freeze(p);
       const ice = this.frozen.get(p);
       if (ice) {
         p.frost = 1.4;   // kicsit jégkék (de látszik, ki az), és messzebbre csúszik, ha meglökik
+        // Leér vagy meglökik: koccan a jég; ha messzire siklott, az jelenet
+        if (p.landed > 4 || p.jolts !== ice.jolts) { sfx.iceTap(this.pan(p.x)); g.effects.push(new Sparks(p.x, p.y - 0.1, ICE, 8, 4, 0.3)); }
+        if (p.jolts !== ice.jolts) { ice.jolts = p.jolts; ice.slide = { x: p.x, y: p.y }; }
+        if (ice.slide && p.grounded && Math.abs(p.vx) < 0.8) {
+          if (Math.abs(p.x - ice.slide.x) > 2.5 && p.lastHitBy) scene(g, 'Jégtömb-tologatás', 4.1 + 0.15 * Math.abs(p.x - ice.slide.x), p.x, p.y - 0.5, p.lastHitBy, { victim: p, funny: true });
+          ice.slide = null;
+        }
         const by = runners.filter((s) => s.p !== p && s.p.alive && !this.frozen.has(s.p) && near(s.p, p));
         ice.melt = Math.max(0, ice.melt + (by.length ? (by.length * dt) / THAW : this.self ? dt / this.self : -dt));
+        // Aki olvaszt, két kézzel dörzsöli a jeget
+        for (const { p: q } of by) if (Math.abs(q.vx) < 2.5 && q.grounded) {
+          q.rub = true; q.facing = Math.sign(p.x - q.x) || q.facing;
+          if (Math.abs(p.x - q.x) < 0.55) q.vx = -q.facing * 2;   // a tömb mellé áll, nem bele
+        }
+        if (by.length && g.time - this.tapAt > 0.13) { this.tapAt = g.time; sfx.iceTap(this.pan(p.x)); g.effects.push(new Sparks((p.x + by[0].p.x) / 2, p.y - 0.65, '#e6f8ff', 5, 3.5, 0.3)); }
         if (ice.melt < 1) continue;
-        this.thaw(p);
+        this.thaw(p, by.length > 0);
         this.safe.set(p, g.time + SAFE);
         for (const s of by) { this.point(s.p, 1); s.src.rumble?.(0.4, 0.5, 120); }
-        // Jelenet: ha a fogó orra előtt mentette ki
-        if (by.length && c.alive && Math.hypot(c.x - p.x, c.y - p.y) < 2.5) g.plays.push(modePlay(g, 'thaw', p.x, p.y - 0.5, by[0].p));
+        // Jelenet: annál jobb, minél közelebb volt a fogó, és ha ő volt az utolsó, aki még menteni tudott
+        if (by.length) {
+          const near = Math.max(0, 4 - Math.hypot(c.x - p.x, c.y - p.y)) * 0.35, last = runners.length > 2 && runners.filter((s) => s.p.alive && !this.frozen.has(s.p) && s.p !== p).length === 1;
+          scene(g, last ? 'Az utolsó reménysugár' : near > 0.5 ? 'A fogó orra előtt mentette ki' : 'Kiolvasztotta', (last ? 3.9 : 2.8) + near, p.x, p.y - 0.5, by[0].p, { victim: p, hold: 0.6 });
+        }
       } else if (c.alive && !this.holds(c) && g.time > this.coolUntil && g.time > (this.safe.get(p) ?? 0) && (near(c, p) || (blast && Math.abs(p.y - c.y) < TOUCH.DY && Math.abs(p.x - c.x) < BLAST && (p.x - c.x) * c.facing > 0))) {
+        const air = !p.grounded && Math.abs(p.vy) > 2, twice = g.time - this.lastIce < 2.8, far = !near(c, p);
+        scene(g, twice ? 'Dupla fagyasztás' : air ? 'Röptében fagyott jéggé' : far ? 'Jeges csapás' : 'Elkapta', twice ? 4.3 : air ? 3.9 : far ? 3.3 : 2, p.x, p.y - 0.5, c, { victim: p, hold: 0.7, funny: air && !twice });
+        this.lastIce = g.time;
         this.freeze(p);
         this.coolUntil = g.time + COOL;
         this.point(c, 1);
@@ -150,10 +197,16 @@ export class Freeze {
     const left = Math.ceil(this.left);
     if (!this.duel && runners.every((s) => this.frozen.has(s.p) || this.fell.has(s.p))) {
       this.point(c, Math.ceil(this.left / 10), 0.5);   // minél gyorsabb volt, annál több ráadás: 1–3
-      g.plays.push(modePlay(g, 'freeze', c.x, c.y - 0.5, c));
+      scene(g, 'Mindenki megfagyott', 4.4 + this.left / this.hunt, c.x, c.y - 0.5, c, { hold: 1.2 });
+      c.dance = REST; c.danceT = 0; c.danceKind = Math.floor(Math.random() * 7);
       this.end('Mindenki megfagyott!');
+      sfx.allFrozen();
     } else if (left <= 0) {
-      for (const { p } of runners) if (p.alive && !this.frozen.has(p)) this.point(p, FREE);
+      const free = runners.map((s) => s.p).filter((p) => p.alive && !this.frozen.has(p));
+      for (const p of free) { this.point(p, FREE); p.act(joy(p)); }
+      // Jelenet: egyedül maradt, és kihúzta a kör végéig
+      if (!this.duel && free.length === 1) scene(g, 'Egyedül is megúszta', 3.8 + Math.max(0, 4 - Math.hypot(c.x - free[0].x, c.y - free[0].y)) * 0.3, free[0].x, free[0].y - 0.5, free[0], { hold: 1 });
+      if (free.length) sfx.star(0, true);
       g.lastScore = null;   // lejárt az idő: nincs döntő mozdulat
       this.end('Lejárt a kör!');
     } else if (left <= 5 && Math.ceil(this.left + dt) > left) sfx.tick();
@@ -163,8 +216,8 @@ export class Freeze {
     const g = this.g;
     this.endAt = g.time;
     this.message = { text, at: g.time };
+    for (const { p } of g.players) p.rub = false;
     if (this.round + 1 >= this.rounds) this.over = true;
-    else sfx.capture(0);
   }
 
   private point(p: Player, n: number, up = 0) {
@@ -172,22 +225,23 @@ export class Freeze {
     g.addScore(p.team, n);
     g.lastScore = { t: g.time, x: p.x, y: p.y - 0.5 };
     g.effects.push(new FloatText(`+${n}`, p.x, p.y - 1.6 - up, p.color));
-    sfx.score(this.pan(p.x));
   }
 
   private freeze(p: Player) {
-    this.frozen.set(p, { at: this.g.time, melt: 0 });
-    p.stopAct(); p.dance = p.tackle = p.down = p.invuln = 0;
+    this.frozen.set(p, { at: this.g.time, melt: 0, hopAt: this.g.time, held: true, jolts: p.jolts, slide: null });
+    p.stopAct(); p.dance = p.tackle = p.down = p.invuln = 0; p.rub = false;
+    if (p.grounded && Math.abs(p.vx) < 2.5) p.act('startle');   // aki áll, ijedten kapja fel a kezét, és úgy fagy meg
     p.iced = true;
     this.g.effects.push(new Ring(p.x, p.y - 0.5, ICE), new Sparks(p.x, p.y - 0.5, ICE, 18, 6, 0.4));
-    sfx.snowHit(this.pan(p.x)); sfx.clang(this.pan(p.x));
+    sfx.freeze(this.pan(p.x));
   }
 
-  private free(p: Player) { this.frozen.delete(p); p.iced = false; p.frost = 0; }
-  private thaw(p: Player) {
+  private free(p: Player) { this.frozen.delete(p); p.iced = false; p.frost = 0; p.stopAct(); }
+  private thaw(p: Player, saved: boolean) {
     this.free(p);
+    if (p.grounded) p.act('shiver');
     this.g.effects.push(new Sparks(p.x, p.y - 0.6, '#e6f8ff', 34, 9, 0.6), new Ring(p.x, p.y - 0.5, p.color));
-    sfx.clang(this.pan(p.x));
+    sfx.thaw(this.pan(p.x), saved);
   }
 
   /** A gépi játékos célja: a fogó a legközelebbit üldözi; a többi kiolvaszt, ha hamarabb odaér, mint a fogó, különben menekül. */

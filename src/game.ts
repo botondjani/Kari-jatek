@@ -172,7 +172,7 @@ export class Game {
   countdown = COUNTDOWN;
   /** Képrázás erőssége (0..1); a pálya vonalai nem rázkódnak, hogy a valódi bútorokon maradjanak. */
   private shake = 0;
-  private engines = new Map<object, ReturnType<typeof engine>>();
+  readonly engines = new Map<object, ReturnType<typeof engine>>();
   /** Különleges szállítmány: helikopter az arany ládával, az épp tartó csapás és részei. */
   heli: Heli | null = null;
   beacons: Beacon[] = [];
@@ -491,7 +491,7 @@ export class Game {
       }
       for (const s of this.players) {
         const { src, p } = s, gripped = p.gripping;
-        p.update(this.freeze?.holds(p) || (src instanceof Bot && this.chairs?.sits(p)) ? NO_CONTROLS : src.read(), this.world, dt);
+        p.update(this.freeze?.holds(p) ? this.freeze.hop(p, src) : src instanceof Bot && this.chairs?.sits(p) ? NO_CONTROLS : src.read(), this.world, dt);
         p.assisted = false;
         if (p.alive && p.weapon && !(src instanceof Bot)) this.assist(p);
         if (p.gripping && p.sliding) this.gripFx(p, dt, !gripped);
@@ -529,7 +529,7 @@ export class Game {
       this.updateEvent();
       for (const s of this.players) {
         // Kosárlabdában a labdás a lökés gombbal dob
-        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else if (this.paint?.carrier === s.p) this.paint.throw(s.p); else if (!this.soccer?.kick(s.p)) this.push(s); }
+        if (s.p.pushing) { if (this.hoops?.holder === s.p) this.hoops.throw(s.p); else if (this.paint?.carrier === s.p) this.paint.throw(s.p); else if (this.gifts?.giftOf(s.p)) this.gifts.throw(s.p); else if (!this.soccer?.kick(s.p)) this.push(s); }
         if (s.p.tackle > 0) this.tackle(s);
         if (s.p.firing) {
           this.fire(s, dt);
@@ -1847,6 +1847,7 @@ export class Game {
     r?.mark('balls');
     this.potato?.draw(ctx, ppu, this.time);
     this.gifts?.drawHeld(ctx, ppu);
+    this.chairs?.drawFront(ctx, ppu, this.time);
     this.freeze?.draw(ctx, ppu, this.time);
     this.paint?.drawTools(ctx, ppu);
     this.hoops?.draw(ctx, ppu, this.time);
@@ -1879,6 +1880,7 @@ export class Game {
     if (b) { f.who.push('ball'); f.pos.push(b.x, b.y); }
     // A lövedékek is: a jelenetekben azt követi, amelyik talált
     for (const list of [this.shots, this.grenades, this.booms, this.tossed, this.hooks]) for (const o of list) { f.who.push(o); f.pos.push(o.x, o.y); }
+    for (const o of this.gifts?.list ?? []) if (o.thrown) { f.who.push(o); f.pos.push(o.x, o.y - 0.2); }
     if (this.paint?.flying) { f.who.push(this.paint.flying); f.pos.push(this.paint.flying.x, this.paint.flying.y); }
   }
 
