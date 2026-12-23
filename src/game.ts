@@ -10,6 +10,9 @@ import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
 import { ALARM, HOLD, Horde, OURS, ROBOT_COLOR, STEALS } from './horde';
 import { Stars } from './stars';
 import { Potato } from './potato';
+import { Chairs } from './chairs';
+import { Freeze } from './freeze';
+import { Gifts } from './gifts';
 import { Hoops } from './hoops';
 import { Soccer } from './soccer';
 import { Paint } from './paint';
@@ -202,6 +205,9 @@ export class Game {
   hoops: Hoops | null = null;
   soccer: Soccer | null = null;
   paint: Paint | null = null;
+  chairs: Chairs | null = null;
+  gifts: Gifts | null = null;
+  freeze: Freeze | null = null;
   /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
   readonly mods: Mods;
   private baseMods: Mods;
@@ -261,6 +267,12 @@ export class Game {
     if (this.kind === 'potato') this.potato = new Potato(this);
     if (this.kind === 'hoops') this.hoops = new Hoops(this);
     if (this.kind === 'paint') this.paint = new Paint(this);
+    if (this.kind === 'chairs') this.chairs = new Chairs(this);
+    if (this.kind === 'freeze') this.freeze = new Freeze(this);
+    if (this.kind === 'gifts') {
+      this.gifts = new Gifts(this);
+      for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
+    }
     if (this.kind === 'soccer') {
       // Fociban mindenki a saját kapuja előtt kezd
       this.soccer = new Soccer(this);
@@ -303,7 +315,7 @@ export class Game {
   spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
     // Területvédésben a játékosok a zóna közelében
-    const base = this.flags.find((f) => f.team === p.team)?.home ?? this.soccer?.home(p.team) ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
+    const base = this.flags.find((f) => f.team === p.team)?.home ?? this.soccer?.home(p.team) ?? this.gifts?.home(p.team) ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
     if (base) {
       // Zászlórablásban a saját bázis közelében (néhány véletlen pont közül a legközelebbi)
       let best = { x: p.x, y: p.y };
@@ -478,7 +490,7 @@ export class Game {
       }
       for (const s of this.players) {
         const { src, p } = s, gripped = p.gripping;
-        p.update(src.read(), this.world, dt);
+        p.update(this.freeze?.holds(p) || (src instanceof Bot && this.chairs?.sits(p)) ? NO_CONTROLS : src.read(), this.world, dt);
         p.assisted = false;
         if (p.alive && p.weapon && !(src instanceof Bot)) this.assist(p);
         if (p.gripping && p.sliding) this.gripFx(p, dt, !gripped);
@@ -726,6 +738,9 @@ export class Game {
     this.hoops?.update(dt);
     this.soccer?.update(dt);
     this.paint?.update(dt);
+    this.chairs?.update(dt);
+    this.gifts?.update(dt);
+    this.freeze?.update();
     if (this.hill) {
       // Ha a láva elérte a zónát, odébb ugrik
       if (this.lava && this.hill.y > this.lava.y - 0.3) this.hill.move();
@@ -1794,6 +1809,8 @@ export class Game {
     } else drawWorld(ctx, this.world, showSolid, this.time);
     this.drawZone(ctx, ppu);
     this.stars?.draw(ctx, ppu, this.time);
+    this.chairs?.draw(ctx, ppu, this.time);
+    this.gifts?.draw(ctx, ppu, this.time);
     this.paint?.draw(ctx, ppu, this.time);
     this.hill?.draw(ctx, ppu, this.time, this.hill.holder === null ? null : this.teamColor(this.hill.holder));
     // A különleges csapások ege a játékosok mögött
@@ -1827,6 +1844,8 @@ export class Game {
     for (const { p } of this.players) { r?.mark(p); drawPlayer(ctx, p, ppu, this.time); }
     r?.mark('balls');
     this.potato?.draw(ctx, ppu, this.time);
+    this.gifts?.drawHeld(ctx, ppu);
+    this.freeze?.draw(ctx, ppu, this.time);
     this.paint?.drawTools(ctx, ppu);
     this.hoops?.draw(ctx, ppu, this.time);
     this.soccer?.draw(ctx, ppu, this.time);
@@ -2107,6 +2126,9 @@ export class Game {
       if (ev && this.time - ev.at < 2.5) this.note(ctx, EVENTS[ev.kind].name, '#ffe680', { t: this.time - ev.at, dur: 2.5 });
       // Láva: figyelmeztetés az indulás előtt és után
       if (lavaIn < 4 && lavaIn > -2.5) this.note(ctx, lavaIn > 0 ? `Jön a láva! ${Math.ceil(lavaIn)}` : 'Emelkedik a láva!', '#ff9a3c', { alpha: lavaIn > 0 ? 0.6 + 0.4 * Math.sin(this.time * 12) : Math.min(1, (lavaIn + 2.5) * 2) });
+      const quiet = this.chairs?.stopped, fr = this.freeze, c = fr?.catcher, hunt = c ? this.time - fr!.since : 9;
+      if (quiet != null && quiet < 3) this.note(ctx, 'Megállt a zene! Ülj le!', '#ffe27a', { t: quiet, dur: 3 });
+      if (c && hunt < 3) this.note(ctx, `${this.slotOf(c).name} a fogó!`, c.color, { t: hunt, dur: 3 });
       if (this.zone && this.timeLeft > FINALE - 3) this.note(ctx, 'Utolsó perc! Szűkül a pálya!', '#ff5050', { t: FINALE - this.timeLeft, dur: 3 });
     }
     ctx.restore();

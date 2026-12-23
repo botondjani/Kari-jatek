@@ -207,6 +207,8 @@ export class Player {
   doingT = 0;
   /** Amit a kezében tart (labda, bomba, ecset): a fogás helye a talpponthoz képest; two: két kézzel; other: a másik kezével. */
   carry: { x: number; y: number; two: boolean; other?: boolean; /** Állva pattogtat: rogyaszt. */ low?: boolean; /** A gyűrűt fogja. */ rim?: boolean } | null = null;
+  /** Széken ül (Székfoglaló). */
+  sitting = false;
   /** A gyűrűn lóg: mióta, és mennyire húzza fel magát (0..1); a rajzhoz. */
   grip: { t: number; pull: number; /** Mennyire lendül előre a lába a testéhez képest. */ lag?: number } | null = null;
   /** Zsákolásnál a test dőlése (radián), egyébként null. */
@@ -272,7 +274,7 @@ export class Player {
     this.tackle = this.down = 0;
     this.lastHitBy = null;
     this.frost = 0; this.airJump = true; this.doing = null; this.carry = null; this.lean = this.grip = null;
-    this.shield = 0; this.pull = this.climb = null; this.dance = 0;
+    this.shield = 0; this.pull = this.climb = null; this.dance = 0; this.sitting = false;
     this.hat = true;
   }
 

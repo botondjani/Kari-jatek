@@ -8,7 +8,8 @@ import { isMuted, muffledUntil } from './sfx';
  * közben egyre erősödő morajlás jön, és a csúcsán, nagy dobbanásra indul az új szám.
  * A kupaátadáson a dobogók megjelenésétől induló szól (dobpergéskor halkan), a győztes landolásától a győzelmi zene.
  */
-export type Mood = 'off' | 'lobby' | 'match' | 'pause' | 'replay' | 'ceremony' | 'victory';
+/** hush: hirtelen elhallgat (Székfoglaló), utána ugyanott folytatódik. */
+export type Mood = 'off' | 'lobby' | 'match' | 'hush' | 'pause' | 'replay' | 'ceremony' | 'victory';
 
 const BASE = 0.45;
 /** Ekkora feszültségtől szól a végjáték-zene (nagyjából az utolsó másfél perc, emelkedő láva, szoros állás, kevés élet). */
@@ -125,7 +126,7 @@ export function setMood(m: Mood, intensity = 0) {
   const was = mood;
   mood = m;
   if (m === 'lobby') switchTo('lobby');
-  else if (m === 'match' && was !== 'match' && was !== 'pause') {
+  else if (m === 'match' && was !== 'match' && was !== 'pause' && was !== 'hush') {
     k = 0;
     switchTo(nextMatch);
     nextMatch = nextMatch === 'match1' ? 'match2' : 'match1';   // következő meccsen a másik szám kezd
@@ -144,8 +145,8 @@ setInterval(() => {
   for (const [t, a] of els) {
     const match = t === 'match1' || t === 'match2', fin = t === 'finale';
     const lift = match ? 0.85 + 0.35 * k : fin ? 1 + 0.25 * Math.max(0, (k - FINALE_K) / (1 - FINALE_K)) : 1;
-    const target = t === current && on && !isMuted() ? Math.min(1, BASE * TRACKS[t].gain * lift * (1 - 0.6 * u * u) * (mood === 'pause' ? 0.3 : mood === 'replay' ? 0.6 : 1)) : 0;
-    a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(Math.abs(target - a.volume), xf && fin ? 0.09 : xf ? 0.012 : 0.03)));
+    const target = t === current && on && !isMuted() && mood !== 'hush' ? Math.min(1, BASE * TRACKS[t].gain * lift * (1 - 0.6 * u * u) * (mood === 'pause' ? 0.3 : mood === 'replay' ? 0.6 : 1)) : 0;
+    a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(Math.abs(target - a.volume), xf && fin ? 0.09 : xf ? 0.012 : mood === 'hush' ? 0.15 : 0.03)));
     // Gyorsulás (a hangmagasság nem változik, csak a tempó)
     a.playbackRate = match ? 1 + 0.1 * k : fin ? 1 + 0.06 * Math.max(0, (k - FINALE_K) / (1 - FINALE_K)) : 1;
     const f = fx.get(t);

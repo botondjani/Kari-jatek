@@ -28,6 +28,8 @@ export interface Pose {
   dance?: { kind: number; t: number; side?: number };
   /** 0..1: nyugodtan áll (kihúzza magát, kis terpesz, a karok lazán a teste mellett). */
   stand?: number;
+  /** Széken ül. */
+  sit?: boolean;
   /** Tétlenkedés: melyik (0 nyújtózik, 1 csípőre tett kézzel dobol a lábával, 2 nézelődik, 3 melegít: helyben rugózik), mennyire (0..1) és mióta. */
   idle?: { kind: number; k: number; t: number };
   /** Korona van a fején; lerepült a mikulássapkája. */
@@ -65,6 +67,8 @@ export type Line = [number, number, number, number];
 export interface Parts { lines: Line[]; back: boolean[]; head: { x: number; y: number; r: number }; hand: { x: number; y: number } }
 
 type V = { x: number; y: number };
+/** Ülve a csípő magassága (a szék ülőkéje: chairs.ts). */
+const SIT = 0.29;
 const THIGH = 0.235, SHIN = 0.235, UPPER = 0.19, FORE = 0.18;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const mixV = (a: V, b: V, k: number): V => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) });
@@ -145,6 +149,8 @@ export function figureParts(p: Pose): Parts {
     : dk === 2 ? { x: 0.04 * Math.sin(beat * 2), y: 0 } : dk === 13 ? { x: 0.03, y: 0.05 * Math.abs(Math.sin(beat)) } : pt ? { x: 0.03 * pt, y: 0 } : { x: 0, y: 0 };
   const pk = p.punch ?? 0, tk = p.tackle ? p.tackle.k : 0, tkind = p.tackle ? p.tackle.kind : -1;
   const hip = { x: dSway + shift, y: -0.455 + bob + dBob + bounce + p.crouch * 0.17 + 0.05 * Math.abs(acc) + p.push * [0.05, 0.04, -0.06, 0][pk] + breath * 0.5 };
+  // Széken ülve a csípő az ülőkén, a sípcsont függőleges, a kezek a térden
+  if (p.sit) { hip.x = -f * 0.08; hip.y = -SIT + breath; }
   // Találat: törzsön a csípője hátralökődik (összecsuklik), lábon a lába kiszalad, fejen a feje hátracsuklik
   const ht = p.hit, hk = ht ? ht.dir * ht.k : 0;
   if (ht) { hip.x += hk * [0.03, 0.16, 0.02][ht.zone]; hip.y += ht.k * [0.07, 0.03, 0][ht.zone]; headD.x += hk * [-0.03, -0.06, 0.08][ht.zone]; headD.y += ht.k * [0.02, 0.04, 0.03][ht.zone]; }
@@ -231,6 +237,7 @@ export function figureParts(p: Pose): Parts {
       else if (dk === 16) foot = { x: sgn * 0.13, y: -0.035 * Math.max(0, Math.sin(beat * 0.6 + i * Math.PI)) };
       else foot = { x: sgn * 0.12, y: dk === 0 ? (i ? -0.08 * Math.max(0, Math.sin(beat)) : 0) : -0.05 * Math.max(0, Math.sin(beat + i * Math.PI)) };
     }
+    if (p.sit) foot = { x: f * (i ? 0.13 : 0.2), y: 0 };
     const [knee, end] = limb(hip, foot, THIGH, SHIN, front ? sgn : mix(turned * 0.95, sgn * turned, st0), front ? 0 : -0.3 * (1 - st0));
     seg(hip, knee, i === 1); seg(knee, end, i === 1);
   });
@@ -352,6 +359,7 @@ export function figureParts(p: Pose): Parts {
         : i ? { x: sh.x + f * (-0.3 + 0.12 * slam), y: sh.y + 0.02 + 0.22 * slam - 0.3 * Math.min(1, hang * 4) } : h;   // zsákolásnál a szabad kéz egyensúlyoz, lecsapáskor lelendül, lógva kitárja
       h = mixV(h, t, act.w);
     }
+    if (p.sit && p.push < 0.05) h = { x: hip.x + f * (i ? 0.17 : 0.24), y: hip.y - 0.05 };
     // A kézben tartott tárgy két oldalán (a feje fölött alulról) fogja
     if (p.carry && (i === (p.carry.other ? 1 : 0) || p.carry.two)) {
       const c = p.carry, high = c.y < -1.05;
@@ -652,7 +660,7 @@ function animate(p: Player, time: number): Anim {
   a.grounded = p.grounded; a.vy = p.vy;
   // Tétlenkedés: IDLE.WAIT után, IDLE.CYCLE-onként más
   const still = p.grounded && Math.abs(p.vx) < 0.2 && p.dance <= 0 && p.tackle <= 0 && p.down <= 0 && p.windup <= 0 && p.swing <= 0
-    && p.pushAnim <= 0 && p.kick <= 0 && !p.doing && !p.aiming && a.hurt <= 0;
+    && p.pushAnim <= 0 && p.kick <= 0 && !p.doing && !p.aiming && a.hurt <= 0 && !p.sitting && p.frost < 1.3;
   a.stand = ease(a.stand, still ? 1 : 0, still ? 9 : 24);
   if (!still || p.carry) a.idleT = 0;
   else {
@@ -699,7 +707,7 @@ function animate(p: Player, time: number): Anim {
   const act = p.doing;
   a.pose = null;
   a.pose = a.flow.step(poseOf(p), [act ? act + a.moves + (act === 'dunk3' ? dunkU(act, p.doingT / ACTS[act]) > 0.52 : '') : '', p.dance > 0 ? p.danceKind : '', a.idleT > IDLING.WAIT ? a.idleKind : '', a.kind, a.leapT < a.leapDur ? a.leap : '', a.jolts,
-    a.punch, p.tackle > 0 ? a.slideKind : '', p.down > 0, p.gripping, a.tumble > 0, armAngle(p, a) === null, !!p.carry, p.carry?.two, p.carry?.other].join(), dt, born, act === 'shoot' || (p.carry && !act) ? FLOW_BALL : FLOW_T);
+    a.punch, p.tackle > 0 ? a.slideKind : '', p.down > 0, p.gripping, a.tumble > 0, armAngle(p, a) === null, !!p.carry, p.carry?.two, p.carry?.other, p.sitting].join(), dt, born, act === 'shoot' || (p.carry && !act) ? FLOW_BALL : FLOW_T);
   if (Math.abs(p.vx) > 7.6) a.ghosts.push({ x: p.x, y: p.y, pose: poseOf(p) });
   else a.ghosts.shift();
   if (a.ghosts.length > 6) a.ghosts.shift();
@@ -806,7 +814,7 @@ export function poseOf(p: Player): Pose {
     punch: a.punch, tackle: a.tk > 0.01 ? { kind: a.slideKind, k: a.tk } : undefined,
     act: p.doing ? actPose(p.doing, p.doingT / ACTS[p.doing]) : undefined,
     carry: p.carry && p.dance <= 0 && p.down <= 0 ? { x: p.carry.x / p.mods.scale, y: p.carry.y / p.mods.scale, two: p.carry.two, other: p.carry.other, rim: p.carry.rim } : undefined,
-    grip: p.grip ?? undefined, acc: a.acc,
+    grip: p.grip ?? undefined, acc: a.acc, sit: p.sitting && p.dance <= 0,
   };
 }
 

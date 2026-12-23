@@ -141,6 +141,9 @@ export class Bot implements InputSource {
       : g.hoops ? g.hoops.goalFor(p)
       : g.soccer ? g.soccer.goalFor(p)
       : g.paint ? g.paint.goalFor(p)
+      : g.chairs ? g.chairs.goalFor(p)
+      : g.gifts ? g.gifts.goalFor(p)
+      : g.freeze ? g.freeze.goalFor(p)
       : g.hill ? { x: g.hill.x, y: g.hill.y }
       : carrying ? own!.home
       : own && own.carrier ? { x: own.carrier.x, y: own.carrier.y }
@@ -148,7 +151,7 @@ export class Bot implements InputSource {
       // Csak saját zászló van (Zászlóvédés): őrzi, vagy visszaviszi
       ?? (own ? { x: own.x, y: own.y } : null);
     // Ahol a kiütés nem ér pontot (labda, csillag, festés, krumpli), mindig a cél számít, nem a közeli ellenfél
-    const peace = !this.objective && !!(g.potato || g.soccer || g.paint || g.hoops || g.stars);
+    const peace = !this.objective && !!(g.potato || g.soccer || g.paint || g.hoops || g.stars || g.chairs || g.gifts || g.freeze);
     if (obj && (peace || !(enemy && dist(enemy.x, enemy.y) < 2.5 && !carrying))) { gx = obj.x; gy = obj.y; }
     // Az arany láda mindennél jobban vonzza: már akkor indul, amikor a helikopter leereszti (oda, ahová leér)
     const heli = this.crates && !carrying && !legend && g.heli, gold = heli && heli.state !== 'in' && !heli.crate.taken && this.mayChase(heli.crate, GOLD_CHASERS) ? heli.crate : null;
@@ -252,6 +255,9 @@ export class Bot implements InputSource {
     if (g.hoops) return g.hoops.holder === q && Math.random() < 0.25;   // szerelni szabad, de ne azonnal
     if (g.potato) return g.potato.holder === q;
     if (g.soccer) { const b = g.soccer.ball; return !!b && !b.dead && Math.hypot(b.x - q.x, b.y - q.y) < 1 && Math.random() < 0.3; }
+    if (g.chairs) return g.chairs.phase === 'stop' ? g.chairs.sits(q) : Math.random() < 0.05;
+    if (g.gifts) return !!g.gifts.giftOf(q);
+    if (g.freeze) return g.freeze.catcher === q;   // a menekülő ellöki magától a fogót
     const t = g.stars?.target;
     return !!t && Math.hypot(t.x - q.x, t.y - q.y) < Math.hypot(t.x - p.x, t.y - p.y) && Math.random() < 0.2;
   }

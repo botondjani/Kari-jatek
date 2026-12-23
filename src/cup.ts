@@ -8,7 +8,7 @@ import type { Player } from './player';
 const POINTS = [5, 3, 2, 1], TEAM_POINTS = { win: 4, lose: 1, draw: 2 };
 /** A körök felváltva harcosak és ügyességiek; a döntő játéka (alapból Utolsó túlélő) előtte nem kerül sorra. */
 const FIGHT: GameKind[] = ['survive', 'kills', 'duel', 'snow', 'brawl'];
-const SKILL: GameKind[] = ['soccer', 'potato', 'paint', 'stars', 'hoops', 'koth'];
+const SKILL: GameKind[] = ['soccer', 'potato', 'paint', 'stars', 'hoops', 'koth', 'chairs', 'gifts', 'freeze'];
 /** Ezek közül lehet választani, mi kerülhessen a kupába, és mi legyen a döntő (alapból az első). */
 export const CUP_GAMES = [...FIGHT, ...SKILL];
 export const CUP_ROUNDS = [3, 5, 7];
@@ -16,6 +16,7 @@ export const CUP_ROUNDS = [3, 5, 7];
 const SHORT: Partial<Record<GameKind, { time: number; goal?: number; lives?: number }>> = {
   kills: { time: 2.5, goal: 8 }, duel: { time: 2.5 }, snow: { time: 2.5 }, brawl: { time: 2.5 }, survive: { time: 3 },
   soccer: { time: 2.5, goal: 3 }, potato: { time: 3, lives: 2 }, paint: { time: 1.5 }, stars: { time: 2.5, goal: 15 }, hoops: { time: 2.5, goal: 7 }, koth: { time: 2.5, goal: 20 },
+  chairs: { time: 2.5, goal: 10 }, gifts: { time: 2.5, goal: 10 }, freeze: { time: 2.5, goal: 15 },
 };
 
 /** Amit a díjakhoz számolunk. */

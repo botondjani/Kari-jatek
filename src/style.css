@@ -70,6 +70,8 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 .overlay button.gcard { width: 17vh; height: 13vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6vh; padding: 0.6vh; border-radius: 1.2vh; background: #15151d; border: 0.25vh solid #444; }
 .gcard .ic { font-size: 5vh; line-height: 1; }
 .gcard .nm { font-size: 2.1vh; font-weight: bold; line-height: 1.15; }
+/* 4:3-as képen is férjen ki nyolc kártya egy sorban */
+@media (max-aspect-ratio: 3/2) { .overlay button.gcard { width: calc((94vw - 9.8vh) / 8); padding: 0.6vh 0.2vh; } .gcard .nm { font-size: 1.75vh; } }
 .ggroup.skill .gcard { border-color: #6b5a1c; }
 .ggroup.coop .gcard { border-color: #2f6b31; }
 .ggroup.many h3 { color: #ffb08a; }

@@ -97,7 +97,7 @@ export function ballPlay(g: Game, label: string, score: number, x: number, y: nu
   return { moments, end: g.time, score, label, who: nameOf(g, by), victim: null, funny: label === 'Öngól' };
 }
 
-const MODE = { flag: [4.6, 'Zászlórablás'], potato: [3.4, 'Felrobbant a krumpli'], point: [4, 'Győztes pont'], gold: [4.2, 'Arany csillag'], paint: [4.2, 'Festékbomba'], slip: [4.3, 'Saját banánhéján csúszott el'] } as const;
+const MODE = { flag: [4.6, 'Zászlórablás'], potato: [3.4, 'Felrobbant a krumpli'], point: [4, 'Győztes pont'], gold: [4.2, 'Arany csillag'], paint: [4.2, 'Festékbomba'], slip: [4.3, 'Saját banánhéján csúszott el'], chair: [3.8, 'Az utolsó szék'], gift: [4.2, 'Ajándékrablás'], freeze: [4.4, 'Mindenki megfagyott'], thaw: [3.6, 'Kiolvasztás'] } as const;
 /** Különleges esemény; more: ennyivel ér többet; via: a festékbomba, amit a kamera követ. */
 export function modePlay(g: Game, kind: keyof typeof MODE, x: number, y: number, by: Player | null, more = 0, via?: object): Play {
   const on = kind === 'paint' || kind === 'point' ? null : by;

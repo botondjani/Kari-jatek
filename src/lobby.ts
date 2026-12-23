@@ -4,7 +4,7 @@ import { CUP_GAMES, CUP_ROUNDS } from './cup';
 import { sfx } from './sfx';
 
 export type Mode = 'ffa' | 'team';
-export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef' | 'stars' | 'potato' | 'hoops' | 'soccer' | 'paint';
+export type GameKind = 'practice' | 'survive' | 'kills' | 'koth' | 'ctf' | 'snow' | 'duel' | 'brawl' | 'horde' | 'flagdef' | 'zonedef' | 'stars' | 'potato' | 'hoops' | 'soccer' | 'paint' | 'chairs' | 'gifts' | 'freeze';
 export type Diff = 'easy' | 'normal' | 'hard';
 /** A robotok nehézsége (együttműködős játékokban). */
 export const DIFFS: Record<Diff, string> = { easy: 'Könnyű', normal: 'Közepes', hard: 'Nehéz' };
@@ -49,6 +49,9 @@ export const GAMES: Record<GameKind, { name: string; desc: string; icon?: string
   hoops: { name: '🏀 Kosárlabda', desc: 'Kapd fel a labdát, és dobd a palánkba (○: dobás, jobb karral célozva, különben a palánk felé)! Kosár 1, zsákolás (felülről beleugrani) 2 pont. Meglökve vagy elgáncsolva elejted. Csapatban mindkét csapatnak saját palánkja van.', goal: { values: [3, 5, 7, 10, 15], def: 7, unit: 'pont' }, skill: true },
   soccer: { name: '⚽ Foci', desc: 'Rúgd a labdát az ellenfél kapujába! A labda lepattan rólad (futva vezetheted, fejelhetsz), ○: rúgás (jobb karral célozva, különben a kapu felé). Lökni és becsúszni is lehet. Mindig két csapat.', goal: { values: [3, 5, 7, 10], def: 5, unit: 'gól' }, skill: true, teamOnly: true },
   paint: { name: '🎨 Festés', desc: 'Amerre futsz, a talaj a te színed lesz, falon csúszva a falat is fested; a másét átfestheted. A 🎨 festékbomba nagy kört fest körülötted. Aki leesik, annak egy foltja visszaszürkül. Az idő végén a legtöbb festék nyer.', skill: true },
+  chairs: { name: '🪑 Székfoglaló', desc: 'Amíg szól a zene, ugráljatok! Amikor elhallgat, ülj le gyorsan (csak állj rá): eggyel kevesebb szék van, mint játékos. Aki hamarabb ül, több pontot kap, aki lemarad, semmit. Aki ül, azt le lehet lökni (○)!', goal: { values: [5, 10, 15, 20, 30], def: 15, unit: 'pont' }, skill: true, ffaOnly: true },
+  gifts: { name: '🎁 Ajándékgyűjtés', desc: 'Ajándékok potyognak az égből: vidd őket a saját színű zsákodhoz! Egyszerre egy lehet nálad, meglökve elejted. A másik zsákjából lopni is lehet: állj mellé üres kézzel egy pillanatig.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'ajándék' }, skill: true },
+  freeze: { name: '🧊 Fagyos fogócska', desc: 'Akit a hópelyhes fogó megérint, megfagy; a többiek érintéssel kiolvasztják. 20 mp-enként más a fogó. 1 pont jár minden fagyasztásért, kiolvasztásért, és annak, aki a végéig megúszta. Ha mindenki megfagyott, a fogó még egyet kap.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true, ffaOnly: true },
   horde: { name: '🤖 Hordák', desc: 'Együtt a robotok ellen! Hullámokban jönnek, egyre többen. Aki kiesett, azt a társa feléleszti, ha mellé áll. Meddig bírjátok?', coop: true },
   flagdef: { name: '🚩 Zászlóvédés', desc: 'Védjétek együtt a zászlót a robotoktól, amíg le nem jár az idő! A vivő lassabb: ha leütitek, leesik: érintsétek meg, és hazakerül. Ha háromszor elviszik a kapujukba, vesztettetek.', coop: true },
   zonedef: { name: '🛡️ Területvédés', desc: 'Tartsátok meg a világító zónát, amíg le nem jár az idő! Ha csak robot áll benne, nekik megy az idő: ha összesen 30 mp-ig az övék, vesztettetek.', coop: true },

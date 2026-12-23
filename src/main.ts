@@ -478,6 +478,7 @@ function currentMood() {
   if (paused) return 'pause';
   if (replay.playing) return 'replay';
   if (game.countdown > 0 || game.finished) return 'off';
+  if (game.chairs?.quiet) return 'hush';
   return 'match';
 }
 
@@ -504,7 +505,7 @@ function frame(t: number) {
   last = t;
   let stepped = false;
   while (acc >= DT) { step(DT); acc -= DT; stepped = true; }
-  setMood(currentMood(), game?.intensity ?? 0);
+  setMood(currentMood(), Math.min(game?.chairs ? 0.55 : 1, game?.intensity ?? 0));   // Székfoglalóban a végjáték-zene nem indul (elhallgatna közben)
   // 60-nál gyorsabb kijelzőn nincs mit újrarajzolni, ha nem lépett a játék
   if (stepped) draw();
 }
