@@ -89,7 +89,10 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 .srow.more { cursor: pointer; color: #aaa; }
 #moreArrow { margin-left: auto; }
 #moreBox { display: flex; flex-direction: column; gap: 1vh; padding-left: 3vh; }
-#chaos { display: flex; gap: 0.8vh; flex-wrap: wrap; }
+#chaos, #cupGames { display: flex; gap: 0.8vh; flex-wrap: wrap; }
+#cupGames { flex: 1; max-width: 100vh; }
+#cupGames button:not(.active):not(.focus) { opacity: 0.45; }
+#cupInfo { color: #aaa; font-size: 2vh; }
 #lava.on { color: #ff9a3c; }
 #ffRow { cursor: pointer; }
 

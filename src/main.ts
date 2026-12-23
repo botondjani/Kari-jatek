@@ -183,6 +183,7 @@ function startPractice() {
 /** A kupa állása és a következő kör (új kupánál az első). */
 function openCup() {
   if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = new Cup(lobby.cupRounds);
+  cup.plan(lobby.cupSkip);
   cup.enroll(lobby.roster);
   if (!cup.done.length) dancers = [];
   const c = cup, last = c.done.at(-1), top = Math.max(1, ...c.members.map((m) => m.total)), g = GAMES[c.kind];
@@ -191,7 +192,7 @@ function openCup() {
   $('cupTrack').innerHTML = c.track().map((t, i) => `<div class="${t.state}"><span class="ic">${t.icon}</span>${t.name}${i === c.rounds - 1 ? ' <b>2×</b>' : ''}</div>`).join('');
   $('cupRows').innerHTML = last ? c.standings.map((m) => `<div class="crow" style="--c:${m.color}"><span class="pl">${c.placeOf(m)}.</span><span class="nm">${esc(m.name)}</span>`
     + `<span class="bar"><i style="width:${(m.total / top) * 100}%"></i></span><span class="plus">+${m.last}</span><span class="tot">${m.total}</span></div>`).join('')
-    : '<div class="rule">Minden kör más játék. Helyezésenként 5, 3, 2, 1 pont jár, a döntő duplán számít.</div>';
+    : '<div class="rule">Helyezésenként 5, 3, 2, 1 pont jár, a döntő duplán számít.</div>';
   const teams = c.teams?.map((t, i) => `<span style="color:${i ? '#3b8bff' : '#ff3b3b'}">${t.map((m) => esc(m.name)).join(' + ')}</span>`).join(' – ');
   $('cupNext').innerHTML = `<h2>${c.double ? 'Döntő, dupla pontért' : `${c.round + 1}. kör`}: ${gameLabel(c.kind).join(' ')}</h2>${teams ? `<div class="teams">${teams}</div>` : ''}<p>${g.desc}</p>`;
   $('cupGo').textContent = `${c.double ? 'Döntő' : `${c.round + 1}. kör`} ▶`;

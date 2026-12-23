@@ -10,6 +10,8 @@ const POINTS = [5, 3, 2, 1], TEAM_POINTS = { win: 4, lose: 1, draw: 2 };
 const FIGHT: GameKind[] = ['kills', 'duel', 'snow', 'brawl'];
 const SKILL: GameKind[] = ['soccer', 'potato', 'paint', 'stars', 'hoops', 'koth'];
 const FINAL: GameKind = 'survive';
+/** Ezek közül lehet választani, mi kerülhessen a kupába. */
+export const CUP_GAMES = [...FIGHT, ...SKILL];
 export const CUP_ROUNDS = [3, 5, 7];
 /** Rövidebb körök, mint külön játszva: idő (perc), cél, életek. */
 const SHORT: Partial<Record<GameKind, { time: number; goal?: number; lives?: number }>> = {
@@ -46,15 +48,29 @@ interface Round { kind: GameKind; title: string; color: string }
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Cup {
-  readonly games: GameKind[];
+  games: GameKind[] = [];
+  /** Melyik kihagyott játékokkal készült a sorrend. */
+  private skip: string | null = null;
   /** Hányadik kör jön (vagy megy éppen). */
   round = 0;
   members: Member[] = [];
   done: Round[] = [];
 
-  constructor(readonly rounds: number) {
-    const f = shuffle([...FIGHT]), s = shuffle([...SKILL]);
-    this.games = [...Array.from({ length: rounds - 1 }, (_, i) => (i % 2 ? s : f).pop()!), FINAL];
+  constructor(readonly rounds: number) { this.plan([]); }
+
+  /** A hátralévő körök játékai a kihagyottak nélkül (menet közben is változhat: a lejátszott körök maradnak). Felváltva harcos
+   *  és ügyességi, amíg van; ismétlés csak akkor, ha kevesebb játék van, mint kör. */
+  plan(skip: GameKind[]) {
+    if (this.skip === skip.join()) return;
+    this.skip = skip.join();
+    const all = CUP_GAMES.filter((k) => !skip.includes(k)), games = this.games.slice(0, this.round);
+    let bag = shuffle(all.filter((k) => !games.includes(k)));
+    while (games.length < this.rounds - 1) {
+      if (!bag.length) bag = shuffle([...all]);
+      const want = games.length % 2 ? SKILL : FIGHT, free = bag.filter((k) => k !== games.at(-1)), k = free.find((x) => want.includes(x)) ?? free[0] ?? bag[0];
+      games.push(k); bag.splice(bag.indexOf(k), 1);
+    }
+    this.games = [...games, FINAL];
   }
 
   get kind() { return this.games[this.round]; }
