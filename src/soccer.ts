@@ -6,7 +6,7 @@ import { type Ball, bodyHit, drawBall, drawNext, drawTrail, newBall, pick, seg, 
 import { Confetti } from './fx';
 import { closestSegSeg, type Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
-import type { Player } from './player';
+import { P, type Player } from './player';
 import { collidePoint, crossT } from './pointphys';
 import { navFor, segAt } from './nav';
 import { ballPlay } from './plays';
@@ -43,6 +43,8 @@ const TRICKS: Record<string, [string, number] | undefined> = { bicycle: ['Ollóz
 export class Soccer {
   goals: Goal[] = [];
   ball: Ball | null = null;
+  /** A játékosok előző helye (x): melyik oldalukról jött a labda. */
+  private wasX = new Map<Player, number>();
   /** A háló kidudorodása kapunként: hol, merre, mióta. */
   private bulge = new Map<Goal, { x: number; y: number; dx: number; dy: number; t: number }>();
   private nextAt = 3;
@@ -163,7 +165,7 @@ export class Soccer {
     const got = this.rescue.step(b, BALL_R, g.players.map((s) => s.p), dt, g.time);
     if (got === 'lost') { this.reset(); return; }
     if (got) { b.at = g.time; sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y, '#ffd23b')); return; }
-    for (const { p } of g.players) if (p.alive) this.body(p, dt);
+    for (const { p } of g.players) { if (p.alive) this.body(p, ox, dt); this.wasX.set(p, p.x); }
     for (const o of this.goals) {
       if (!this.inside(o, b.x, b.y)) continue;
       // A kapuba csak elölről, a gólvonalon át lehet bejutni: ha máshogy került be, visszapattan
@@ -181,9 +183,12 @@ export class Soccer {
   }
 
   /** A labda nem megy át a játékoson: lepattan róla (fejről felfelé), viszi a lendületét; a nagyon erős lövés hátralöki. */
-  private body(p: Player, dt: number) {
+  private body(p: Player, ox: number, dt: number) {
     const b = this.ball!, g = this.g, c = bodyHit(b, BALL_R, p);
     if (!c || g.time < (this.touched.get(p) ?? -1)) return;
+    // Ha egy lépés alatt túljutott a test közepén, akkor is arra az oldalra pattan vissza, ahonnan jött (nem a túloldalon ki)
+    const was = ox - (this.wasX.get(p) ?? p.x), now = b.x - p.x;
+    if (was * now < 0 && b.y > p.y - p.height + P.R) { c.nx = Math.sign(was); c.ny = 0; c.pen = BALL_R + P.R + 0.03 + Math.abs(now); }
     const vx = (b.x - b.px) / dt, vy = (b.y - b.py) / dt, vn = (vx - p.vx) * c.nx + (vy - p.vy) * c.ny;
     // Kitolja magából; ha a labda mögött fal van, a labda felfelé ugrik ki
     const x0 = b.x, y0 = b.y;
@@ -193,11 +198,11 @@ export class Soccer {
     if ([...g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(x0, y0, b.x, b.y, s.ax, s.ay, s.bx, s.by) !== null)) { b.x = x0; b.y = y0; }
     // Két játékos közé szorult (az egyik a másikba tolná): a helyén marad, és felfelé ugrik ki közülük
     const squeezed = g.players.some((s) => s.p !== p && s.p.alive && (bodyHit(b, BALL_R, s.p)?.pen ?? 0) > 0.05);
-    if (squeezed) { b.x = x0; b.y = y0; }
+    if (squeezed) { b.x = x0; b.y = y0 - (this.roofed(b) ? 0 : 0.3); }
     const stuck = bodyHit(b, BALL_R, p);
     let nvx = vx, nvy = vy;
     if (squeezed) { nvx = 0; nvy = -9; }
-    else if (stuck && stuck.pen > 0.08) { nvx = p.vx * 0.2; nvy = -9; }
+    else if (stuck && stuck.pen > 0.08) { if (!this.roofed(b)) b.y -= 0.3; nvx = p.vx * 0.2; nvy = -9; }
     else if (vn < 0) {
       const s = Math.sign(b.x - p.x) || p.facing, fast = -vn > HARD && Math.hypot(vx, vy) > HARD * 0.8;
       if (fast) {
@@ -216,6 +221,9 @@ export class Soccer {
     }
     b.px = b.x - nvx * dt; b.py = b.y - nvy * dt;
   }
+
+  /** Tömör vonal van-e közvetlenül a labda fölött (akkor nem ugorhat ki felfelé). */
+  private roofed(b: Vec) { return [...this.g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, b.x, b.y - 0.3 - BALL_R, s.ax, s.ay, s.bx, s.by) !== null); }
 
   /** Rúgás (a lökés gomb): ha elég közel van a labda; jobb karral célozva, különben az ellenfél kapuja felé (ha arra néz),
    *  vagy előre ívben. true, ha rúgott (akkor nem lök). */
