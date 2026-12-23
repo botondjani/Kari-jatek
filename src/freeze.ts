@@ -182,7 +182,7 @@ export class Freeze {
           const near = Math.max(0, 4 - Math.hypot(c.x - p.x, c.y - p.y)) * 0.35, last = runners.length > 2 && runners.filter((s) => s.p.alive && !this.frozen.has(s.p) && s.p !== p).length === 1;
           scene(g, last ? 'Az utolsó reménysugár' : near > 0.5 ? 'A fogó orra előtt mentette ki' : 'Kiolvasztotta', (last ? 3.9 : 2.8) + near, p.x, p.y - 0.5, by[0].p, { victim: p, hold: 0.6 });
         }
-      } else if (c.alive && !this.holds(c) && g.time > this.coolUntil && g.time > (this.safe.get(p) ?? 0) && (near(c, p) || (blast && Math.abs(p.y - c.y) < TOUCH.DY && Math.abs(p.x - c.x) < BLAST && (p.x - c.x) * c.facing > 0))) {
+      } else if (c.alive && !this.holds(c) && g.time > this.coolUntil && g.time > (this.safe.get(p) ?? 0) && ((near(c, p) && c.down <= 0 && !p.slidesAt(c)) || (blast && Math.abs(p.y - c.y) < TOUCH.DY && Math.abs(p.x - c.x) < BLAST && (p.x - c.x) * c.facing > 0))) {
         const air = !p.grounded && Math.abs(p.vy) > 2, twice = g.time - this.lastIce < 2.8, far = !near(c, p);
         scene(g, twice ? 'Dupla fagyasztás' : air ? 'Röptében fagyott jéggé' : far ? 'Jeges csapás' : 'Elkapta', twice ? 4.3 : air ? 3.9 : far ? 3.3 : 2, p.x, p.y - 0.5, c, { victim: p, hold: 0.7, funny: air && !twice });
         this.lastIce = g.time;

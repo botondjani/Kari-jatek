@@ -319,6 +319,9 @@ export class Player {
   /** Testmagasság a találatokhoz: becsúszva és fekve alacsony. */
   get height() { return ((this.tackle > 0 || this.down > 0 ? P.LOW_H : P.H) + this.mods.head) * this.mods.scale; }
 
+  /** Épp becsúszik felé (vagy már alatta van): ez gáncs, nem érintés. */
+  slidesAt(q: Player) { return this.tackle > 0 && (q.x - this.x) * this.tackleDir > -0.4; }
+
   /** Elgáncsolták: elesik, rövid ideig fekszik. false, ha nem hatott. */
   trip(dir: number): boolean {
     if (!this.alive || this.invuln > 0 || this.down > 0 || this.shield > 0) return false;

@@ -33,7 +33,7 @@ function living(): Level {
   const { name, level } = PRESETS[0], mine = loadNamed(name);
   const l = mine && mine.segs.length === level.segs.length ? mine : level;
   // A filmben a kapu és a palánk mindig ugyanott áll
-  return { ...l, segs: l.segs.map((s, i) => ({ ...s, gen: true, goal: i === BAL || i === KAPU ? s.goal : undefined, hoop: i === BAL || i === POLC ? s.hoop : undefined })) };
+  return { ...l, segs: l.segs.map((s, i) => ({ ...s, gen: true, goal: i === KALYHA || i === POLC ? s.goal : undefined, hoop: i === BAL || i === POLC ? s.hoop : undefined })) };
 }
 /** A pálya vonalai (sorszám a pályában): padló, kályha és vitrin teteje, jobb oldali polc, és a lebegő polcok balról jobbra. */
 const PADLO = 0, KALYHA = 3, VITRIN = 6, POLC = 9, BAL_ALSO = 10, BAL = 11, KALYHA_FOLOTT = 12, KOZEP = 13, VITRIN_FOLOTT = 14, KAPU = 15, JOBB_ALSO = 16, JOBB_FELSO = 17;
@@ -110,7 +110,7 @@ const FILM: Scene[] = [
   { // Foci
     frames: 150, text: `${GAME_KINDS.length - 1} különböző játék van benne!`, tag: '⚽ Foci', kind: 'soccer', cast: () => family().map((m, i) => ({ ...m, team: i % 2, color: COLORS[i % 2] })),
     setup: (s) => {
-      at(s, 0, [VITRIN, 0.15]); at(s, 1, [JOBB_ALSO, 0.6], -1); at(s, 2, [KALYHA, 0.6]); at(s, 3, [POLC, 0.9], -1);
+      at(s, 0, [VITRIN, 0.15]); at(s, 1, [JOBB_ALSO, 0.6], -1); at(s, 2, [KALYHA, 0.6]); at(s, 3, [POLC, 0.92], -1);
       const [x, y] = s.spot(VITRIN, 0.38); s.g.soccer!.ball = newBall(x + s.half, y - 0.3, s.g.time);
     },
     run: (s, n) => {
@@ -118,9 +118,8 @@ const FILM: Scene[] = [
       // A filmben mindig bemegy (a rúgás véletlen szórása nélkül)
       const b = s.g.soccer!.ball, v = n === 26 && b && s.g.soccer!.shot(b, s.g.soccer!.goals[1]);
       if (v) { b.px = b.x - v[0] / 60; b.py = b.y - v[1] / 60; }
-      if (n > 36) s.go(1, KAPU, 0.9);   // már késő
+      if (n > 36) tour(s, 1, [[KAPU, 0.6], [POLC, 0.2]]);   // már késő
       if (n > 10) tour(s, 2, [[KOZEP, 0.7]]) && s.dance(2);
-      if (n > 50) s.go(3, POLC, 0.4);
     },
   },
   { // Forró krumpli
@@ -141,7 +140,7 @@ const FILM: Scene[] = [
     },
     run: (s, n) => {
       const p = s.p[0], d = s.g.hoops!.hoops[1].x - p.x, shelf = onShelf(s);
-      s.hold(0, { moveX: n < 60 && d > 0.15 ? Math.min(1, d) : 0, jump: !shelf && n < 60 && (p.grounded ? s.x(0) > s.spot(VITRIN_FOLOTT, 0.8)[0] : d > 2.5 && p.vy < 0) });
+      s.hold(0, { moveX: n < 60 && d > 0.15 ? Math.min(1, d) : 0, fire: d < 1.2 && !p.grounded && p.y < s.g.hoops!.hoops[1].y + 1, jump: !shelf && n < 60 && (p.grounded ? s.x(0) > s.spot(VITRIN_FOLOTT, 0.8)[0] : d > 2.5 && p.vy < 0) });
       if (shelf && p.grounded && d < 2.2 && s.g.hoops!.holder === p) p.vy = -15;
       s.hold(1, { jump: n > 26 && n < 44 });
       if (n > 10) s.go(2, KAPU, 0.2); if (n > 20 && !shelf) s.go(3, POLC, 0.05);

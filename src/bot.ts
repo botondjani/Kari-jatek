@@ -180,7 +180,7 @@ export class Bot implements InputSource {
     if (g.time < this.leave.until) return;
     // Kosárlabda: a palánk alól néha zsákol, különben a közelében dob
     if (g.hoops?.holder === p) {
-      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.45 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
+      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.2 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
       const d = g.hoops.dunkFor(p);
       if (d && this.wantDunk) { this.plan = { dir: d, jump: true, commit: false, drop: false, dur: 0.15 }; this.planT = 0; this.edge = null; return; }
       c.fire = !this.wantDunk && Math.random() < 0.4 && g.hoops.shotFor(p);
@@ -240,7 +240,7 @@ export class Bot implements InputSource {
   }
 
   /** Kosár: zsákolni akar-e ezzel a labdával, és meddig érvényes a döntés. */
-  private wantDunk = false;
+  wantDunk = false;
   private dunkUntil = 0;
 
   /** Mehet-e a ládáért: legfeljebb max közelebbi robot mehet már érte (aki úton van, kis előnnyel, hogy ne kapkodjanak). */

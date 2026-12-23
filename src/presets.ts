@@ -21,10 +21,11 @@ function withSpring(l: Level): Level | null {
   return { ...l, segs: [...l.segs.filter((s) => !here(s)), { a: { x: x(0), y }, b: { x: x(0.5), y }, kind: 'spring' }] };
 }
 
-/** A palánkok és a kapuk lehetséges helyei: a vonal (bal vége, magassága), azon belül hol, és a gyűrű magassága. Oldalanként
- *  meccsenként véletlenül választ közülük a játék. A behangolt pályán a legközelebbi vonal kapja. */
-const HOOPS = [[0.02, 0.4, 0.39, 1.75], [0.143, 0.548, 0.12, 1.75], [0.64, 0.55, 0.54, 1.75], [0.755, 0.45, 0.14, 2.6]];
-const GOALS = [[0.02, 0.4, 0.31], [0.19, 0.3, 0.59], [0.64, 0.55, 0.42], [0.755, 0.45, 0.1]];
+/** A palánkok és a kapuk lehetséges helyei: a vonal (bal vége, magassága), hozzá képest hol (0: a bal, 1: a jobb vége), és a gyűrű
+ *  milyen magasan van fölötte. A gyűrűk magasan lógnak: balra a kályha mellett és fölött, jobbra a széles polc két vége fölött.
+ *  A kapuk a két széles bútoron állnak, előttük hely a nekifutásra. Oldalanként meccsenként véletlenül választ közülük a játék. A behangolt pályán a legközelebbi vonal kapja. */
+const HOOPS = [[0.143, 0.548, -0.42, 3], [0.02, 0.4, 1.56, 1.1], [0.755, 0.45, 0.78, 3], [0.83, 0.27, -0.19, 0.75]];
+const GOALS = [[0.02, 0.4, 0.31], [0.143, 0.548, 0.2], [0.755, 0.45, 0.65]];
 function withSpots(l: Level): Level {
   const segs = l.segs.map((s) => ({ ...s, hoop: undefined as number | undefined, hoopH: undefined as number | undefined, goal: undefined as number | undefined }));
   const near = (x: number, y: number) => {
@@ -43,7 +44,7 @@ function withSpots(l: Level): Level {
  */
 export const PRESETS: Preset[] = [{
   name: 'Nappali – kályha és vitrin',
-  version: 7,
+  version: 8,
   prev: [750215706, 2292896463],
   patch: (had) => { const l = withSpring(had); return l && withSpots(l); },
   level: withSpots(withSpring({ charSize: 0.08, spawns: [{"x": 0.235, "y": 0.548}, {"x": 0.54, "y": 0.656}, {"x": 0.4, "y": 0.94}, {"x": 0.87, "y": 0.45}], segs: [

@@ -1,8 +1,9 @@
 /** A foci és a kosárlabda közös részei: a labda állapota (pörgés, csóva), rajza, és az ütközése a játékosok testével. */
+import type { Game } from './game';
 import { closestSegSeg, type Vec } from './geom';
 import { P, type Player } from './player';
 import type { Pt } from './pointphys';
-import type { WSeg } from './world';
+import type { World, WSeg } from './world';
 
 export interface Ball extends Pt {
   from: Player | null; at: number;
@@ -134,6 +135,15 @@ export function drawNext(ctx: CanvasRenderingContext2D, at: Vec, r: number, ppu:
   ctx.globalAlpha = 0.9; ctx.lineWidth = Math.max(3, ppu * 0.07); ctx.shadowColor = color; ctx.shadowBlur = ppu * 0.3;
   ctx.beginPath(); ctx.arc(at.x * ppu, at.y * ppu, r * 2 * ppu, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
   ctx.restore();
+}
+
+/** A célzássegítés szórása: -1..1, középen sűrűbb. */
+export const scatter = () => Math.random() + Math.random() - 1;
+/** Szorongatja-e egy ellenfél (a közelében van, és talpon). */
+export const pressed = (g: Game, p: Player) => g.players.some(({ p: q }) => q.alive && q.down <= 0 && g.isEnemy(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 1.7);
+/** Lebegő (nem valódi bútor) polcok eltüntetése a kosár, kapu útjából ebben a meccsben. */
+export function clearShelves(w: World, x0: number, x1: number, y0: number, y1: number) {
+  w.segs = w.segs.filter((s) => !(s.virtual && Math.max(s.ax, s.bx) > x0 && Math.min(s.ax, s.bx) < x1 && Math.max(s.ay, s.by) > y0 && Math.min(s.ay, s.by) < y1));
 }
 
 /** Új kezdőhely: nem ott, ahol az előbb (ha van több szint, általában másikon). */
