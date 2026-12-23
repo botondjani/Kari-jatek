@@ -23,6 +23,14 @@ export function spinBall(b: Ball, r: number, rolling: boolean, dt: number) {
   b.trail.splice(0, 2); b.trail.push(b.x, b.y);
 }
 
+/** A pálya két oldaláról visszapattan (különben folyton kirepülne a képből). true, ha most pattant. */
+export function bounceSides(b: Pt, r: number, W: number): boolean {
+  const x = Math.max(r, Math.min(W - r, b.x)), v = b.x - b.px;
+  if (x === b.x) return false;
+  b.x = x; b.px = x + v * 0.6;
+  return true;
+}
+
 /** Hozzáér-e a labda a játékos testéhez: a test felől kifelé mutató normál és az átfedés. */
 export function bodyHit(b: Pt, r: number, p: Player): { nx: number; ny: number; pen: number } | null {
   const R = P.R + 0.03, h = Math.max(p.height, 2 * R);

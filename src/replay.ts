@@ -246,9 +246,15 @@ export class Replay {
     }
     const dir = Math.sign(b[0] - a[0]) || 1;
     const roll = 0.045 * dir * near * (1 - after);
-    // A kép széle ne lógjon túl a pályán; alul lehet, hogy a szereplők a felirat fölé kerüljenek
+    // A kép széle ne lógjon túl a pályán; fent lehet (a mozivászon-sáv ne vágja le a fejeket), és alul is, hogy a szereplők a felirat fölé kerüljenek
     const hw = w.W / 2 / z, hh = w.H / 2 / z;
-    return { x: Math.max(hw, Math.min(w.W - hw, x)), y: Math.max(hh * 0.85, Math.min(w.H - hh * 0.6, y + hh * 0.2)), z, roll };
+    x = Math.max(hw, Math.min(w.W - hw, x)); y = Math.max(hh * 0.5, Math.min(w.H - hh * 0.6, y + hh * 0.2));
+    // Akik a képen vannak, azoknak a feje is látszódjon (a felső sáv alatt), hacsak nem kellene nagyon elfordulni értük
+    for (const q of [a, b]) {
+      const up = y - (q[1] - 1.25 + hh * 0.78);
+      if (Math.abs(q[0] - x) < hw && up > 0 && up < hh * 0.8) y -= up;
+    }
+    return { x, y, z, roll };
   }
 
   /** A lejátszott kép: a felvétel a kamerával, fölötte a feliratok. */

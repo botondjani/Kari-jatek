@@ -2,7 +2,7 @@
  *  fejjel ütni lehet), a lökés gombbal rúgni (jobb karral célozva, különben az ellenfél kapuja felé). Gól 1 pont.
  *  A Game hívja. */
 import type { Game } from './game';
-import { type Ball, bodyHit, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
+import { type Ball, bodyHit, bounceSides, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
 import { Confetti } from './fx';
 import { closestSegSeg, type Vec } from './geom';
 import { TEAM_NAMES } from './lobby';
@@ -30,6 +30,8 @@ const VARY = 1.5;
 const LOST = 1;
 /** Ennél erősebb becsapódás hátralöki, akit eltalál. */
 const HARD = 15;
+/** Ennyire van a test közepétől a hozzáérő labda. */
+const TOUCH = BALL_R + P.R + 0.03;
 /** A gépi játékos ekkora eséllyel rúg, valahányszor (másodpercenként kb. hétszer) dönt. */
 const BOT_KICK = 0.12;
 /** A labda sebességcsökkenése egy tervezési lépés (1/30 mp) alatt: két képkockányi 0,999. */
@@ -145,12 +147,12 @@ export class Soccer {
     b.x += vx; b.y += vy + GRAV * dt * dt;
     // Előbb a kapu (a háló puhán fogja meg), aztán a pálya: mindkettő számít, különben a guruló labda átmenne a hálón
     const net = collidePoint(b, BALL_R, this.segs as unknown as World, b.dead ? 0.1 : 0.3, b.dead ? 0.5 : 0.9);
-    const hit = collidePoint(b, BALL_R, w, 0.6, 0.985);
+    const hit = collidePoint(b, BALL_R, w, 0.6, 0.985), side = bounceSides(b, BALL_R, w.W);
     if (net) {
       const o = this.goals[Math.abs(b.x - this.goals[0].x) < Math.abs(b.x - this.goals[1].x) ? 0 : 1], u = this.bulge.get(o);
       if (v > 3 && (!u || u.t > 0.25)) this.bulge.set(o, { x: b.x, y: b.y, dx: (vx / dt / v) * Math.min(0.42, v * 0.03), dy: (vy / dt / v) * Math.min(0.42, v * 0.03), t: 0 });
     }
-    if ((hit || net) && v > 4) sfx.bounce(pan(b.x));
+    if ((hit || net || side) && v > 4) sfx.bounce(pan(b.x));
     spinBall(b, BALL_R, hit, dt);
     if (b.dead) {
       // Gól után a hálóban marad, amíg nem jön az új
@@ -231,6 +233,15 @@ export class Soccer {
     const b = this.ball, g = this.g;
     if (!b || b.dead || !p.alive || Math.hypot(b.x - p.x, (b.y - (p.y - 0.4)) * 0.8) > KICK_REACH) return false;
     let vx: number, vy: number;
+    // A mozdulat attól függ, hol a labda; a rúgás ugyanaz. Előbb a láb elé (fejelésnél, ollózásnál a fej fölé) kerül, hogy ne a testen át repüljön
+    // A földön állva, ha a labda mögötte van, megfordul, és arra rúgja
+    if (p.grounded && !p.aiming && (b.x - p.x) * p.facing < -0.05) p.facing = p.facing > 0 ? -1 : 1;
+    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing;
+    const how = h > 0.8 ? 'header' : p.grounded ? 'kick' : ahead < 0.05 || h > 0.5 || Math.random() < 0.35 ? 'bicycle' : 'volley';
+    if (Math.abs(b.x - p.x) < TOUCH + 0.05) {
+      const low = how === 'kick' || how === 'volley', to = low ? { x: p.x + (Math.sign(p.aiming ? p.aimX : 0) || p.facing) * TOUCH, y: b.y } : { x: b.x, y: Math.min(b.y, p.y - p.height - BALL_R * 0.5) };
+      if (![...g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, to.x, to.y, s.ax, s.ay, s.bx, s.by) !== null)) { b.x = to.x; b.y = to.y; }
+    }
     const t = this.target(p), shot = Math.sign(t.x - b.x) === p.facing ? this.shot(b, t) : null;
     if (p.aiming) { const d = Math.hypot(p.aimX, p.aimY) || 1; vx = (p.aimX / d) * KICK_V; vy = (p.aimY / d) * KICK_V; }
     else if (shot) {
@@ -243,9 +254,6 @@ export class Soccer {
     b.from = p; b.at = g.time;
     this.lastTouch = { t: g.time, x: b.x, y: b.y };
     this.touched.set(p, g.time + KICK_FREE);
-    // A mozdulat attól függ, hol a labda; a rúgás ugyanaz
-    const h = p.y - b.y, ahead = (b.x - p.x) * p.facing;
-    const how = h > 0.8 ? 'header' : p.grounded ? 'kick' : ahead < 0.05 || h > 0.5 || Math.random() < 0.35 ? 'bicycle' : 'volley';
     p.act(how); this.lastTouch.how = how;
     g.effects.push(new Ring(b.x, b.y, '#ffffff'));
     sfx.throw(((b.x / g.world.W) * 2 - 1) * 0.8);
@@ -335,7 +343,7 @@ export class Soccer {
   /** Rúgjon-e most a gépi játékos: közel a labda, és a kapu felé néz (nem rögtön: közben vezeti, így van idő közbelépni). */
   shotFor(p: Player) {
     const b = this.ball;
-    return !!b && !b.dead && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.sign(this.target(p).x - b.x) === p.facing && Math.random() < BOT_KICK;
+    return !!b && !b.dead && Math.hypot(b.x - p.x, b.y - (p.y - 0.4)) < KICK_REACH * 0.9 && Math.sign(this.target(p).x - b.x) === p.facing && (b.x - p.x) * p.facing > -0.05 && Math.random() < BOT_KICK;
   }
 
   /** A kapu egy pontja a képen (egységben): t mélyen (a gólvonaltól befelé), h magasan, z oldalt (-1 közeli, 1 távoli kapufa). */

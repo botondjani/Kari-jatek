@@ -1983,9 +1983,6 @@ export class Game {
       ctx.fillText(String(n), W / 2, ctx.canvas.height * 0.46);
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       // Melyik játék megy (Vegyesnél fontos), és röviden a szabály
-      ctx.fillStyle = '#9fd3ff';
-      ctx.font = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`;
-      ctx.fillText(GAMES[this.kind].name, W / 2, ctx.canvas.height * 0.2);
       ctx.font = `${Math.round(bp * 0.32)}px system-ui, sans-serif`;
       // (keskeny képen több sorba törve)
       const lines = [''];
@@ -1993,8 +1990,14 @@ export class Game {
         const s = `${lines[lines.length - 1]} ${word}`.trim();
         if (ctx.measureText(s).width > W * 0.92) lines.push(word); else lines[lines.length - 1] = s;
       }
-      lines.forEach((s, i) => ctx.fillText(s, W / 2, ctx.canvas.height * 0.2 + bp * (0.6 + 0.4 * i)));
-      const under = ctx.canvas.height * 0.2 + bp * (0.7 + 0.4 * lines.length);
+      const top = ctx.canvas.height * 0.2, under = top + bp * (0.7 + 0.4 * lines.length), title = `bold ${Math.round(bp * 0.8)}px system-ui, sans-serif`, small = ctx.font;
+      // Sötét háttér, hogy a pálya vonalai ne menjenek át a szövegen
+      const wide = Math.max(...lines.map((s) => ctx.measureText(s).width), (ctx.font = title, ctx.measureText(GAMES[this.kind].name).width)) / 2 + bp * 0.35;
+      const tall = under - top + bp * ((this.lava ? 0.5 : 0) + (this.settings.chaos.length ? 0.5 : 0) + 0.65);
+      ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(W / 2 - wide, top - bp * 0.85, wide * 2, tall);
+      ctx.fillStyle = '#9fd3ff'; ctx.fillText(GAMES[this.kind].name, W / 2, top);
+      ctx.font = small;
+      lines.forEach((s, i) => ctx.fillText(s, W / 2, top + bp * (0.6 + 0.4 * i)));
       if (this.lava) { ctx.fillStyle = '#ff9a3c'; ctx.fillText(`🌋 Láva: ${lavaText(this.settings.lava)} kezd emelkedni`, W / 2, under); }
       if (this.settings.chaos.length) { ctx.fillStyle = '#ffe680'; ctx.fillText(`Káosz: ${this.settings.chaos.map((k) => CHAOS[k].name).join('  ')}`, W / 2, under + (this.lava ? bp * 0.5 : 0)); }
     }

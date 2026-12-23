@@ -2,7 +2,7 @@
  *  (jobb karral célozva, különben célzássegítéssel a palánk felé), meglökve vagy elgáncsolva elejti. Dobott kosár 1,
  *  zsákolás (labdával a gyűrűhöz ugrani) 2 pont. Egyéniben bármelyik palánkba lehet dobni, két csapatnál mindkettőnek a
  *  saját palánkja van. A palánk és a gyűrű tömör: se a labda, se a játékos nem megy át rajta. A Game hívja. */
-import { type Ball, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
+import { type Ball, bounceSides, drawBall, drawNext, drawTrail, newBall, pick, seg, spinBall } from './ball';
 import { Confetti } from './fx';
 import type { Game } from './game';
 import { closestSegSeg, type Vec } from './geom';
@@ -30,7 +30,9 @@ const THROW_V = 13, ASSIST = 13;
  *  gyűrű alatt) magától, illetve a dobás gombbal messzebbről is. */
 const DUNK = { FLY: [0.16, 0.2, 0.26], HANG: 0.4, X: 0.85, Y: 0.85, PRESS_X: 1.5, PRESS_Y: 1.25 };
 /** A palánk véletlenszerűen választott helye ennyivel lehet rosszabb a legjobbnál. */
-const VARY = 2;
+const VARY = 3;
+/** A két palánk legalább ilyen messze van egymástól. */
+const APART = 7;
 const ORANGE = '#ff8a2a';
 
 export interface Hoop { x: number; y: number; side: -1 | 1; /** Ki dob ide (két csapatnál), egyéniben null: bárki. */ attacker: number | null; /** Mióta rázkódik (kosár, zsákolás) és mennyire; háló lebbenése. */ hitAt: number; power: number }
@@ -61,7 +63,8 @@ export class Hoops {
     const w = g.world;
     this.base = { segs: [...w.segs] };
     // A két oldal jelöltjei közül olyan párt választ, amelyik nagyjából egyforma messze van a középtől
-    const [L, R] = [this.place(-1), this.place(1)], pairs = L.flatMap((l) => R.map((r) => ({ o: [l.o, r.o], sc: l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
+    const [L, R] = [this.place(-1), this.place(1)], pairs = L.flatMap((l) => R.filter((r) => r.o.x - l.o.x > APART).map((r) => ({ o: [l.o, r.o], sc: l.sc + r.sc - 0.7 * Math.abs(l.o.x - (w.W - r.o.x)) })));
+    if (!pairs.length) pairs.push({ o: [L[0].o, R[0].o], sc: 0 });
     const most = Math.max(...pairs.map((q) => q.sc));
     this.hoops = pick(pairs.filter((q) => q.sc > most - VARY)).o;
     // Két csapat: a bal palánk az elsőé (oda a második dob), a jobb a másodiké
@@ -81,7 +84,7 @@ export class Hoops {
   /** Palánk lehetséges helyei a pálya egyik szélén, pontozva: járható pont fölött, a szélhez közel, ahol körülötte és
    *  fölötte is szabad a hely, és ahová a legtöbb helyről be lehet dobni. */
   private place(side: -1 | 1): { o: Hoop; sc: number }[] {
-    const w = this.g.world, cands: { o: Hoop; sc: number }[] = [], from: Vec[] = [];
+    const w = this.g.world, cands: { o: Hoop; sc: number }[] = [], from: Vec[] = [], pits = new Rescue(w, [], GRAV);
     const open = (x: number, y: number) => !w.segs.some((o) => o.kind === 'solid' && crossT(x, y, x, -1, o.ax, o.ay, o.bx, o.by) !== null);
     for (const s of w.segs) {
       if (!s.walkable) continue;
@@ -89,13 +92,14 @@ export class Hoops {
         const fy = World.yAt(s, x), edge = side < 0 ? x : w.W - x;
         if (!open(x, fy - 0.1)) continue;
         from.push({ x, y: fy });
-        if (edge < 1.3 || edge > w.W * 0.35) continue;
+        if (edge < 1.3 || edge > w.W * 0.42) continue;
         for (const h of RIM.H) {
           const y = fy - h, x0 = x - (side < 0 ? 0.95 : 0.65), x1 = x + (side < 0 ? 0.65 : 0.95), top = y - BOARD.TOP;
           // Férjen ki a képre, és ne a bal felső kijelző mögött legyen; körülötte ne legyen vonal
           if (top < 0.35 || (x < 10 && top < 1.2)) continue;
           const over = (a: number, b: number) => w.segs.some((q) => Math.max(q.ax, q.bx) > x0 && Math.min(q.ax, q.bx) < x1 && Math.max(q.ay, q.by) > a && Math.min(q.ay, q.by) < b);
           if (over(top - 0.1, y + 1.3)) continue;   // a gyűrű alatt fejjel is el lehessen férni
+          if (pits.inPit(x) && fy > w.H * 0.75) continue;   // gödör alján ne legyen
           cands.push({ o: { x, y, side, attacker: null, hitAt: -9, power: 0 }, sc: fy * 0.25 - edge * 0.25 - (over(y - 3.5, top) ? 4 : 0) });
         }
       }
@@ -169,8 +173,8 @@ export class Hoops {
       return;
     }
     // Mindkettő számít (a palánk a pályától függetlenül), különben pl. guruló labda átmenne rajta
-    const rim = collidePoint(b, BALL_R, this.segs as unknown as World, 0.55, 0.9), hit = collidePoint(b, BALL_R, this.base as unknown as World, 0.62, 0.97);
-    if ((hit || rim) && v > 3) sfx.bounce(pan(b.x));
+    const rim = collidePoint(b, BALL_R, this.segs as unknown as World, 0.55, 0.9), hit = collidePoint(b, BALL_R, this.base as unknown as World, 0.62, 0.97), side = bounceSides(b, BALL_R, w.W);
+    if ((hit || rim || side) && v > 3) sfx.bounce(pan(b.x));
     if (rim && v > 4) { const o = this.nearest(b.x); o.hitAt = g.time; o.power = Math.min(0.5, v * 0.03); }
     spinBall(b, BALL_R, hit, dt);
     for (const o of this.hoops) {
@@ -362,6 +366,12 @@ export class Hoops {
   shotFor(p: Player) {
     const t = this.holder === p && this.held > 0.25 ? this.target(p) : null;
     return !!t && Math.abs(t.x - p.x) < 6 && p.grounded && !!this.arc({ x: p.x, y: p.y - 1.2 }, t);
+  }
+  /** Van-e a legközelebbi palánkja előtt talaj, ahonnan a gépi játékos zsákolni tud. */
+  dunkSpot(p: Player) {
+    const t = this.hoops.filter((o) => o.attacker === null || o.attacker === p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
+    const x = t.x - t.side * 1.1, d = floorUnder(this.g.world, { x, y: t.y }) - t.y;
+    return d > 2 && d < 3.05;
   }
   /** Felugorhat-e innen a gépi játékos zsákolni (a palánk talaján, előtte áll). */
   dunkFor(p: Player): number {

@@ -11,8 +11,9 @@ const DEEP = 2.3, WIDE = 7;
 /** Ennyi ideig lehet elérhetetlen helyen; ilyen magasra repül a gödör pereme fölé; ennyire a peremen túl ér le. */
 const LOST = 1.2, OVER = 2.4, PAST = 0.9;
 
-/** Ennyivel lehet rosszabb az új labda helye a legjobbnál (kb. ennyi egységnyi szórás). */
-const SPREAD = 2.5;
+/** Ennyivel lehet rosszabb az új labda helye a legjobbnál (kb. kétszer ennyi egységnyi szórás oldalra); ilyen közel nem lehet
+ *  a kapukhoz, palánkokhoz. */
+const SPREAD = 2.2, AWAY = 3.5;
 
 interface Pit { x0: number; x1: number; /** A két perem magassága. */ top0: number; top1: number; /** Merre dobja ki. */ dir: -1 | 1; y: (x: number) => number; /** Ugródeszka a gödör alján. */ spring?: WSeg }
 
@@ -39,11 +40,14 @@ export class Rescue {
     }
   }
 
-  /** Új labda lehetséges helyei: a középhez közeli, alacsonyan lévő talaj fölött, ahová az összes megadott pontról (kapuk,
+  /** Mély gödörben (vagy a szájában) van-e az x. */
+  inPit(x: number) { return this.pits.some((q) => x > q.x0 - 0.3 && x < q.x1 + 0.3); }
+
+  /** Új labda lehetséges helyei: talaj fölött, nagyjából félúton a kapuk (palánkok) közt, több szinten is, ahová az összes megadott pontról (kapuk,
    *  palánkok) el lehet jutni és vissza (ne egy elérhetetlen polcra vagy a gödörbe essen). A legjobb hely és a nála csak
    *  kicsit rosszabbak: ezek közül véletlenül választ a játék. */
   starts(from: Vec[]): Vec[] {
-    const w = this.w, nav = navFor(w), ends = from.map((o) => segAt(w, o.x, o.y));
+    const w = this.w, nav = navFor(w), mid = from.reduce((a, o) => a + o.x, 0) / from.length, ends = from.map((o) => segAt(w, o.x, o.y));
     const reach = (a: number, b: number) => a >= 0 && b >= 0 && nav.reachable(a).has(b);
     const all: { x: number; y: number; sc: number }[] = [];
     for (const [i, s] of nav.segs.entries()) {
@@ -52,9 +56,10 @@ export class Rescue {
       // Felülről nyitott pontok a vonalon (ne bútor belsejében), a végeitől kicsit beljebb
       for (let x = Math.min(s.ax, s.bx) + 1; x <= Math.max(s.ax, s.bx) - 1; x += 0.25) {
         const y = World.yAt(s, x);
-        if (this.pits.some((q) => x > q.x0 - 0.3 && x < q.x1 + 0.3)) continue;   // gödör fölött sem: onnan beleesne
+        if (this.inPit(x)) continue;   // gödör fölött sem: onnan beleesne
+        if (from.some((o) => Math.hypot(o.x - x, o.y - y) < AWAY)) continue;
         if ([x - 0.8, x, x + 0.8].some((cx) => w.segs.some((o) => o.kind === 'solid' && crossT(cx, y - 0.1, cx, -1, o.ax, o.ay, o.bx, o.by) !== null))) continue;
-        all.push({ x, y: Math.max(0.6, y - 1.6), sc: y * 0.6 - Math.abs(x - w.W / 2) - (ok ? 0 : 50) });
+        all.push({ x, y: Math.max(0.6, y - 1.6), sc: y * 0.25 - Math.abs(x - mid) * 0.5 - (y < w.H * 0.35 ? 10 : 0) - (ok ? 0 : 50) });   // nagyon magas polcra ne (oda nehéz feljutni)
       }
     }
     const best = Math.max(...all.map((q) => q.sc));

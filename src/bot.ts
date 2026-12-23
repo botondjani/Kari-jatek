@@ -139,7 +139,7 @@ export class Bot implements InputSource {
     this.navigate(gx, gy);
     // Kosárlabda: a palánk alól néha zsákol, különben a közelében dob
     if (g.hoops?.holder === p) {
-      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.45; this.dunkUntil = g.time + 5; }
+      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.45 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
       const d = g.hoops.dunkFor(p);
       if (d && this.wantDunk) { this.plan = { dir: d, jump: true, commit: false, drop: false, dur: 0.15 }; this.planT = 0; this.edge = null; return; }
       c.fire = !this.wantDunk && Math.random() < 0.4 && g.hoops.shotFor(p);
@@ -209,7 +209,7 @@ export class Bot implements InputSource {
   /** Pontverseny kiütés nélkül: érdemes-e most meglökni az ellenfelet. */
   private worthHitting(q: Player) {
     const g = this.game!, p = this.p;
-    if (g.hoops) return g.hoops.holder === q;
+    if (g.hoops) return g.hoops.holder === q && Math.random() < 0.25;   // szerelni szabad, de ne azonnal
     if (g.potato) return g.potato.holder === q;
     if (g.soccer) { const b = g.soccer.ball; return !!b && !b.dead && Math.hypot(b.x - q.x, b.y - q.y) < 1 && Math.random() < 0.3; }
     const t = g.stars?.target;
