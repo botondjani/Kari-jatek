@@ -12,6 +12,7 @@ import { type Act, DUNK_FLY, P, type Player, SLAM_AT, SWING_W } from './player';
 import { easeInOut, hipAt, leanPoint, saltoE, spinPoint, unlean } from './render';
 import { collidePoint, crossT } from './pointphys';
 import { ballPlay } from './plays';
+import { navFor, segAt } from './nav';
 import { Ring, Sparks } from './projectiles';
 import { Rescue } from './rescue';
 import { sfx } from './sfx';
@@ -96,6 +97,8 @@ const ORANGE = '#ff8a2a';
 
 export interface Hoop { x: number; y: number; side: -1 | 1; /** Melyik csapat kosara (ide a másik dob); egy csapatnál null: bárki. */ team: number | null; /** Mióta rázkódik (kosár, zsákolás) és mennyire; háló lebbenése. */ hitAt: number; power: number }
 type HeldBall = Ball & { holder: Player | null };
+/** Dobóhely: a helye, melyik vonalon van, és oldalirányban milyen messze a gyűrűtől. */
+type Spot = Vec & { seg: number; far: number };
 
 export class Hoops {
   hoops: Hoop[] = [];
@@ -111,6 +114,9 @@ export class Hoops {
   private base: { segs: WSeg[] };
   private segs: { segs: WSeg[] } = { segs: [] };
   private rescue: Rescue;
+  /** Gyűrűnként a dobóhelyek, és hova megy épp dobni a labdás gépi játékos. */
+  private spots = new Map<Hoop, Spot[]>();
+  private spot: { p: Player; o: Hoop; s: Spot } | null = null;
   /** Hova eshet le új labda, és most épp hova fog. */
   private starts: Vec[];
   private start: Vec;
@@ -462,17 +468,17 @@ export class Hoops {
   }
 
   /** A gépi játékos célja: labdával a palánk elé, különben a labda (vagy aki viszi). Ha épp nincs labda, ahová jön. */
-  goalFor(p: Player): Vec | null {
+  goalFor(p: Player, dunk = false): Vec | null {
     const b = this.ball;
     if (!b || b.dead) return { x: this.start.x, y: this.start.y + 1.6 };
     if (b.holder === p) {
       const t = this.hoops.filter((o) => o.team !== p.team).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
-      return this.under(t, 0.6);   // a palánk alá (közben, ha elég közel ér, dob)
+      return dunk ? this.under(t, 0.6) : this.shotSpot(p, t) ?? this.under(t, 0.6);   // a palánk alá zsákolni, vagy ahonnan jól be tudja dobni
     }
     if (b.holder && !this.g.isEnemy(p, b.holder)) {
       // A társánál van: a palánk felé fut, a lepattanóhoz
       const t = this.hoops.find((o) => o.team !== null && o.team !== p.team) ?? this.nearest(p.x);
-      return this.under(t, 2);
+      return this.near(t, 3);
     }
     return b.holder ? { x: b.holder.x, y: b.holder.y } : this.rescue.out(b.x, (b.x - b.px) * 60) ?? { x: b.x, y: b.y };
   }
@@ -481,7 +487,35 @@ export class Hoops {
   private slip(b: Ball, o: Hoop, dt: number) { b.x += (o.x - b.x) * 0.25; b.px = b.x; b.y = Math.min(b.y, b.py + 7 * dt); }
 
   /** A csapat kosara előtt (kezdéskor és újraéledéskor itt áll). */
-  home(team: number): Vec | undefined { const o = this.hoops.find((x) => x.team === team); return o && this.under(o, 1.5); }
+  home(team: number): Vec | undefined { const o = this.hoops.find((x) => x.team === team); return o && this.near(o, 1.5); }
+
+  /** Ahonnan ebbe a gyűrűbe szabad az ív (a pálya felől, járható vonalon, nem gödörben; a gyűrű alól túl meredek), és milyen messze van tőle oldalt. */
+  private spotsOf(o: Hoop) {
+    let r = this.spots.get(o);
+    if (r) return r;
+    const w = this.g.world;
+    this.spots.set(o, r = []);
+    for (const [seg, s] of navFor(w).segs.entries()) {
+      if (!s.walkable || s.kind === 'spring') continue;
+      for (let x = Math.min(s.ax, s.bx) + 0.3; x <= Math.max(s.ax, s.bx) - 0.3; x += 0.4) {
+        const far = (o.x - x) * o.side, y = World.yAt(s, x);
+        if (far > 1.5 && far < 6.5 && !this.rescue.rim(x, y, x) && this.arc({ x, y: y - 1.2 }, o)) r.push({ x, y, seg, far });
+      }
+    }
+    return r;
+  }
+  /** A palánk elé kb. d távolságra, ahonnan dobni is lehet. */
+  private near(o: Hoop, d: number): Vec { return this.spotsOf(o).slice().sort((a, b) => Math.abs(a.far - d) - Math.abs(b.far - d))[0] ?? this.under(o, d); }
+  /** Innen a legjobb dobóhely: gyorsan odaér, közel van a gyűrűhöz, és nem áll ott ellenfél (a levegőben az marad, ami volt). */
+  private shotSpot(p: Player, o: Hoop) {
+    const nav = navFor(this.g.world), at = p.grounded ? segAt(this.g.world, p.x, p.y) : -1, was = this.spot;
+    if (at < 0) return was?.p === p && was.o === o ? was.s : null;
+    const foes = this.g.players.filter((q) => q.p.alive && this.g.isEnemy(p, q.p)).map((q) => q.p);
+    let best: Spot | null = null, bc = Infinity;
+    for (const s of this.spotsOf(o)) { const c = nav.cost(at, s.seg, p.x, s.x) + 0.3 * s.far + (foes.some((q) => Math.hypot(q.x - s.x, q.y - s.y) < 1.8) ? 1.2 : 0); if (c < bc) { bc = c; best = s; } }
+    this.spot = best && { p, o, s: best };
+    return best;
+  }
 
   /** A palánk elé d távolságra, de a palánk talajáról nem lelógva. */
   private under(o: Hoop, d: number): Vec {
@@ -489,10 +523,12 @@ export class Hoops {
     return { x: s ? Math.max(Math.min(s.ax, s.bx) + 0.2, Math.min(Math.max(s.ax, s.bx) - 0.2, x)) : x, y };
   }
 
-  /** A gépi játékos dobjon-e most (a palánk felé néz, elég közel van, és van szabad ív). */
+  /** A gépi játékos dobjon-e most (a dobóhelyén áll, és van szabad ív): merre van a palánk, vagy 0. */
   shotFor(p: Player) {
-    const t = this.holder === p && this.held > 0.25 ? this.target(p) : null;
-    return !!t && Math.abs(t.x - p.x) < 6 && p.grounded && !!this.arc({ x: p.x, y: p.y - 1.2 }, t);
+    const s = this.spot;
+    if (this.holder !== p || this.held < 0.25 || !p.grounded || s?.p !== p || Math.hypot(s.s.x - p.x, s.s.y - p.y) > 0.6) return 0;
+    if (pressed(this.g, p) && this.held < 3) return 0;   // szorongatva mellémenne: előbb elfut előle
+    return this.arc({ x: p.x, y: p.y - 1.2 }, s.o) ? s.o.side : 0;
   }
   /** Van-e a legközelebbi palánkja előtt talaj, ahonnan a gépi játékos zsákolni tud. */
   dunkSpot(p: Player) {

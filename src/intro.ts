@@ -202,6 +202,7 @@ export class Intro {
     lobby.clear();   // mindenki itt, a nevén szólítva csatlakozik
     this.stage = new Stage(cv, FLAT, family());
     this.room = new World(living(), cv.width, cv.height);
+    this.room.film = true;
     navFor(this.room);   // az útvonalak most készüljenek el, ne a film közben
     for (const s of sources) this.prev.set(s, s.read());
   }

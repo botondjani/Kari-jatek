@@ -47,6 +47,9 @@ export class World {
     this.spawns = level.spawns.map((p) => ({ x: p.x * this.W, y: p.y * this.H }));
   }
 
+  /** A nyitófilm pályája: itt dupla ugrás nélkül közlekednek (a jelenetek ehhez vannak időzítve). */
+  film = false;
+
   /** Másolat saját vonallistával (a palánkok csak abban a meccsben legyenek a pálya részei). */
   clone(): World { return Object.assign(Object.create(World.prototype), this, { segs: [...this.segs] }); }
 

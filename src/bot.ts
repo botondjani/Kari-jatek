@@ -138,7 +138,7 @@ export class Bot implements InputSource {
       : down ? down
       : g.stars ? g.stars.target
       : g.potato ? g.potato.goalFor(p)
-      : g.hoops ? g.hoops.goalFor(p)
+      : g.hoops ? g.hoops.goalFor(p, this.wantDunk)
       : g.soccer ? g.soccer.goalFor(p)
       : g.paint ? g.paint.goalFor(p)
       : g.chairs ? g.chairs.goalFor(p)
@@ -180,10 +180,15 @@ export class Bot implements InputSource {
     if (g.time < this.leave.until) return;
     // Kosárlabda: a palánk alól néha zsákol, különben a közelében dob
     if (g.hoops?.holder === p) {
-      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.2 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
+      if (g.time > this.dunkUntil) { this.wantDunk = Math.random() < 0.3 && g.hoops.dunkSpot(p); this.dunkUntil = g.time + 5; }
       const d = g.hoops.dunkFor(p);
       if (d && this.wantDunk) { this.plan = { dir: d, jump: true, commit: false, drop: false, dur: 0.15 }; this.planT = 0; this.edge = null; return; }
-      c.fire = !this.wantDunk && Math.random() < 0.4 && g.hoops.shotFor(p);
+      // A dobóhelyén megáll, a kosár felé fordul, és egy pillanat múlva dob
+      const to = this.wantDunk ? 0 : g.hoops.shotFor(p);
+      if (to) {
+        this.plan = { dir: to === p.facing ? 0 : to, jump: false, commit: false, drop: false, dur: 0.05 }; this.planT = 0; this.edge = null;
+        c.fire = to === p.facing && Math.abs(p.vx) < 2 && Math.random() < 0.5;
+      }
       return;
     }
     // Foci: rúgás, ha a labda előtte van, és a kapu felé néz
@@ -393,7 +398,7 @@ export class Bot implements InputSource {
     const p = this.p, w = this.game!.world, nav = navFor(w);
     if (!p.grounded) {
       // Levegőben: a megkezdett ugrás célja felé kormányoz
-      if (this.edge?.plan.wall || (this.edge?.plan.spring && p.vy < 2)) return;   // falugrás és felpattanás közben nem kormányoz át
+      if (this.edge?.plan.wall || this.edge?.plan.double || (this.edge?.plan.spring && p.vy < 2)) return;   // falugrás, dupla ugrás és felpattanás közben nem kormányoz át
       if (this.edge) { const s = nav.segs[this.edge.to]; return this.choosePlan(this.edge.lx, Math.min(s.ay, s.by), this.edge.to); }
       return this.choosePlan(gx, gy);
     }
