@@ -103,6 +103,8 @@ export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 /** A névsor; átírhatók, üresen ezek. Az első négyet szólítja a játék, és nekik saját színük van; a többi L1 / R1-gyel választható. */
 const PEOPLE = ['Julcsi', 'Domi', 'Sári', 'Barni', 'Boti', 'Papa', 'Mama'];
+/** Ők irányíthatják a menüt, ebben a sorrendben: Boti, Barni (a PEOPLE-ban). */
+const CHIEFS = [4, 3];
 const NAMES_KEY = 'kari.names2';
 const names: string[] = (() => { try { const n = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '[]'); return Array.isArray(n) ? n : []; } catch { return []; } })();
 export const nameOf = (who: number) => names[who]?.trim() || PEOPLE[who];
@@ -252,12 +254,13 @@ export class Lobby {
     document.querySelectorAll('.overlay button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
 
-  /** Aki utoljára lépkedett a menükben (★), akárki lesz is a Játékosoknál. */
-  private guide: InputSource | null = null;
-  /** A csatlakozottak közül ki lépked a menükben (ha senki sincs, null). */
-  get leader() { const h = this.roster.filter((e) => !botOf(e)); return (h.find((e) => e.src === this.guide) ?? h[0])?.src ?? null; }
-  /** Ő lépked, amíg még senki sem csatlakozott. */
-  get driver() { return this.leader ?? this.guide; }
+  /** Aki egyedül irányít (★): Boti, ha nincs köztük, akkor Barni; ha ő sincs, senki. */
+  get leader() { return CHIEFS.map((w) => this.roster.find((e) => e.who === w)).find((e) => e)?.src ?? null; }
+  /** Mint a leader, de újratöltés után, amíg senki sem csatlakozott vissza, a megjegyzett kontrollerük is számít. */
+  get driver() { return this.humans ? this.leader : CHIEFS.map((w) => this.sources.find((s) => this.seats[s.id] === w)).find((s) => s) ?? null; }
+  /** Még senki sem csatlakozott, és nincs megjegyzett irányító sem. */
+  get nobody() { return !this.humans && !this.driver; }
+  private get humans() { return this.roster.some((e) => !botOf(e)); }
 
   /** Robot nehézsége (a menüben felvett robot-játékosoké). */
   private botDiffs = new Map<Bot, Diff>();
@@ -302,14 +305,7 @@ export class Lobby {
     this.recolor();
   }
 
-  /** Mostantól ő lépked a menükben (★). Nevet ettől nem kap: azt mindenki a Játékosoknál. */
-  lead(src: InputSource) {
-    if (src === this.guide) return;
-    this.guide = src;
-    this.dirty = true;
-  }
-
-  /** Játékosok lépés: X csatlakozás, ○ kilépés, L1 / R1 másik név, csapatban ◀ ▶ (a ★-nál csak ha starSides) vagy △ a másik csapatba. */
+  /** Játékosok lépés: X csatlakozás, ○ kilépés (a ★-nál vissza, a main.ts-ben), L1 / R1 másik név, csapatban ◀ ▶ (a ★-nál csak ha starSides) vagy △ a másik csapatba. */
   updateJoin(starSides: boolean) {
     const lead = this.leader;
     for (const src of this.sources) {
@@ -322,7 +318,7 @@ export class Lobby {
         if (bot) this.leave(bot);
         if (this.roster.length < MAX_PLAYERS) this.join(src);
       }
-      else if (entry && c.back && !p.back) this.leave(entry);
+      else if (entry && c.back && !p.back && src !== lead) this.leave(entry);
       else if (entry && this.teams && c.drop && !p.drop) this.switchTeam(entry, 1);
       else if (entry && this.teams && side && !src.id.startsWith('kb') && (src !== lead || starSides)) { if (entry.team + side >= 0 && entry.team + side < this.teamCount) this.switchTeam(entry, side); }
       else if (entry && c.slide && !p.slide) this.become(entry, 1);
@@ -340,13 +336,16 @@ export class Lobby {
    *  Csak a lap bezárásáig él (sessionStorage), mert a böngésző újraindítása után más sorszámot kaphatnak a kontrollerek. */
   private seats: Record<string, number> = (() => { try { return JSON.parse(sessionStorage.getItem('kari.seats') ?? '{}'); } catch { return {}; } })();
   /** Névsor elölről: a játékosok kilépnek (a robotok maradnak), és a nevük sorrendjében újra csatlakoznak. */
-  private recall() { this.roster = this.roster.filter((e) => botOf(e)); this.guide = null; this.seats = {}; this.recolor(); sfx.leave(); }
+  private recall() { this.roster = this.roster.filter((e) => botOf(e)); this.seats = {}; this.recolor(); sfx.leave(); }
 
   /** Névváltás előtt ki ki volt (tovább lépve a közben elcserélt játékosok visszakapják a helyüket). */
   private swapped: { e: Entry; was: Map<Entry, [who: number, slot: number]> } | null = null;
   /** Másvalaki lesz (név, fej; a testvéreknél a szín is); ha az már foglalt, helyet cserélnek. */
   private become(e: Entry, d: number) {
-    const to = (e.who + d + PEOPLE.length) % PEOPLE.length;
+    // A ★ nevét más nem veheti el (átlépi), különben az irányítást is vinné
+    const star = this.roster.find((x) => x.src === this.leader), step = (w: number) => (w + d + PEOPLE.length) % PEOPLE.length;
+    let to = step(e.who);
+    if (star && star !== e && star.who === to) to = step(to);
     if (this.swapped?.e !== e) this.swapped = { e, was: new Map(this.roster.map((x) => [x, [x.who, x.slot]])) };
     for (const [x, [who, slot]] of this.swapped.was) { x.who = who; x.slot = slot; }
     const o = this.roster.find((x) => x !== e && x.who === to);
@@ -377,13 +376,8 @@ export class Lobby {
     sfx.blip();
   }
 
-  /** Mikor csatlakozott utoljára valaki. */
-  joinedAt = -Infinity;
-
   private join(src: InputSource) {
-    this.joinedAt = performance.now();
     // Csapatmódban a kevesebb tagú csapatba (piros vagy kék) kerül
-    if (!(src instanceof Bot)) this.guide ??= src;
     this.swapped = null;
     const count = (t: number) => this.roster.filter((e) => e.team === t).length;
     const team = count(1) < count(0) ? 1 : 0;
@@ -544,9 +538,9 @@ export class Lobby {
       : `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}"${this.teams && e.src === lead ? ' data-nav data-key="me"' : ''} title="Kattints a név beírásához">`)
       + (botOf(e) ? '' : this.editing === e.slot
         ? `<input class="nameEdit" maxlength="12" placeholder="${PEOPLE[e.who]}" value="${esc(names[e.who] ?? '')}">`
-        : `${this.teams ? '<button class="swap" data-ok title="◀ ▶ vagy △: másik csapat">⇄</button> ' : ''}${e.src === lead ? '<span class="lead" title="Ő lépked a menükben">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
+        : `${this.teams ? '<button class="swap" data-ok title="◀ ▶ vagy △: másik csapat">⇄</button> ' : ''}${e.src === lead ? '<span class="lead" title="Ő irányít">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
       + '<button class="kick" title="Kirúgás">×</button></div>';
-    $('recall').hidden = !lead;
+    $('recall').hidden = !this.humans;
     $('addBot').hidden = this.roster.length >= MAX_PLAYERS;
     $('delBot').hidden = !this.roster.some((e) => botOf(e));
     const next = this.next;
@@ -554,11 +548,11 @@ export class Lobby {
     roster.classList.toggle('cols', this.teams);
     roster.innerHTML = (!this.teams ? this.roster.map(card).join('') : Array.from({ length: Math.min(4, used + 1) }, (_, t) =>
       `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map(card).join('')}</div>`).join(''))
-      + (this.roster.length >= MAX_PLAYERS ? '' : `<div class="empty" style="--c:${COLORS[next]}">${!lead && Object.keys(this.seats).length ? 'X-re mindenki visszakapja a nevét' : `${esc(nameOf(next))}: nyomj X-et!`}</div>`);
-    $('teamsMsg').textContent = this.teamsProblem() ?? '';
+      + (this.roster.length >= MAX_PLAYERS ? '' : `<div class="empty" style="--c:${COLORS[next]}">${!this.humans && Object.keys(this.seats).length ? 'X-re mindenki visszakapja a nevét' : `${esc(nameOf(next))}: nyomj X-et!`}</div>`);
+    $('teamsMsg').textContent = this.teamsProblem() ?? (lead || !this.humans ? '' : `${CHIEFS.map(nameOf).join(' vagy ')} irányít: még egyikük sincs itt`);
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = this.roster.length
-      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · ◀ ▶ vagy △: másik csapat (a robotok kiegyenlítenek)' : ''} · ${this.teams ? '▲ ▼' : '◀ ▶'} és X: lépkedés (★: akinél az irányítás van) · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
+      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · ◀ ▶ vagy △: másik csapat (a robotok kiegyenlítenek)' : ''} · a ★ irányít: ${this.teams ? '▲ ▼' : '◀ ▶'}, X, ○ vissza, OPTIONS tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
       : 'Akit a játék szólít, az nyomjon X-et · L1 / R1: másik név · Enter / kattintás: tovább játékosok nélkül (pl. pályát rajzolni)';
   }
 }

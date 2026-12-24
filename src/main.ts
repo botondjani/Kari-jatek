@@ -307,33 +307,24 @@ const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = 
 click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 
 /**
- * Kontrollerek a menükben: bárki lépkedhet (a Játékosoknál, aki már csatlakozott), a ★ ahhoz kerül, aki utoljára nyomott valamit.
- * A billentyűzet a nyilakkal, Enterrel és Esc-kel lépked (lent).
+ * Kontrollerek a menükben: egyedül a ★ irányít (Boti, ha nincs köztük, akkor Barni; ha ő sincs, senki). A szünetet is ő kéri.
+ * A billentyűzet a nyilakkal, Enterrel és Esc-kel mindig lépked (lent).
  */
 const pad = new Pad(sources);
-/** Amíg a többiek még nyomkodnak (épp csatlakoztak, most lett vége a meccsnek, jelenetek alatt), csak a ★ számít, és az ő gombját nem nyelik el. */
-const starOnly = () => screen === 'lobby' ? performance.now() - lobby.joinedAt < 1500 : replay.playing || (screen === 'results' && justEntered());
-const menuAllowed = (s: InputSource) => {
-  const l = screen === 'lobby' ? lobby.leader : lobby.driver;
-  if (l && starOnly()) return s === l;
-  // A Játékosoknál, aki még nincs bent, annak az X csatlakozás, nem lépkedés
-  return (screen === 'lobby' ? lobby.roster.some((e) => e.src === s) : !s.id.startsWith('kb')) || s === l;
-};
-/** Csapatban a ◀ ▶ a saját kártyát viszi a másik csapatba; a ★-nál csak a saját kártyáján és a Tovább gombon állva (máshol lépked). */
+/** Csapatban a ◀ ▶ mindenkinek a saját kártyáját viszi át; a ★-nál csak a saját kártyáján és a Tovább gombon állva (máshol lépked). */
 const starSides = () => { const el = navs.lobby!.el; return lobby.teams && (el?.id === 'lobbyStart' || el?.dataset.key === 'me'); };
-const ownSides = (s: InputSource) => screen === 'lobby' && lobby.teams && (s !== lobby.leader || starSides());
 const move = (nav: Nav | undefined, m: MenuPress) => { if (m.dx || m.dy) nav?.move(m.dx, m.dy); };
 
 function step(dt: number) {
-  const star = lobby.driver, m = pad.read(menuAllowed, ownSides), nav = navs[screen], mine = !star || m.by === star;
-  if (m.by && (screen !== 'match' || paused || m.start)) lobby.lead(m.by);
+  const own = screen === 'lobby' && starSides(), m = pad.read(screen === 'lobby' ? lobby.leader : lobby.driver, !own), nav = navs[screen];
   switch (screen) {
     case 'lobby':
-      lobby.updateJoin(starSides());
+      lobby.updateJoin(own);
       move(nav, m);
-      if (m.start) afterPlayers(); else if (m.ok && mine) nav!.activate();   // másnak az első X csak a ★-ot adja át
+      if (m.back) back(); else if (m.start) afterPlayers(); else if (m.ok) nav!.activate();
       return;
     case 'games':
+      if (m.any && lobby.nobody) { setScreen('lobby'); return; }   // még nincs, aki irányítson: előbb csatlakozzanak
       move(nav, m);
       if (quick && m.back) back(); else if (m.start && lobby.hasLast && !quick) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
       return;
@@ -347,7 +338,7 @@ function step(dt: number) {
       return;
     case 'results':
       move(nav, m);
-      if (m.anyStart) startMatch(); else if (m.back) toMenu(); else if (m.ok) nav!.activate();
+      if (m.start) startMatch(); else if (m.back) toMenu(); else if (m.ok) nav!.activate();
       return;
     case 'cup':
       if (justEntered()) return;
@@ -368,15 +359,15 @@ function step(dt: number) {
       if (!game) return;
       if (replay.playing) {
         if (m.ok) replay.next();
-        if (m.anyStart || m.back || replay.update(dt)) showResults();
+        if (m.start || m.back || replay.update(dt)) showResults();
         return;
       }
       if (paused) {
         move(pauseNav, m);
-        if (m.anyStart || m.back) togglePause(); else if (m.ok) pauseNav.activate();
+        if (m.start || m.back) togglePause(); else if (m.ok) pauseNav.activate();
         return;
       }
-      if (m.anyStart) { togglePause(); return; }
+      if (m.start) { togglePause(); return; }
       game.step(dt);
       cup?.watch(game, dt);
       if (game.kind === 'practice') (teach ??= new Teach()).update(game);
