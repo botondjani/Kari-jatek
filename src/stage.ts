@@ -34,7 +34,7 @@ export class Stage {
     this.full = { x: 0, y: world.H / 2, z: 1 };
     this.c = cast.map(() => ({ ...NO_CONTROLS }));
     const robots = cast.some((m) => m.robot);   // robotok ellen a négy testvér egy csapat
-    const roster = cast.map((m, i) => ({ src: { id: `stage${i}`, read: () => this.c[i], active: () => false } as InputSource, slot: i, who: i, team: m.team ?? 0, name: m.name, color: m.color }));
+    const roster = cast.map((m, i) => ({ src: { id: `stage${i}`, read: () => this.c[i], active: () => false } as InputSource, slot: i, who: i, pick: null, team: m.team ?? 0, name: m.name, color: m.color }));
     this.g = new Game(world, { mode: robots ? 'team' : 'ffa', game: kind, lives: 9, time: 0, lava: -1, chaos: [], ff: !robots, goals: { kills: 99 }, diff: 'normal' }, roster, true);
     this.p = this.g.players.map((s) => s.p);
     cast.forEach((m, i) => { if (m.robot) Object.assign(this.p[i], { robot: true, lives: 1 }); });

@@ -116,6 +116,9 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
   border-radius: 50%; font-size: 2.4vh; line-height: 1; color: #bbb; background: #222; border: 0.2vh solid #555; cursor: pointer;
 }
 #roster .swap { font-size: 2.4vh; padding: 0.2vh 0.8vh; color: var(--c); }
+#roster .card > small, #roster .who { display: block; font-size: 1.9vh; font-weight: normal; color: #bbb; background: none; border: none; padding: 0; margin: 0.3vh auto 0; text-align: center; }
+#roster .pick { border-style: dashed; }
+#roster .pick > small { color: #fff; font-weight: bold; }
 #roster .kick:hover { color: #fff; background: #a22; border-color: #f55; }
 #roster .nameEdit {
   width: 16vh; font: inherit; color: var(--c); background: #111; border: none; border-bottom: 0.3vh solid var(--c); outline: none; padding: 0;

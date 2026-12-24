@@ -56,7 +56,7 @@ const justEntered = () => performance.now() - enteredAt < 1200;
 let showSolid = true;
 const lobby = new Lobby(sources);
 const picker = new LevelPicker(
-  (name, l) => { if (tuning) { editor.open(name, true); setScreen('edit'); return; } level = l; setLastLevelName(name); if (lobby.settings.cup) openCup(); else startMatch(); },
+  (name, l) => { if (tuning) { editor.open(name, true); setScreen('edit'); return; } level = l; setLastLevelName(name); if (lobby.settings.cup) { if (!toChoosing()) openCup(); } else startMatch(); },
   (name) => { editor.open(name); setScreen('edit'); },
   () => { editor.open(null); editor.generate(); setScreen('edit'); },
   () => (tuning ? null : !lobby.roster.length ? 'Még senki nem csatlakozott: a Játékosoknál (3.) nyomjatok X-et a kontrolleren!'
@@ -74,8 +74,15 @@ const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
   lobby: () => $('lobbyStart'), games: () => document.querySelector<HTMLElement>('#gameGrid .active'), setup: () => $('setupNext'),
   levels: () => picker.initial(), results: () => $('rAgain'), cup: () => $('cupGo'), podium: () => $('podAgain'),
 };
+/** Amíg valaki nem rögzítette a nevét, nem indul meccs: a Játékosokhoz visz (futó kupát nem szakít meg). */
+function toChoosing() {
+  if (cup || first || !lobby.choosing.length) return false;
+  quick = false; setScreen('lobby');
+  return true;
+}
 /** Lépések a menüben: tovább és vissza. */
 function afterPlayers() {
+  if (lobby.choosing.length) { lobby.nudge(); return; }
   if (lobby.teamsProblem()) { sfx.blip(); return; }
   setScreen('levels');
 }
@@ -91,7 +98,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.add
 function pickGame(k: Pick) {
   cup = null; lobby.pick(k);
   if (!quick) { setScreen('setup'); return; }
-  if (!level || !lobby.roster.length || lobby.teamsProblem() || (lobby.settings.cup && lobby.roster.length < 2)) { quick = false; setScreen('lobby'); return; }
+  if (!level || !lobby.roster.length || lobby.choosing.length || lobby.teamsProblem() || (lobby.settings.cup && lobby.roster.length < 2)) { quick = false; setScreen('lobby'); return; }
   if (lobby.settings.cup) openCup(); else startMatch();
 }
 /** Meccs után vagy közben: másik játék (ugyanazokkal, ugyanitt) vagy másik pálya (ugyanaz a játék). */
@@ -162,6 +169,7 @@ resize();
 const replay = new Replay();
 
 function startMatch() {
+  if (toChoosing()) return;
   game?.dispose(); game = null;
   resize();
   const world = new World(level!, canvas.width, canvas.height);
@@ -316,6 +324,8 @@ const starSides = () => { const el = navs.lobby!.el; return lobby.teams && (el?.
 const move = (nav: Nav | undefined, m: MenuPress) => { if (m.dx || m.dy) nav?.move(m.dx, m.dy); };
 
 function step(dt: number) {
+  lobby.watch();
+  if (lobby.mixed && STEPS.includes(screen)) { lobby.mixed = false; toChoosing(); }
   const own = screen === 'lobby' && starSides(), m = pad.read(screen === 'lobby' ? lobby.leader : lobby.driver, !own), nav = navs[screen];
   switch (screen) {
     case 'lobby':

@@ -8,13 +8,16 @@ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2
 
 /** PS4 kontroller a Gamepad API-n át; rezgés is, fénycsík a lights modulon át. */
 export class GamepadSource implements InputSource {
-  readonly id: string;
   private light: Ds4 | null = null;
   private rgb: [number, number, number] | null = null;
   private crossAt = -1e9;
   private wasCross = false;
 
-  constructor(private index: number) { this.id = `gp${index}`; }
+  constructor(private index: number) {}
+  get id() { return `gp${this.index}`; }
+  get connected() { return !!this.pad(); }
+  /** A lekapcsolt kontroller más sorszámon jött vissza: innentől azt olvassa (a másik forrás meg a régit). */
+  swap(o: GamepadSource) { [this.index, o.index] = [o.index, this.index]; }
 
   private pad() { return navigator.getGamepads()[this.index] ?? null; }
 

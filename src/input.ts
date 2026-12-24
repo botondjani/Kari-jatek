@@ -29,7 +29,7 @@ export interface InputSource {
   rumble?(strong: number, weak: number, ms: number): void;
   /** A játékos színe (pl. a kontroller fénycsíkjához) és neve (a telefon kiírja). */
   setColor?(color: string, name?: string): void;
-  /** Távoli (telefonos) forrásnál: él-e a kapcsolat. */
+  /** Kontrollernél, telefonnál: él-e a kapcsolat. */
   readonly connected?: boolean;
 }
 
