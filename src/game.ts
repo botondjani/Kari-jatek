@@ -3,7 +3,7 @@ import { Crate, CrateBurst, Plane } from './crate';
 import { Debris, LostHat } from './debris';
 import { closestSegSeg, distPointSeg } from './geom';
 import { crossT } from './pointphys';
-import { type InputSource, NO_CONTROLS } from './input';
+import { type Controls, type InputSource, NO_CONTROLS } from './input';
 import { CHAOS, COLORS, coopTime, type Entry, GAMES, type GameKind, goalOf, lavaText, type Settings, TEAM_NAMES } from './lobby';
 import { Arc, Beacon, BOLT, type Bolt, boltEnd, Comet, COMET, drawBoltWarning, drawFireSky, drawHole, drawStormSky, Heli, LEGENDS, Lightning, Meteor } from './legend';
 import { Flag, FLAG_RETURN, Hill, Lava, pickBases } from './modes';
@@ -310,6 +310,13 @@ export class Game {
 
   addScore(team: number, n: number) { this.scores.set(team, (this.scores.get(team) ?? 0) + n); }
 
+  /** Fociban és kosárban nincs kézi célzás: az R2 mellett a jobb karon pihenő ujj ne vigye el a labdát, és ne fordítsa meg a
+   *  játékost, így az R2 ugyanaz, mint a ○. */
+  private controls(src: InputSource): Controls {
+    const c = src.read();
+    return (this.soccer || this.hoops) && !(src instanceof Bot) ? { ...c, aimX: 0, aimY: 0 } : c;
+  }
+
   /** Kezdés és újraéledés: lávában a láva fölé, hógolyócsatában hógolyóval. */
   spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
@@ -490,7 +497,7 @@ export class Game {
       }
       for (const s of this.players) {
         const { src, p } = s, gripped = p.gripping;
-        p.update(this.freeze?.holds(p) ? this.freeze.hop(p, src) : src instanceof Bot && this.chairs?.sits(p) ? NO_CONTROLS : src.read(), this.world, dt);
+        p.update(this.freeze?.holds(p) ? this.freeze.hop(p, src) : src instanceof Bot && this.chairs?.sits(p) ? NO_CONTROLS : this.controls(src), this.world, dt);
         p.assisted = false;
         if (p.alive && p.weapon && !(src instanceof Bot)) this.assist(p);
         if (p.gripping && p.sliding) this.gripFx(p, dt, !gripped);

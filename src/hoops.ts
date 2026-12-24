@@ -1,5 +1,5 @@
 /** Kosárlabda: egy labda, két palánk a pálya két szélén. Aki hozzáér a szabad labdához, felveszi; a lökés gombbal dob
- *  (jobb karral célozva, különben célzássegítéssel a palánk felé), meglökve vagy elgáncsolva elejti. Dobott kosár 1,
+ *  (célzássegítéssel a palánk felé), meglökve vagy elgáncsolva elejti. Dobott kosár 1,
  *  zsákolás (labdával a gyűrűhöz ugrani, és ott megnyomni) 2 pont. Mindig két csapat játszik, és az ellenfél kosarára dob;
  *  a sajátjába dobott labda nem ér pontot. A palánk és a gyűrű tömör: se a labda, se a játékos nem megy át rajta. A Game hívja. */
 import { type Ball, bounceSides, clearShelves, drawBall, drawNext, drawTrail, elsewhere, newBall, pick, pressed, scatter, seg, spinBall } from './ball';
@@ -28,8 +28,8 @@ const SPIN_AFTER = 4, HOLD_SPEED = 0.9, REGRAB = 0.35, RESET = 1.5, STALE = 8;
 const REACH = 1.25;
 /** Kiesett vagy elérhetetlen labda helyett ennyivel jön új. */
 const LOST = 1;
-/** Dobás: kézi célzásnál ekkora sebességgel; célzássegítés eddig a távolságig. */
-const THROW_V = 13, ASSIST = 13;
+/** Célzássegítés eddig a távolságig. */
+const ASSIST = 13;
 /** A célzássegítés hibája (egység a gyűrűnél): alap, távolságonként, futva, ha szorongatják; SHORT: inkább rövid lesz (a hosszú
  *  a palánkról gyakran bepattan). */
 const MISS = { BASE: 0.2, FAR: 0.18, RUN: 1.5, PRESS: 1.5, SHORT: 0.12 };
@@ -369,20 +369,19 @@ export class Hoops {
     }
   }
 
-  /** Dobás (a lökés gomb a labdással): jobb karral célozva, különben a palánk felé (célzássegítés), vagy előre ívben. A
+  /** Dobás (a lökés gomb a labdással): a palánk felé (célzássegítés), vagy előre ívben. A
    *  gyűrűhöz közel, a levegőben zsákolás. */
   throw(p: Player) {
     const b = this.ball, g = this.g;
     if (!b || b.holder !== p || this.dunk) return;
-    if (!p.grounded && !p.aiming && this.tryDunk(p)) return;
+    if (!p.grounded && this.tryDunk(p)) return;
     // A feje fölül engedi el (ha oda felfér)
     const rx = p.x + p.facing * 0.12, ry = p.y - p.height - 0.24;
     [b.x, b.y] = this.wall(p.x, p.y - 0.5, rx, ry - BALL_R) ? [p.x, p.y - 0.6] : [rx, ry];
     let vx: number, vy: number;
     const t = this.target(p), far = t ? Math.abs(t.x - b.x) : 0;
     const arc = t && far < ASSIST ? this.arc(b, t) ?? lob(t.x - b.x, t.y - 0.1 - b.y, 60) : null;
-    if (p.aiming) { const d = Math.hypot(p.aimX, p.aimY) || 1; vx = (p.aimX / d) * THROW_V; vy = (p.aimY / d) * THROW_V; }
-    else if (arc) {
+    if (arc) {
       // Hiba: az erő (és így a hossz) szóródik
       const miss = MISS.BASE + MISS.FAR * far + (Math.abs(p.vx) > 2 ? MISS.RUN : 0) + (pressed(g, p) ? MISS.PRESS : 0);
       const f = 1 + ((scatter() - MISS.SHORT) * miss) / (2 * Math.max(1.5, far));

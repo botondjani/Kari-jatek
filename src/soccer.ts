@@ -1,5 +1,5 @@
 /** Foci: egy labda, két kapu a pálya két szélén, mindig két csapat. A labda a játékosokról lepattan (futva vezetni,
- *  fejjel ütni lehet), a lökés gombbal rúgni (jobb karral célozva, különben az ellenfél kapuja felé). Gól 1 pont.
+ *  fejjel ütni lehet), a lökés gombbal rúgni (az ellenfél kapuja felé). Gól 1 pont.
  *  A Game hívja. */
 import type { Game } from './game';
 import { type Ball, bodyHit, bounceSides, clearShelves, drawBall, drawNext, drawTrail, elsewhere, newBall, pick, pressed, scatter, seg, spinBall } from './ball';
@@ -289,7 +289,7 @@ export class Soccer {
   /** Tömör vonal van-e közvetlenül a labda fölött (akkor nem ugorhat ki felfelé). */
   private roofed(b: Vec) { return [...this.g.world.segs, ...this.segs.segs].some((s) => s.kind === 'solid' && crossT(b.x, b.y, b.x, b.y - 0.3 - BALL_R, s.ax, s.ay, s.bx, s.by) !== null); }
 
-  /** Rúgás (a lökés gomb): ha elég közel van a labda; jobb karral célozva, különben az ellenfél kapuja felé (ha arra néz),
+  /** Rúgás (a lökés gomb): ha elég közel van a labda; az ellenfél kapuja felé (ha arra néz),
    *  vagy előre ívben. true, ha rúgott (akkor nem lök). */
   kick(p: Player): boolean {
     const b = this.ball, g = this.g;
