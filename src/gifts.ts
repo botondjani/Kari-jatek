@@ -533,8 +533,8 @@ function drawSleigh(ctx: CanvasRenderingContext2D, ps: Pass, s: number, time: nu
   deer(1.5, 0, false); deer(2.5, 1.7, true);
   ctx.scale(1 / s, 1 / s);
   ps.plan.slice(0, 2).forEach((q, i) => drawGift(ctx, { kind: q.kind, look: i, a: 0, landed: 0, carrier: null, sky: true }, (-0.5 + i * 0.3) * s, -0.04 * s, (i - 0.5) * 0.25, s, time, 0.34));
-  drawFigure(ctx, 0.2 * s, 0.12 * s, s * 0.85, '#ffffff', { ...IDLE, sit: true, sitKind: 3, facing: 1, t: time }, 1, true);
-  drawHat(ctx, 0.2 * s, -0.63 * s, 0.1 * s, 1);
+  drawFigure(ctx, 0.2 * s, 0.12 * s, s * 0.85, '#ffffff', { ...IDLE, sit: true, sitKind: 3, facing: 1, t: time, noHat: true }, 1, true);
+  drawHat(ctx, 0.15 * s, -0.55 * s, 0.1 * s, 1);
   ctx.scale(s, s);
   // Szán: ívelt, magas hátú test, felkunkorodó korcsolyatalp
   ctx.beginPath(); ctx.moveTo(-0.82, -0.42); ctx.bezierCurveTo(-0.85, -0.05, -0.7, 0.16, -0.35, 0.16); ctx.lineTo(0.3, 0.16); ctx.bezierCurveTo(0.6, 0.14, 0.5, -0.12, 0.7, -0.24); ctx.bezierCurveTo(0.46, -0.24, 0.42, -0.05, 0.2, -0.05); ctx.lineTo(-0.3, -0.05); ctx.bezierCurveTo(-0.55, -0.07, -0.6, -0.3, -0.82, -0.42); ctx.closePath();

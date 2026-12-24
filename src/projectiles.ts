@@ -465,8 +465,15 @@ export class Blast implements Effect {
 
 export class FloatText implements Effect {
   private age = 0;
-  constructor(private text: string, private x: number, private y: number, private color: string) {}
-  update(dt: number) { return (this.age += dt) < 1.2; }
+  constructor(private text: string, readonly x: number, public y: number, private color: string) {}
+  /** Most jelent meg. */
+  fresh = true;
+  update(dt: number) { this.fresh = !this.age; return (this.age += dt) < 1.2; }
+  /** Ha takarná a másikat, fölé kerül. */
+  above(o: FloatText) {
+    const half = 0.1 * (this.text.length + o.text.length), y = o.y - o.age * 0.6;
+    if (Math.abs(this.x - o.x) < half && Math.abs(this.y - y) < 0.4) this.y = y - 0.42;
+  }
   draw(ctx: CanvasRenderingContext2D, s: number) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, (1.2 - this.age) * 3);

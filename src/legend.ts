@@ -345,7 +345,7 @@ export class Arc {
 export function drawStormSky(ctx: CanvasRenderingContext2D, s: number, time: number, k: number) {
   const W = ctx.canvas.width / s, H = ctx.canvas.height / s, n = Math.ceil(W / 1.7);
   ctx.save();
-  ctx.globalAlpha = 0.3 * k; ctx.fillStyle = '#0a1430'; ctx.fillRect(0, 0, W * s, H * s);
+  ctx.globalAlpha = 0.3 * k; ctx.fillStyle = '#0a1430'; ctx.fillRect(-W * s, -H * s, 3 * W * s, 3 * H * s);   // a kép szélén túl is (visszajátszás)
   ctx.globalAlpha = 0.4 * k; ctx.strokeStyle = '#8fb4e8'; ctx.lineWidth = Math.max(1, 0.02 * s);
   ctx.beginPath();
   for (let i = 0; i < 46; i++) {
@@ -367,7 +367,7 @@ export function drawFireSky(ctx: CanvasRenderingContext2D, s: number, time: numb
   ctx.save();
   const g = ctx.createLinearGradient(0, 0, 0, H * s);
   g.addColorStop(0, 'rgba(255, 80, 20, 0.5)'); g.addColorStop(0.45, 'rgba(180, 30, 10, 0.22)'); g.addColorStop(1, 'rgba(120, 10, 0, 0.1)');
-  ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(time * 7)); ctx.fillStyle = g; ctx.fillRect(0, 0, W * s, H * s);
+  ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(time * 7)); ctx.fillStyle = g; ctx.fillRect(-W * s, -H * s, 3 * W * s, 3 * H * s);
   ctx.globalAlpha = 0.45 * k; ctx.strokeStyle = '#ffb070'; ctx.lineWidth = Math.max(1, 0.03 * s); ctx.lineCap = 'round';
   ctx.beginPath();
   for (let i = 0; i < 12; i++) {

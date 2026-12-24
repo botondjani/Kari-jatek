@@ -578,6 +578,14 @@ export class Game {
     for (const d of this.debris) d.update(this.world, dt);
     this.debris = this.debris.filter((d) => !d.dead);
     this.effects = this.effects.filter((e) => e.update(dt));
+    // A felugró felirat a nagy fej fölé kerül, az egyszerre, egy helyen felugrók pedig egymás fölé
+    const texts = this.effects.filter((e) => e instanceof FloatText);
+    texts.forEach((t, i) => {
+      if (!t.fresh) return;
+      const s = this.players.find(({ p }) => Math.abs(t.x - p.x) < 0.35 && t.y < p.y - 1.1 && t.y > p.y - 1.9);
+      if (s) t.y -= 1.6 * faceUp(s.p.face);
+      for (const o of texts.slice(0, i).reverse()) t.above(o);
+    });
   }
 
   /** Falba kapaszkodás: szikra a kéznél (annál több, minél gyorsabban csúszik), por a talpnál. */
@@ -1903,12 +1911,13 @@ export class Game {
     const W = ctx.canvas.width, H = ctx.canvas.height, l = z[0] * ppu, r = z[1] * ppu;
     ctx.save();
     ctx.fillStyle = 'rgba(255, 40, 40, 0.16)';
-    ctx.fillRect(0, 0, l, H);
-    ctx.fillRect(r, 0, W - r, H);
+    // (a kép szélén túl is, mert a visszajátszás kamerája kilóghat)
+    ctx.fillRect(-W, -H, W + l, 3 * H);
+    ctx.fillRect(r, -H, 2 * W - r, 3 * H);
     strokeStyle(ctx, '#ff3030', ppu * 0.6, 0.6 + 0.4 * Math.sin(this.time * 8));
     ctx.beginPath();
-    if (l > 0) { ctx.moveTo(l, 0); ctx.lineTo(l, H); }
-    if (r < W) { ctx.moveTo(r, 0); ctx.lineTo(r, H); }
+    if (l > 0) { ctx.moveTo(l, -H); ctx.lineTo(l, 2 * H); }
+    if (r < W) { ctx.moveTo(r, -H); ctx.lineTo(r, 2 * H); }
     ctx.stroke();
     ctx.restore();
   }

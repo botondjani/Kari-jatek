@@ -11,14 +11,20 @@ export function drawHat(ctx: CanvasRenderingContext2D, hx: number, hy: number, r
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#e8262b';
   ctx.beginPath();
-  ctx.moveTo(1.05, -0.5);
-  ctx.quadraticCurveTo(0.9, -1.7, 0.1, -2);
-  ctx.quadraticCurveTo(-0.7, -2.2, -1.35, -1.25);
-  ctx.quadraticCurveTo(-0.5, -1.35, -1.05, -0.5);
+  ctx.moveTo(1.02, -0.45);
+  ctx.bezierCurveTo(1.05, -1.5, 0.45, -2.15, -0.25, -2.1);
+  ctx.bezierCurveTo(-1.05, -2.05, -1.55, -1.55, -1.6, -0.85);
+  ctx.bezierCurveTo(-1.35, -1.3, -1.15, -1.45, -0.85, -1.4);   // a lelógó csücsök alatt
+  ctx.quadraticCurveTo(-1.02, -1.05, -1.02, -0.45);
   ctx.closePath(); ctx.fill();
+  // A visszahajló csücsök redője
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#b3161c'; ctx.lineWidth = 0.13;
+  ctx.beginPath(); ctx.moveTo(-0.85, -1.4); ctx.quadraticCurveTo(-0.5, -1.45, -0.2, -1.7); ctx.stroke();
+  // Íves szőrme a homlokon, bojt
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(-1.02, -0.38); ctx.quadraticCurveTo(0, -0.82, 1.02, -0.38); ctx.stroke();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.ellipse(0, -0.55, 1.2, 0.32, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(-1.35, -1.25, 0.32, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-1.62, -0.72, 0.33, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 

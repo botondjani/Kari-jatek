@@ -512,7 +512,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
   if (face) { ctx.globalAlpha = alpha; top = drawFace(ctx, face, color, top.x, top.y, top.r, pose.facing); }
   if (pose.icy) { ctx.globalAlpha = alpha; iceCrown(ctx, top.x, top.y, top.r, s); }
   else if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, top.x, top.y - top.r - 0.07 * s, 0.13 * s, '#ffd23b'); }
-  else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, top.x, top.y, top.r, pose.facing); }
+  else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; const k = face ? 0.12 : 0; drawHat(ctx, top.x, top.y + 1.5 * k * top.r, top.r * (1 + k), pose.facing); }   // a fényképes fejen szélesebb, és a homlokba húzva
   ctx.restore();
 }
 
@@ -943,10 +943,15 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       break;
     }
     case 'banana':
-      ctx.strokeStyle = ctx.shadowColor = '#ffe14a'; ctx.lineWidth = Math.max(2, 0.08 * s);
-      ctx.beginPath(); ctx.moveTo(X(0, 0.04), Y(0, 0.04));
-      ctx.quadraticCurveTo(X(0.14, 0.11), Y(0.14, 0.11), X(0.27, -0.02), Y(0.27, -0.02)); ctx.stroke();
-      dot(0, 0.04, 0.025, '#6a4a20'); dot(0.27, -0.02, 0.022, '#6a4a20');           // a két vége barna
+      // Középen vastag, a két vége felé elkeskenyedő félhold, barna szárral
+      ctx.fillStyle = ctx.shadowColor = '#ffe14a';
+      ctx.beginPath(); ctx.moveTo(X(-0.02, -0.01), Y(-0.02, -0.01));
+      ctx.quadraticCurveTo(X(0.13, 0.08), Y(0.13, 0.08), X(0.27, -0.07), Y(0.27, -0.07));
+      ctx.lineTo(X(0.3, -0.05), Y(0.3, -0.05));
+      ctx.quadraticCurveTo(X(0.15, 0.24), Y(0.15, 0.24), X(-0.04, 0.03), Y(-0.04, 0.03)); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#d9a920'; ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1, 0.014 * s);
+      ctx.beginPath(); ctx.moveTo(X(0.01, 0.035), Y(0.01, 0.035)); ctx.quadraticCurveTo(X(0.15, 0.155), Y(0.15, 0.155), X(0.265, -0.03), Y(0.265, -0.03)); ctx.stroke();
+      line(0.285, -0.06, 0.31, -0.1, 0.035, '#7a5a24'); dot(-0.03, 0.01, 0.018, '#7a5a24');
       break;
     case 'laser': {
       poly('#6a707c', [-0.02, 0.03], [0.06, 0.03], [0.03, 0.15], [-0.05, 0.14]);   // markolat
@@ -988,9 +993,24 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, kind: WeaponKind, hx: 
       break;
     case 'meteor': case 'storm': case 'hole':
       ctx.fillStyle = ctx.shadowColor = LEGENDS[kind].color; ctx.shadowBlur = 0.3 * s;
-      ctx.beginPath(); ctx.arc(hx, hy, 0.12 * s, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(hx, hy, 0.05 * s, 0, Math.PI * 2); ctx.fill();
+      if (kind === 'meteor') {
+        // Izzó kő, hátrafelé csapó láng
+        poly(LEGENDS.meteor.color, [0.02, -0.13], [-0.13, -0.12], [-0.1, -0.06], [-0.26, -0.03], [-0.13, 0.02], [-0.2, 0.1], [0.02, 0.13]);
+        ctx.shadowBlur = 0;
+        dot(0.03, 0, 0.125, '#ffd27a'); dot(0.035, 0, 0.105, '#8a4a34'); dot(0.07, -0.04, 0.03, '#5a2c20'); dot(0.0, 0.045, 0.022, '#5a2c20'); dot(0.0, -0.05, 0.016, '#5a2c20');
+      } else if (kind === 'storm') {
+        // Villám a gömbben (mindig függőlegesen áll)
+        ctx.globalAlpha *= 0.55; dot(0, 0, 0.14, LEGENDS.storm.color); ctx.globalAlpha /= 0.55;
+        ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.beginPath();
+        for (const [x, y] of [[0.03, -0.13], [-0.07, 0.02], [-0.005, 0.02], [-0.03, 0.13], [0.075, -0.03], [0.01, -0.03]]) ctx.lineTo(hx + x * s, hy + y * s);
+        ctx.closePath(); ctx.fill();
+      } else {
+        // Fekete mag, körülötte örvénylő karok
+        dot(0, 0, 0.13, LEGENDS.hole.color); ctx.shadowBlur = 0; dot(0, 0, 0.085, '#0a0412');
+        ctx.strokeStyle = '#f0dcff'; ctx.lineWidth = Math.max(1, 0.018 * s);
+        const t = performance.now() / 260;
+        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(hx, hy, 0.107 * s, t + i * 2.1, t + i * 2.1 + 1.1); ctx.stroke(); }
+      }
       break;
   }
 }
@@ -1015,7 +1035,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   ctx.save();
   if (a.spawn > 0) {
     // Újraéledés: fénysugár, és a figura fentről lefelé „kirajzolódik”
-    const k = 1 - a.spawn, top = Y - 1.25 * ppu, edge = top + 1.3 * ppu * Math.min(1, k * 1.25);
+    const k = 1 - a.spawn, tall = 1.25 + 1.4 * faceUp(p.face), top = Y - tall * ppu, edge = top + (tall + 0.05) * ppu * Math.min(1, k * 1.25);
     const g = ctx.createLinearGradient(0, Y - 4 * ppu, 0, Y);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, p.color);
     ctx.globalAlpha = 0.35 * a.spawn;
