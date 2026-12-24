@@ -309,12 +309,13 @@ export class Lobby {
     this.dirty = true;
   }
 
-  /** Játékosok lépés: X csatlakozás, ○ kilépés, L1 / R1 másik név, csapatban △ a másik csapatba. */
-  updateJoin() {
+  /** Játékosok lépés: X csatlakozás, ○ kilépés, L1 / R1 másik név, csapatban ◀ ▶ (a ★-nál csak ha starSides) vagy △ a másik csapatba. */
+  updateJoin(starSides: boolean) {
+    const lead = this.leader;
     for (const src of this.sources) {
       const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS;
       this.prev.set(src, c);
-      const entry = this.roster.find((e) => e.src === src);
+      const entry = this.roster.find((e) => e.src === src), to = (x: Controls) => Math.round(x.moveX), side = to(c) === to(p) ? 0 : to(c);
       if (!entry && src.active() && !okOf(p)) {
         // Tele van: az utolsó robot átadja a helyét
         const bot = this.roster.length >= MAX_PLAYERS ? [...this.roster].reverse().find((e) => botOf(e)) : undefined;
@@ -323,6 +324,7 @@ export class Lobby {
       }
       else if (entry && c.back && !p.back) this.leave(entry);
       else if (entry && this.teams && c.drop && !p.drop) this.switchTeam(entry, 1);
+      else if (entry && this.teams && side && !src.id.startsWith('kb') && (src !== lead || starSides)) { if (entry.team + side >= 0 && entry.team + side < this.teamCount) this.switchTeam(entry, side); }
       else if (entry && c.slide && !p.slide) this.become(entry, 1);
       else if (entry && c.taunt && !p.taunt) this.become(entry, -1);
     }
@@ -533,10 +535,10 @@ export class Lobby {
     const lead = this.leader;
     const card = (e: Entry) => (botOf(e)
       ? `<div class="card bot${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}" data-nav data-key="bot${e.slot}" title="Kattints: nehézség">${esc(e.name)} <small>${DIFFS[this.botDiffs.get(botOf(e)!)!]}</small>`
-      : `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}" title="Kattints a név beírásához">`)
+      : `<div class="card${this.shown.has(e.slot) ? '' : ' join'}" data-slot="${e.slot}" style="--c:${e.color}"${this.teams && e.src === lead ? ' data-nav data-key="me"' : ''} title="Kattints a név beírásához">`)
       + (botOf(e) ? '' : this.editing === e.slot
         ? `<input class="nameEdit" maxlength="12" placeholder="${PEOPLE[e.who]}" value="${esc(names[e.who] ?? '')}">`
-        : `${this.teams ? '<button class="swap" title="△: másik csapat">⇄</button> ' : ''}${e.src === lead ? '<span class="lead" title="Ő lépked a menükben">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
+        : `${this.teams ? '<button class="swap" data-ok title="◀ ▶ vagy △: másik csapat">⇄</button> ' : ''}${e.src === lead ? '<span class="lead" title="Ő lépked a menükben">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`)
       + '<button class="kick" title="Kirúgás">×</button></div>';
     $('recall').hidden = !lead;
     $('addBot').hidden = this.roster.length >= MAX_PLAYERS;
@@ -550,7 +552,7 @@ export class Lobby {
     $('teamsMsg').textContent = this.teamsProblem() ?? '';
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = this.roster.length
-      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · △: másik csapat (a robotok kiegyenlítenek)' : ''} · ◀ ▶ és X: lépkedés (★: akinél az irányítás van) · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
+      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · ◀ ▶ vagy △: másik csapat (a robotok kiegyenlítenek)' : ''} · ${this.teams ? '▲ ▼' : '◀ ▶'} és X: lépkedés (★: akinél az irányítás van) · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
       : 'Akit a játék szólít, az nyomjon X-et · L1 / R1: másik név · Enter / kattintás: tovább játékosok nélkül (pl. pályát rajzolni)';
   }
 }

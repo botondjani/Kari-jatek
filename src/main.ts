@@ -319,14 +319,17 @@ const menuAllowed = (s: InputSource) => {
   // A Játékosoknál, aki még nincs bent, annak az X csatlakozás, nem lépkedés
   return (screen === 'lobby' ? lobby.roster.some((e) => e.src === s) : !s.id.startsWith('kb')) || s === l;
 };
+/** Csapatban a ◀ ▶ a saját kártyát viszi a másik csapatba; a ★-nál csak a saját kártyáján és a Tovább gombon állva (máshol lépked). */
+const starSides = () => { const el = navs.lobby!.el; return lobby.teams && (el?.id === 'lobbyStart' || el?.dataset.key === 'me'); };
+const ownSides = (s: InputSource) => screen === 'lobby' && lobby.teams && (s !== lobby.leader || starSides());
 const move = (nav: Nav | undefined, m: MenuPress) => { if (m.dx || m.dy) nav?.move(m.dx, m.dy); };
 
 function step(dt: number) {
-  const star = lobby.driver, m = pad.read(menuAllowed), nav = navs[screen], mine = !star || m.by === star;
+  const star = lobby.driver, m = pad.read(menuAllowed, ownSides), nav = navs[screen], mine = !star || m.by === star;
   if (m.by && (screen !== 'match' || paused || m.start)) lobby.lead(m.by);
   switch (screen) {
     case 'lobby':
-      lobby.updateJoin();
+      lobby.updateJoin(starSides());
       move(nav, m);
       if (m.start) afterPlayers(); else if (m.ok && mine) nav!.activate();   // másnak az első X csak a ★-ot adja át
       return;

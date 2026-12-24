@@ -69,7 +69,7 @@ export class Nav {
     this.ensure();
     const el = this.el;
     if (!el) return;
-    if (el.dataset.adj !== undefined) { el.dispatchEvent(new CustomEvent('adjust', { detail: 1 })); sfx.blip(); } else el.click();
+    if (el.dataset.adj !== undefined) { el.dispatchEvent(new CustomEvent('adjust', { detail: 1 })); sfx.blip(); } else (el.querySelector<HTMLElement>('[data-ok]') ?? el).click();
   }
 }
 
@@ -93,13 +93,16 @@ export class Pad {
 
   reset() { for (const s of this.sources) this.prev.set(s, s.read()); this.dir = ''; }
 
-  read(allowed: (s: InputSource) => boolean): MenuPress {
+  /** own: akinek a ◀ ▶, a ○ és a △ most a saját dolga, nem a menüé (csapatváltás, kilépés a Játékosoknál). */
+  read(allowed: (s: InputSource) => boolean, own: (s: InputSource) => boolean): MenuPress {
     const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, anyStart: false, edit: false, by: null }, now = performance.now();
     let dx = 0, dy = 0;
     if (this.holder && !allowed(this.holder)) this.holder = null;   // aki most nem lépkedhet, az mást se tartson fel
     for (const s of this.sources) {
-      const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
+      let c = s.read();
+      const p = this.prev.get(s) ?? NO_CONTROLS;
       this.prev.set(s, c);
+      if (own(s)) c = { ...c, moveX: 0, back: false, drop: false };
       if (c.start && !p.start) m.anyStart = true;
       if (!allowed(s)) continue;
       const d = dirOf(c), q = dirOf(p), start = c.start && !p.start;

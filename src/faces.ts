@@ -66,6 +66,8 @@ function sprite(f: Face, color: string) {
   x.shadowColor = color; x.shadowBlur = GLOW * unit; x.drawImage(edge, 0, 0);
   x.shadowBlur = 0; x.drawImage(img, pad, pad);
   f.sprites.set(color, c);
+  // Ha a videokártya meccs közben újraindul, a kész képek kiürülnek: ilyenkor a következő képkockán újra elkészül
+  for (const e of ['contextlost', 'contextrestored']) c.addEventListener(e, () => f.sprites.delete(color));
   return c;
 }
 
