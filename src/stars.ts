@@ -3,9 +3,9 @@
 import type { Game } from './game';
 import type { Vec } from './geom';
 import { navFor, segAt, segBelow } from './nav';
-import { modePlay } from './plays';
+import { pickAngle, scene } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
-import { joy } from './player';
+import { joy, type Player } from './player';
 import { strokeStyle } from './render';
 import { sfx } from './sfx';
 
@@ -20,6 +20,8 @@ export class Stars {
   star: (Vec & { gold: boolean; at: number }) | null = null;
   next: (Vec & { at: number }) | null = null;
   private count = 0;
+  /** Ki kapta el az utolsót, és hányadikat egymás után. */
+  private row: { p: Player | null; n: number } = { p: null, n: 0 };
 
   /** A pályagráf már a visszaszámlálás alatt elkészül (az első csillag elérhetőségéhez kell). */
   constructor(private g: Game) { navFor(g.world); }
@@ -41,9 +43,10 @@ export class Stars {
     for (const { p, src } of g.players) {
       if (!p.alive || Math.abs(p.x - s.x) > REACH || s.y < p.y - p.height - REACH || s.y > p.y + REACH) continue;
       const n = s.gold ? 3 : 1;
+      this.row = { p, n: this.row.p === p ? this.row.n + 1 : 1 };
+      this.film(s, p, n);
       g.addScore(p.team, n);
       g.lastScore = { t: g.time, x: s.x, y: s.y };
-      if (s.gold) g.plays.push(modePlay(g, 'gold', s.x, s.y, p));
       this.count++;
       this.star = null;
       p.act(joy(p));
@@ -54,6 +57,22 @@ export class Stars {
       this.plan(WARN);
       break;
     }
+  }
+
+  /** Jelenet a visszajátszáshoz: mitől volt érdekes ez a csillag (a pont előtt hívandó). */
+  private film(s: NonNullable<Stars['star']>, p: Player, n: number) {
+    const g = this.g, others = g.players.map((o) => o.p).filter((q) => q !== p && q.team !== p.team && q.alive), d = (q: Player) => Math.hypot(q.x - s.x, q.y - 0.6 - s.y);
+    const near = others.filter((q) => d(q) < 2.4).sort((a, b) => d(a) - d(b)), pushed = others.find((q) => q.lastHitBy === p && g.time - q.lastHitAt < 2.5 && d(q) < 7);
+    const mine = g.scores.get(p.team) ?? 0, top = Math.max(0, ...others.map((q) => g.scores.get(q.team) ?? 0)), row = this.row.n;
+    const [score, label, victim] = pickAngle([
+      [2.4, 'Csillagfogás'], s.gold && [4, 'Arany csillag'],
+      near.length > 1 && [4.2, 'Tülekedés a csillagért', near[0]], !!near.length && [3.4 + 0.5 * (2.4 - d(near[0])), 'Az orra elől kapta el', near[0]],
+      pushed && [4.1, 'Félrelökte az útból', pushed],
+      !p.grounded && p.jumpKind > 1 && [p.jumpKind === 3 ? 4.1 : p.jumpKind === 2 ? 3.9 : 3.5, p.jumpKind === 3 ? 'Trambulinról kapta el' : p.jumpKind === 2 ? 'Falról rugaszkodott érte' : 'Dupla ugrással'],
+      row > 2 && [row > 3 ? 4.8 : 4.4, row > 3 ? 'Megállíthatatlan' : 'Három egymás után'],
+      mine <= top && mine + n > top && top > 1 && [3.8, 'Átvette a vezetést'], g.time - s.at < 0.8 && [3.6, 'Villámgyors'],
+    ]);
+    scene(g, label, score, s.x, s.y, p, { victim, hold: 0.7, race: true });
   }
 
   /** A következő hely: járható pont fölött, inkább magasan és messze a játékosoktól, a láva fölött,

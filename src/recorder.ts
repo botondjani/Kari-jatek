@@ -12,7 +12,7 @@ const OBJ_PROPS = ['fillStyle', 'strokeStyle', 'shadowColor', 'lineCap', 'lineJo
 const OPS: string[] = [...METHODS, ...NUM_PROPS, ...OBJ_PROPS];
 const NUM0 = METHODS.length, OBJ0 = NUM0 + NUM_PROPS.length;
 const op = (n: string) => OPS.indexOf(n);
-const TEXT = op('fillText'), STROKED = op('strokeText'), DASH = op('setLineDash'), IMAGE = op('drawImage'), ROTATE = op('rotate'), ARC = op('arc'), ELLIPSE = op('ellipse'), BLUR = op('shadowBlur'), TRANSLATE = op('translate');
+const TEXT = op('fillText'), STROKED = op('strokeText'), DASH = op('setLineDash'), IMAGE = op('drawImage'), ROTATE = op('rotate'), ARC = op('arc'), ELLIPSE = op('ellipse'), BLUR = op('shadowBlur'), SCALE = op('scale'), TRANSLATE = op('translate');
 
 /** Egy képkocka: utasítások (kód, számok száma), számok, objektumok; a részek (figurák, effektek) kezdete a párosításhoz. */
 export class Frame {
@@ -106,7 +106,8 @@ export function playFrame(ctx: Ctx, a: Frame, b: Frame, k: number, zoom: number)
         const dv = B[n + d] - v;
         // A körbeforduló szögek sem úsznak át
         const angle = code === ROTATE || (code === ARC && z > 2) || (code === ELLIPSE && z > 3);
-        args[z] = Math.abs(dv) > (angle ? 2 : JUMP) ? v : v + dv * k;
+        // (a tükrözés sem: a megforduló fej különben csíkká lapulna)
+        args[z] = Math.abs(dv) > (angle ? 2 : JUMP) || (code === SCALE && v * (v + dv) < 0) ? v : v + dv * k;
       }
       if (code >= NUM0) { c[OPS[code]] = code === BLUR ? args[0] * zoom : args[0]; continue; }
       if (code === TEXT || code === STROKED || code === IMAGE) c[OPS[code]](a.objs[o++], ...args);

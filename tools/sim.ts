@@ -26,7 +26,7 @@ for (const name of levels) {
     const settings: Settings = { mode: new Set(teams).size < teams.length ? 'team' : 'ffa', game, lives: +(args.lives ?? 3), time: +(args.time ?? 5), lava: +(args.lava ?? -1), ff: args.ff !== '0', chaos: (args.chaos ? args.chaos.split(',') : []) as Settings['chaos'], goals: args.goal ? { [game]: +args.goal } : {}, diff: (args.diff ?? 'normal') as Settings['diff'] };
     // Együttműködős játékban a gépi játékosok a célért vannak (nem a ládákért futkosnak)
     const bots = teams.map((_, i) => new Bot('b' + i, 0.3 + Math.random() * 0.6, !GAMES[game].coop));
-    const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
+    const roster: Entry[] = bots.map((b, i) => ({ src: b, slot: i, who: -1, team: teams[i], name: `${i + 1}. játékos`, color: COLORS[i] }));
     const g = new Game(world, settings, roster);
     bots.forEach((b) => b.attach(g));
     const born = new Map(g.players.map((s) => [s.p, 0]));

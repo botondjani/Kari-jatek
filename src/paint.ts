@@ -7,7 +7,7 @@ import type { Player } from './player';
 import { navFor, segAt } from './nav';
 import { crossT } from './pointphys';
 import { clear } from './bot';
-import { modePlay } from './plays';
+import { pickAngle, scene } from './plays';
 import { FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 
@@ -29,7 +29,7 @@ export class Paint {
   private heldAt = 0;
   /** Akitől kiesett (meglökték), és meddig nem veheti vissza. */
   private dropped: { p: Player; until: number } | null = null;
-  flying: { x: number; y: number; vx: number; vy: number; by: Player } | null = null;
+  flying: { x: number; y: number; x0: number; y0: number; vx: number; vy: number; by: Player } | null = null;
   private bombAt = BOMB_FIRST;
   private count = new Map<number, number>();
 
@@ -83,7 +83,8 @@ export class Paint {
     if (this.carrier !== p) return;
     let ax = p.aiming ? p.aimX : p.facing, ay = p.aiming ? p.aimY : -0.75;
     const m = Math.hypot(ax, ay); ax /= m; ay /= m;
-    this.flying = { ...this.hold(p), vx: ax * THROW.V + p.vx * 0.3, vy: ay * THROW.V, by: p };
+    const at = this.hold(p);
+    this.flying = { ...at, x0: at.x, y0: at.y, vx: ax * THROW.V + p.vx * 0.3, vy: ay * THROW.V, by: p };
     this.carrier = null; p.carry = null;
     const r = Math.random();
     p.act(r < 0.35 ? 'shoot' : r < 0.65 ? 'back' : !p.grounded && r < 0.85 ? 'salto' : 'twirl');
@@ -120,14 +121,17 @@ export class Paint {
   private fly(dt: number) {
     const g = this.g, f = this.flying;
     if (!f) return;
-    const hit = this.hop(f, dt) || g.players.some(({ p }) => p !== f.by && p.alive && Math.abs(p.x - f.x) < 0.45 && f.y > p.y - p.height && f.y < p.y);
+    const wall = this.hop(f, dt), face = g.players.find(({ p }) => p !== f.by && p.alive && Math.abs(p.x - f.x) < 0.45 && f.y > p.y - p.height && f.y < p.y)?.p, hit = wall || face;
     if (!hit) {
       if (f.x < -1 || f.x > g.world.W + 1 || f.y > g.world.H + 1) { this.flying = null; this.bombAt = g.time + BOMB_GAP / 2; }
       return;
     }
     const n = this.paintAround(f.x, f.y, BOMB_R, f.by, null), c = f.by.color;
     g.effects.push(new Sparks(f.x, f.y, c, 70, 13, 0.7), new Sparks(f.x, f.y, '#ffffff', 14, 7, 0.4), new Ring(f.x, f.y, c), new FloatText(`+${n}`, f.x, f.y - 1.2, c));
-    g.plays.push(modePlay(g, 'paint', f.x, f.y, f.by, n * 0.08, f));
+    const [score, label, victim, funny] = pickAngle([
+      [3.4 + n * 0.04, 'Festékbomba'], face && [4.4, 'Fejbe festette', face, true], Math.hypot(f.x - f.x0, f.y - f.y0) > 6 && [4.2, 'Távoli festékbomba'], n > 19 && [4.2, 'Óriásfolt'],
+    ]);
+    scene(g, label, score, f.x, f.y, f.by, { victim, funny, via: f, hold: 0.4 });
     g.addShake(0.35);
     sfx.slam(this.pan(f.x), true);
     g.slotOf(f.by).src.rumble?.(0.7, 0.7, 250);

@@ -706,7 +706,7 @@ export class Game {
       if (n >= 2) sfx.streak(n, this.pan(k.x));
     }
     if (this.kind !== 'practice') {
-      const play = boom ? modePlay(this, 'potato', p.x, p.y - 0.8, p, 0.8 * this.players.filter((q) => q.p !== p && q.p.alive && Math.hypot(q.p.x - p.x, q.p.y - p.y) < 2.5).length) : killPlay(this, ev);
+      const play = boom ? this.potato!.play(p) : killPlay(this, ev);
       // Labdás, csillagos, festős játékban a gól az igazi jelenet: kiütés csak akkor kerül be, ha nagyon látványos
       if (!boom && GAMES[this.kind].skill) play.score *= play.funny ? 0.9 : 0.55;
       this.plays.push(play);

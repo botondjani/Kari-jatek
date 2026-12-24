@@ -4,7 +4,7 @@
 import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
-import { scene } from './plays';
+import { pickAngle, scene } from './plays';
 import { Dust, FloatText, Sparks } from './projectiles';
 import { strokeStyle } from './render';
 import { sfx } from './sfx';
@@ -74,10 +74,13 @@ export class Chairs {
       // Ha valaki mellette ólálkodik, hamar arrébb szökik
       if (g.players.some(({ p }) => p.alive && Math.hypot(p.x - s.x, p.y - s.y) < 1.1)) s.moveAt = Math.min(s.moveAt, g.time + 0.45);
       if (g.time < s.moveAt) continue;
+      // Jelenet: valaki épp odaért volna
+      const chaser = g.players.map((q) => q.p).find((q) => q.alive && Math.abs(q.y - s.y) < 0.5 && Math.abs(q.x - s.x) < 1.3 && (s.x - q.x) * q.vx > 1.5);
       const from = { x: s.x, y: s.y }, to = this.place(this.seats.filter((o) => o !== s), s), d = Math.hypot(to.x - s.x, to.y - s.y);
       s.f = Math.sign(to.x - s.x) || s.f; s.x = to.x; s.y = to.y;
       s.hop = { ...from, t: 0, dur: 0.32 + 0.045 * d, h: 0.7 + 0.12 * d + Math.max(0, from.y - to.y) * 0.1 };
       s.moveAt = g.time + 1.6 + Math.random() * 2.2;
+      if (chaser && d > 2) scene(g, s.kind === 'toilet' ? 'Elszökött előle a vécé' : 'Elszökött előle a szék', 3.3, from.x, from.y - 0.5, chaser, { hold: 0.8, funny: true });
       sfx.chairHop(this.pan(from.x));
     }
   }
@@ -141,8 +144,10 @@ export class Chairs {
     if (this.phase === 'done') {
       if (g.time - this.since > REST) {
         // Újra szól a zene: a székek kidobják magukból, aki bennük maradt
-        for (const s of this.seats) if (s.p) { const p = s.p; p.sitting = false; p.vy = -10; p.vx = -s.f * 2.5; p.grounded = false; p.act(Math.random() < 0.5 ? 'salto' : 'cheer'); sfx.spring(pan(s.x)); }
+        const up = this.seats.filter((s) => s.p), flung = up.find((s) => s.kind === 'throne' || s.kind === 'toilet') ?? up[0];
+        for (const s of up) { const p = s.p!; p.sitting = false; p.vy = -10; p.vx = -s.f * 2.5; p.grounded = false; p.act(Math.random() < 0.5 ? 'salto' : 'cheer'); sfx.spring(pan(s.x)); }
         for (const s of this.seats) g.effects.push(new Dust(s.x, s.y - 0.1, 6, 2));
+        if (flung) scene(g, flung.kind === 'throne' ? 'Lerepült a trónról' : flung.kind === 'toilet' ? 'Kilőtte a vécé' : 'Kidobta a szék', flung.kind === 'throne' || flung.kind === 'toilet' ? 3.7 : 3.3, flung.x, flung.y - 0.6, flung.p, { hold: 1, funny: true });
         this.fill(); this.go('music'); this.until = g.time + this.length();
       }
       return;
@@ -156,9 +161,15 @@ export class Chairs {
       s.p = p; s.at = g.time;
       // Jelenet: kitúrt valakit a helyéről; megszerezte a trónust; valaki orra elől ült le
       const rival = g.players.map((q) => q.p).find((q) => q !== p && q.alive && !this.sits(q) && Math.hypot(q.x - s.x, q.y - s.y) < 1.4), l = s.lost, at = [s.x, s.y - 0.5] as const;
-      if (l && l.p !== p && g.time - l.t < 3.5) scene(g, l.by === p ? 'Kitúrta a helyéről' : 'Lecsapott a megüresedett székre', l.by === p ? 4 : 4.2, ...at, p, { victim: l.p, hold: 0.6 });
-      else if (rival) scene(g, 'Az orra elől ült le', 3.6 + 0.7 * (1.4 - Math.hypot(rival.x - s.x, rival.y - s.y)) + (this.seats.every((o) => o.p || o === s) ? 0.6 : 0), ...at, p, { victim: rival, hold: 0.6 });
-      else if (s.kind === 'throne') scene(g, 'Trónfoglalás', 3.8, ...at, p, { hold: 0.8 });
+      const last = this.seats.every((o) => o.p), gone = g.time - this.since, lost = l && l.p !== p && g.time - l.t < 3.5 ? l : undefined;
+      const [score, label, victim, funny] = pickAngle([
+        [2.2, 'Leült'], lost && (lost.by === p ? [4, 'Kitúrta a helyéről', lost.p] : [4.2, 'Lecsapott a megüresedett székre', lost.p]),
+        rival && [3.6 + 0.7 * (1.4 - Math.hypot(rival.x - s.x, rival.y - s.y)) + (last ? 0.5 : 0), last ? 'Az orra elől ült az utolsóra' : 'Az orra elől ült le', rival],
+        s.kind === 'throne' && [3.8, 'Trónfoglalás'], s.kind === 'toilet' && last && [4, 'A vécé is megteszi', undefined, true],
+        p.landed > 13 && [4, 'Fentről huppant bele'], LIMIT - gone < 1.2 && [4.4, 'Az utolsó pillanatban'], gone < 1 && [3.5, 'Villámgyors reflex'],
+        last && [3.4, 'Övé az utolsó szék'],
+      ]);
+      scene(g, label, score, ...at, p, { victim, funny, hold: 0.7, race: true });
       s.lost = null;
       p.sitting = true; p.invuln = 0; p.dance = 0; p.stopAct();
       p.facing = s.f; p.sitKind = s.kind === 'throne' ? 3 : s.kind === 'toilet' ? 2 : s.kind === 'arm' ? 1 : Math.random() < 0.5 ? 0 : 1;

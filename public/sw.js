@@ -11,7 +11,7 @@ self.addEventListener('install', (e) => {
     const assets = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map((m) => './' + m[1]);
     // A zenék is (a lejátszó darabokban kéri őket, azokat menet közben nem lehet eltárolni)
     const music = ['lobby', 'match1', 'match2', 'finale', 'ceremony', 'victory'].map((n) => `./music/${n}.ogg`);
-    await cache.addAll([...assets, ...music, './manifest.webmanifest', './icon-192.png', './icon-512.png']);
+    await cache.addAll([...assets, ...music, './manifest.webmanifest', './fejek.bin', './icon-192.png', './icon-512.png']);
     await self.skipWaiting();
   })());
 });

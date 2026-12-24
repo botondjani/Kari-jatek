@@ -83,8 +83,8 @@ export class Replay {
   /** Ennyiszeres sebességgel megy az ütések közt. */
   private pace = 1;
 
-  /** Székfoglaló, Ajándékgyűjtés, Fagyos fogócska: itt nem a kiütések érdekesek (plays.ts, scene). */
-  private get calm() { const g = this.game; return !!(g?.chairs || g?.gifts || g?.freeze); }
+  /** Itt nem a kiütések érdekesek, hanem a játék saját jelenetei (plays.ts, scene), és azok legyenek mind különbözők. */
+  private get calm() { const g = this.game; return !!(g?.chairs || g?.gifts || g?.freeze || g?.stars || g?.potato || g?.paint); }
   get playing() { return this.at >= 0; }
   get clip(): Clip | null { return this.clips[this.at] ?? null; }
 
@@ -122,7 +122,7 @@ export class Replay {
       // A nem verekedős játékokban nincs sorozat: csak ami tényleg egybefolyik, az egy jelenet
       const calm = this.calm, first = p.moments[0].t, near = this.pending.find((q) => {
         const end = Math.max(...q.map((o) => o.end)), same = p.who && q.some((o) => o.who?.name === p.who!.name);
-        return first - end < (calm ? 0.9 : same ? STREAK : JOIN) && p.end - Math.min(...q.map((o) => o.moments[0].t)) < (calm ? 5 : SPAN);
+        return first - end < (calm ? 0.4 : same ? STREAK : JOIN) && p.end - Math.min(...q.map((o) => o.moments[0].t)) < (calm ? 4 : SPAN);
       });
       if (near) near.push(p); else this.pending.push([p]);
     }
@@ -327,6 +327,17 @@ export class Replay {
       const k = smooth((d - 0.6) / 0.5), q = d < 0 ? [mix(b[0], spot[0], 0.2), mix(b[1], spot[1], 0.2)] : spot;
       x = mix(q[0], a[0], m.by ? k : 0); y = mix(q[1], a[1], m.by ? k : 0);
       z = mix(1.7, 2.6, near);
+    } else if (m.kind === 'race') {
+      // Versenyfutás: a cél és a futók együtt, ahogy közelednek, úgy szorul a kép; utána a győztes, majd vele együtt a lemaradt is
+      const run = [a, spot, ...(b !== a && Math.hypot(b[0] - m.x, b[1] - m.y) < 7 ? [b] : [])], end = [a, ...(b !== a && far < 4 ? [b] : [])];
+      // A legalsó láb is a felirat fölött, a legfelső fej is a sáv alatt legyen
+      const frame = (ps: [number, number][], max: number) => {
+        const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys);
+        const k = Math.max(1.15, Math.min(max, w.W / (x1 - x0 + 5), (w.H * 0.6) / (y1 - Math.min(...ys) + 1.6)));
+        return [(x0 + x1) / 2, y1 - (0.25 * w.H) / k, k];
+      };
+      const p = frame(run, 3), q = frame(end, 2.7), k = smooth((d - 0.25) / 0.5);
+      x = mix(p[0], q[0], k); y = mix(p[1], q[1], k); z = mix(p[2], q[2], k); heads = false;
     } else if (m.kind === 'spot') {
       // Csapás, csúszás, kiesés: csak az áldozat számít
       [x, y] = b; z = mix(mix(1.8, 2.7, near), m.by ? 2 : 1.5, after);
@@ -350,9 +361,9 @@ export class Replay {
     }
     const dir = Math.sign(b[0] - a[0]) || 1;
     const roll = 0.045 * dir * near * (1 - after);
-    // A kép széle ne lógjon túl a pályán; fent lehet (a mozivászon-sáv ne vágja le a fejeket), és alul is, hogy a szereplők a felirat fölé kerüljenek
+    // A kép széle ne lógjon túl nagyon a pályán; oldalt egy kicsit lehet (a szélén álló se a sarokba szoruljon), fent is (a mozivászon-sáv ne vágja le a fejeket), és alul is, hogy a szereplők a felirat fölé kerüljenek
     const hw = w.W / 2 / z, hh = w.H / 2 / z;
-    x = Math.max(hw, Math.min(w.W - hw, x)); y = Math.max(hh * 0.5, Math.min(w.H - hh * 0.6, y + hh * 0.2));
+    x = Math.max(hw * 0.6, Math.min(w.W - hw * 0.6, x)); y = Math.max(hh * 0.5, Math.min(w.H - hh * 0.6, y + hh * 0.2));
     // Akik a képen vannak, azoknak a feje is látszódjon (a felső sáv alatt), hacsak nem kellene nagyon elfordulni értük; a rugó
     // lemaradása miatt az ugrás tetejével előre számol
     if (heads) for (const [key, q] of [[m.by, a], [m.on, b]] as const) {

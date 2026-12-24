@@ -46,6 +46,8 @@ export interface Pose {
   noHat?: boolean;
   /** Kinek a fényképe a feje, ha van (faces.ts). */
   face?: string;
+  /** Fejen pörög: a fényképes fej magasabb, ennyivel feljebb kell emelni, hogy ne a talajba lógjon. */
+  raise?: boolean;
   /** Pörgés a test közepe körül (szaltó, forgó kardcsapás, hátralökött bukfenc), radián, óramutató szerint. */
   spin?: number;
   /** Találat: hol érte (0 láb, 1 törzs, 2 fej), merre löki, és mennyire tart még (0..1). */
@@ -271,6 +273,7 @@ export function figureParts(p: Pose): Parts {
 
   // Karok: kézpont-célok, a könyök hátra hajlik
   let hand: V = sh;
+  const big = faceUp(p.face) > 0;
   [1, -1].forEach((sgn, i) => {
     const ph = p.phase + i * Math.PI;
     let h = { x: sh.x + sgn * 0.07 + f * 0.02 + Math.sin(p.t * 1.3 + i) * 0.01, y: sh.y + 0.35 };
@@ -392,6 +395,8 @@ export function figureParts(p: Pose): Parts {
         : i ? { x: sh.x + f * (-0.3 + 0.12 * slam), y: sh.y + 0.02 + 0.22 * slam - 0.3 * Math.min(1, hang * 4) } : h;   // zsákolásnál a szabad kéz egyensúlyoz, lecsapáskor lelendül, lógva kitárja
       h = mixV(h, t, act.w);
     }
+    // A magasba emelt kar a fényképes fej mellett látszódjon, ne mögötte
+    if (big && h.y < sh.y && act?.kind !== 'sulk') h = mixV(h, { x: sh.x + (Math.abs(h.x - sh.x) > 0.13 ? Math.sign(h.x - sh.x) : sgn) * 0.29, y: Math.max(h.y, sh.y - 0.24) }, Math.min(1, (sh.y - h.y) / 0.15));
     if (p.sit && p.push < 0.05) h = sk === 1 ? { x: head.x - f * (0.09 + i * 0.03), y: head.y + 0.03 } : sk === 2 && !i ? { x: head.x + f * 0.06, y: head.y + hr } : sk === 3 && !i ? { x: sh.x + f * (0.2 + 0.05 * Math.sin(p.t * 7)), y: sh.y - 0.28 } : { x: hip.x + f * (i ? 0.17 : 0.24), y: hip.y - 0.05 };
     if (dig !== undefined) h = add(sh, f * (0.05 + 0.08 * Math.sin(dig * 23 + i * 2)), 0.3);
     if (p.rub) h = { x: sh.x + f * 0.31, y: sh.y + 0.08 + 0.13 * Math.sin(p.t * 26 + i * Math.PI) };
@@ -479,10 +484,11 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
     // A csípő körül dől, és közben a csípő lesüllyed, hogy a test a talajon feküdjön
     ctx.translate(x, y - hipAt(pose.tilt) * s); ctx.rotate(pose.tilt); ctx.translate(-x, -(y - HIP * s));
   }
+  const face = glow && !robot ? faceOf(pose.face) : null;
+  if (pose.raise && face) ctx.translate(0, -0.25 * (1 - Math.cos(pose.spin ?? 0)) * s);
   if (pose.spin) spinAbout(ctx, x, y, s, pose.spin);
   // A sapka, korona köre: a pálcikafej, vagy a fényképes fej teteje
   let top = { x: x + head.x * s, y: y + head.y * s, r: head.r * s };
-  const face = glow && !robot ? faceOf(pose.face) : null;
   for (const isBack of [true, false]) {
     strokeStyle(ctx, color, s, alpha * (isBack ? 0.55 : 1));
     if (!glow) ctx.shadowBlur = 0;
@@ -862,7 +868,7 @@ export function poseOf(p: Player): Pose {
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
     dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo || p.danceKind === POINT ? p.facing : 1 } : undefined,
-    stand: a.stand, idle: idleOf(a), crown: p.crown && p.dig === null, icy: p.icy, noHat: !p.hat, face: p.face,
+    stand: a.stand, idle: idleOf(a), crown: p.crown && p.dig === null, icy: p.icy, noHat: !p.hat, face: p.face, raise: p.danceKind === 6 && !p.doing && !a.kind && a.tumble <= 0,
     spin: a.spin, tuck: a.tuck, flail: a.flail,
     hit: a.hurt > 0 && p.hitH !== null ? { zone: p.hitH < LEG ? 0 : p.hitH < HEAD ? 1 : 2, dir: p.hitDir, k: Math.min(1, a.hurt * 1.3) } : undefined,
     leap: a.leap < 3 && a.leapT < a.leapDur ? { kind: a.leap, k: leapK(a) } : undefined,

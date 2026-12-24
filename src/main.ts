@@ -14,7 +14,7 @@ import { PhoneHost } from './phonehost';
 import { Podium } from './podium';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
-import { hasFaces, isFaces, loadFaces, toggleFaces } from './faces';
+import { faceUp, hasFaces, isFaces, toggleFaces, unlockFaces } from './faces';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
 import { isHighlights, Replay, toggleHighlights } from './replay';
 import { World } from './world';
@@ -221,7 +221,7 @@ function drawDancers() {
   cv.hidden = !dancers.length;
   if (cv.hidden) return;
   // Egy-két figura a táblázattal egymagas, többen kisebbek (hogy mellé férjenek)
-  const vh = dancers.length > 2 ? 24 : 32, H = Math.round((innerHeight * vh * devicePixelRatio) / 100), s = H * 0.52, gap = s * 1.02, W = Math.round(gap * dancers.length + s * 0.3), t = performance.now() / 1000 - dancedAt, c = cv.getContext('2d')!;
+  const vh = dancers.length > 2 ? 24 : 32, H = Math.round((innerHeight * vh * devicePixelRatio) / 100), s = H * (dancers.some((d) => faceUp(d.name)) ? 0.42 : 0.52), gap = s * 1.02, W = Math.round(gap * dancers.length + s * 0.3), t = performance.now() / 1000 - dancedAt, c = cv.getContext('2d')!;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.height = `${vh}vh`; }
   c.clearRect(0, 0, W, H);
   dancers.forEach((d, i) => {
@@ -409,15 +409,20 @@ const xmasBtn = document.getElementById('xmas')!, title = $('hello');
 const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
 updateXmas();
 xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
-// Saját fejek: a fájlt egyszer kell betölteni (egérrel, vagy a lapra húzva)
-const facesBtn = $('faces'), facesFile = $('facesFile') as HTMLInputElement;
-const updateFaces = () => { facesBtn.textContent = isFaces() ? 'Be' : hasFaces() ? 'Ki' : 'Betöltés…'; };
+// Fejek: a kulcs a cím végén jön (#…), vagy a gombra kattintva írható be; egyszer kell, utána a böngésző megjegyzi
+const facesBtn = $('faces');
+const updateFaces = () => { facesBtn.textContent = isFaces() ? 'Be' : hasFaces() ? 'Ki' : 'Kód…'; };
 updateFaces();
-const readFaces = (f?: File) => f?.text().then(loadFaces).then(updateFaces, () => { facesBtn.textContent = 'Nem fejfájl!'; });
-facesBtn.onclick = () => { facesBtn.blur(); if (hasFaces()) { toggleFaces(); updateFaces(); } else facesFile.click(); };
-facesFile.onchange = () => { readFaces(facesFile.files?.[0]); facesFile.value = ''; };
-addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); readFaces(e.dataTransfer?.files[0]); });
+const unlock = (code: string) => unlockFaces(code).then(updateFaces, () => { if (!hasFaces()) facesBtn.textContent = 'Rossz kód'; });
+facesBtn.onclick = () => {
+  facesBtn.blur();
+  if (hasFaces()) { toggleFaces(); updateFaces(); return; }
+  const code = prompt('A fejek kódja:');
+  if (code) unlock(code);
+};
+const hashCode = () => { if (location.hash.length > 1) unlock(location.hash); };
+hashCode();
+addEventListener('hashchange', hashCode);
 const updateHl = () => { $('highlights').textContent = isHighlights() ? 'Be' : 'Ki'; };
 updateHl();
 click('highlights', () => { toggleHighlights(); updateHl(); });

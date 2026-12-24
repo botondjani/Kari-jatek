@@ -1,5 +1,6 @@
-/** Saját fejek: kivágott fényképek a figurák fején. A képek egy fájlból jönnek, és csak ennek a böngészőnek a tárában maradnak:
- *  a játék nyilvános, ezért arckép nem kerülhet bele. A fej a névhez tartozik (átnevezve lekerül). */
+/** Saját fejek: kivágott fényképek a figurák fején. A játék nyilvános, ezért a képek titkosítva vannak mellette (public/fejek.bin);
+ *  a kulcs a cím végén van (#…), vagy a menüben írható be. Egyszer kell: utána ennek a böngészőnek a tárából jönnek.
+ *  A fej a névhez tartozik (átnevezve lekerül). */
 interface FaceData {
   /** A kép (data URL), és egy karaktermagasság hány képpont rajta. */
   src: string; unit: number;
@@ -31,12 +32,15 @@ let on = localStorage.getItem(LS_ON) !== '0';
 export const hasFaces = () => faces.size > 0;
 export const isFaces = () => on && hasFaces();
 export function toggleFaces() { on = !on; localStorage.setItem(LS_ON, on ? '1' : '0'); }
-/** Fejek betöltése fájlból; hibás fájlnál kivételt dob, és marad, ami volt. */
-export function loadFaces(text: string) {
-  const f = parse(text);
-  if (!f.size) throw new Error('üres');
+/** A fejek kibontása a kulccsal (só 16, iv 12 bájt, utána AES-GCM); rossz kulcsnál kivételt dob, és marad, ami volt. */
+export async function unlockFaces(code: string) {
+  const data = new Uint8Array(await (await fetch('fejek.bin')).arrayBuffer()), c = crypto.subtle;
+  const pass = await c.importKey('raw', new TextEncoder().encode(code.toLowerCase().replace(/[^a-z0-9]/g, '')), 'PBKDF2', false, ['deriveKey']);
+  const k = await c.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: data.slice(0, 16), iterations: 600000 }, pass, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const text = new TextDecoder().decode(await c.decrypt({ name: 'AES-GCM', iv: data.slice(16, 28) }, k, data.slice(28)));
+  if (text === localStorage.getItem(LS)) return;
+  faces = parse(text);
   localStorage.setItem(LS, text);
-  faces = f;
   if (!on) toggleFaces();
 }
 

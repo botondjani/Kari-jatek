@@ -3,6 +3,7 @@
 import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
+import { type Moment, pickAngle, type Play, playerTag } from './plays';
 import { Blast, FloatText, Ring, Sparks } from './projectiles';
 import { sfx } from './sfx';
 
@@ -33,6 +34,10 @@ export class Potato {
   private lost: Vec | null = null;
   /** Épp a bomba robban: ez a halál számít (a többi kiesés nem visz el életet). */
   exploding: Player | null = null;
+  /** A robbanás előzményei a visszajátszáshoz: ki passzolta oda, és mikor (null: senki), ki volt még a közelben. */
+  private last: { by: Player | null; at: Vec & { t: number }; near: Player[] } = { by: null, at: { t: 0, x: 0, y: 0 }, near: [] };
+  /** Az átadások ideje. */
+  private passes: number[] = [];
   /** Menekülési pontok a gépi játékosoknak. */
   private spots: Vec[];
 
@@ -77,6 +82,7 @@ export class Potato {
       if (p === h || !p.alive || p.invuln > 0 || p.slidesAt(h) || (this.from?.p === p && g.time < this.from.until)) continue;
       if (Math.abs(p.x - h.x) > TOUCH.DX || Math.abs(p.y - h.y) > TOUCH.DY) continue;
       this.give(p, h);
+      this.passes = [...this.passes.slice(-5), g.time];
       h.act(Math.random() < 0.5 ? 'back' : 'twirl');
       sfx.catch(pan(p.x));
       src.rumble?.(0.5, 0.6, 150);
@@ -98,8 +104,20 @@ export class Potato {
     this.g.effects.push(new FloatText('Bomba!', p.x, p.y - 1.5, '#ff8a3c'), new Ring(p.x, p.y - 0.6, '#ff8a3c'));
   }
 
+  /** Jelenet a visszajátszáshoz: hogyan jutott idáig, akinél felrobbant. */
+  play(h: Player): Play {
+    const g = this.g, { by, at, near } = this.last, held = g.time - at.t, [score, label, victim, funny] = pickAngle([
+      [3.4, 'Felrobbant a krumpli'], !!by && held < 1.8 && [5 - 0.4 * held, 'Az utolsó pillanatban passzolta oda', h, true],
+      !!near.length && [4 + 0.4 * near.length, near.length > 1 ? 'Mindenkit elsodort' : 'Őt is elsodorta', near[0]],
+      this.passes.filter((t) => g.time - t < 5).length > 3 && [4.5, 'Kézről kézre járt'], held > 7 && [3.9, 'Nem tudott megszabadulni tőle', undefined, true],
+    ]), passed = victim === h;
+    const boom: Moment = { t: g.time, end: g.time + 0.4, by: null, on: h, x: h.x, y: h.y - 0.8, kind: 'spot' };
+    return { moments: passed ? [{ ...boom, ...at, end: at.t, by, kind: 'melee' }, boom] : [boom], end: boom.end, score, label, funny, who: playerTag(g, passed ? by : h), victim: victim ? playerTag(g, victim) : null };
+  }
+
   private explode(h: Player) {
     const g = this.g, x = h.x + h.facing * 0.3, y = h.y - 0.7;
+    this.last = { by: this.from?.p ?? null, at: { t: this.got.t, x: h.x, y: h.y - 0.6 }, near: g.players.map((s) => s.p).filter((p) => p !== h && p.alive && Math.hypot(p.x - x, p.y - 0.6 - y) < BLAST.R) };
     h.carry = null;
     g.effects.push(new Blast(x, y, BLAST.R), new Sparks(x, y, '#ffb050', 40, 12, 0.6), new Ring(x, y, '#ff8a3c'));
     sfx.explosion(((x / g.world.W) * 2 - 1) * 0.8);

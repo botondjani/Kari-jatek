@@ -11,8 +11,9 @@ export const BAR = 4;
 /** Egy találat körülményei; via: a lövedék (golyó, gránát, bumeráng…), ha van, ezt követi a kamera. */
 export interface Hit { via?: object; t: number; by: Player; how: HitHow; x: number; y: number; bx: number; by_: number; air: boolean; big: boolean; dance: boolean; crown: boolean }
 /** Egy pillanat a jelenetben: t az ütés (gól) ideje, end a kiesésé (addig az áldozattal marad a kamera), by aki csinálta, on akivel
- *  történt. kind: spot-nál (villám, meteor, banánhéj…) csak az áldozat érdekes, aki csinálta, bárhol lehet. */
-export interface Moment { t: number; end: number; by: Player | null; on: Player | 'ball' | null; x: number; y: number; kind: 'melee' | 'ranged' | 'slam' | 'ball' | 'spot'; via?: object }
+ *  történt. kind: spot-nál (villám, meteor, banánhéj…) csak az áldozat érdekes, aki csinálta, bárhol lehet; race: versenyfutás az
+ *  (x, y) pontért (csillag, szék), a célt és a futókat együtt mutatja a kamera. */
+export interface Moment { t: number; end: number; by: Player | null; on: Player | 'ball' | null; x: number; y: number; kind: 'melee' | 'ranged' | 'slam' | 'ball' | 'spot' | 'race'; via?: object }
 export interface Play {
   moments: Moment[]; end: number; score: number; label: string;
   who: { name: string; color: string } | null; victim: { name: string; color: string } | null;
@@ -24,7 +25,7 @@ export interface Play {
   peak?: number;
 }
 
-const nameOf = (g: Game, p: Player | null) => { const s = p && g.players.find((q) => q.p === p); return s ? { name: s.name, color: s.p.color } : null; };
+export const playerTag = (g: Game, p: Player | null) => { const s = p && g.players.find((q) => q.p === p); return s ? { name: s.name, color: s.p.color } : null; };
 
 const RANGED: HitHow[] = ['pistol', 'shotgun', 'laser', 'snowball', 'grenade', 'boomerang', 'toss', 'hook'];
 const SPOT: HitHow[] = ['banana', 'meteor', 'storm', 'hole'];
@@ -84,7 +85,7 @@ export function killPlay(g: Game, ev: KillEvent): Play {
   // Sorozatnál minden kiütés egy-egy pillanat
   const all = k ? g.kills.filter((e) => e.killer === k && g.time - e.t < STREAK) : [];
   const moments = (all.length ? all : [ev]).map(moment).sort((a, b) => a.t - b.t);
-  return { moments, end: g.time, score, label: opts.sort((a, b) => b[0] - a[0])[0]?.[1] || alone, who: nameOf(g, k ?? p), victim: k ? nameOf(g, p) : null, funny };
+  return { moments, end: g.time, score, label: opts.sort((a, b) => b[0] - a[0])[0]?.[1] || alone, who: playerTag(g, k ?? p), victim: k ? playerTag(g, p) : null, funny };
 }
 
 /** Gól vagy kosár: from az utolsó érintés (rúgás, dobás) helye és ideje. */
@@ -95,21 +96,28 @@ export function ballPlay(g: Game, label: string, score: number, x: number, y: nu
     score += Math.min(2, Math.hypot(from.x - x, from.y - y) * 0.15);
     if (g.time - from.t < 2.5 && g.time - from.t > 0.3) moments.unshift({ t: from.t, end: from.t, by, on: 'ball', x: from.x, y: from.y, kind: 'ball' });
   }
-  return { moments, end: g.time, score, label, who: nameOf(g, by), victim: null, funny: label === 'Öngól' };
+  return { moments, end: g.time, score, label, who: playerTag(g, by), victim: null, funny: label === 'Öngól' };
 }
 
-const MODE = { flag: [4.6, 'Zászlórablás'], potato: [3.4, 'Felrobbant a krumpli'], point: [4, 'Győztes pont'], gold: [4.2, 'Arany csillag'], paint: [4.2, 'Festékbomba'], slip: [4.3, 'Saját banánhéján csúszott el'] } as const;
-/** Jelenet a nem verekedős játékokból (Székfoglaló, Ajándékgyűjtés, Fagyos fogócska): ott nem a kiütés a lényeg, hanem hogy mennyire volt
+const MODE = { flag: [4.6, 'Zászlórablás'], point: [4, 'Győztes pont'], slip: [4.3, 'Saját banánhéján csúszott el'] } as const;
+/** Mi volt benne a legérdekesebb: a legtöbbet érő körülmény adja a feliratot (és hogy kivel történt), a többi csak emeli a pontját. */
+export type Angle = [score: number, label: string, victim?: Player, funny?: boolean];
+export function pickAngle(all: (Angle | false | undefined)[]): Angle {
+  const as = (all.filter(Boolean) as Angle[]).sort((a, b) => b[0] - a[0]), [top] = as;
+  return [top[0] + 0.25 * Math.min(3, as.length - 1), top[1], top[2], top[3]];
+}
+
+/** Jelenet a nem verekedős játékokból (Csillagvadászat, Székfoglaló, Ajándékgyűjtés, Fagyos fogócska): ott nem a kiütés a lényeg, hanem hogy mennyire volt
  *  éles, pimasz vagy mulatságos, amit csinált; ezt a pontszámot a játék adja. victim: akivel történt; from: ahol az egész kezdődött;
- *  hold: ennyi ideig marad még a szereplőn a kamera; via: az eldobott tárgy, amit követ. */
-export function scene(g: Game, label: string, score: number, x: number, y: number, by: Player | null, o: { victim?: Player; from?: Vec & { t: number }; hold?: number; via?: object; funny?: boolean } = {}) {
-  const m: Moment = { t: g.time, end: g.time + (o.hold ?? 0), by, on: o.victim ?? by, x, y, kind: o.via ? 'ranged' : o.victim ? 'melee' : 'spot', via: o.via };
+ *  hold: ennyi ideig marad még a szereplőn a kamera; via: az eldobott tárgy, amit követ; race: versenyfutás a pontért. */
+export function scene(g: Game, label: string, score: number, x: number, y: number, by: Player | null, o: { victim?: Player; from?: Vec & { t: number }; hold?: number; via?: object; funny?: boolean; race?: boolean } = {}) {
+  const m: Moment = { t: g.time, end: g.time + (o.hold ?? 0), by, on: o.victim ?? by, x, y, kind: o.race ? 'race' : o.via ? 'ranged' : o.victim ? 'melee' : 'spot', via: o.via };
   const moments = o.from && g.time - o.from.t < 5 ? [{ ...m, t: o.from.t, end: o.from.t, x: o.from.x, y: o.from.y, via: undefined }, m] : [m];
-  g.plays.push({ moments, end: m.end, score, label, who: nameOf(g, by), victim: o.victim ? nameOf(g, o.victim) : null, funny: o.funny });
+  g.plays.push({ moments, end: m.end, score, label, who: playerTag(g, by), victim: o.victim ? playerTag(g, o.victim) : null, funny: o.funny });
 }
 
-/** Különleges esemény; more: ennyivel ér többet; via: a festékbomba, amit a kamera követ. */
-export function modePlay(g: Game, kind: keyof typeof MODE, x: number, y: number, by: Player | null, more = 0, via?: object): Play {
-  const on = kind === 'paint' || kind === 'point' ? null : by;
-  return { funny: kind === 'slip', moments: [{ t: g.time, end: g.time, by, on, x, y, kind: via ? 'ranged' : 'spot', via }], end: g.time, score: MODE[kind][0] + more, label: MODE[kind][1], who: nameOf(g, by), victim: null };
+/** Különleges esemény. */
+export function modePlay(g: Game, kind: keyof typeof MODE, x: number, y: number, by: Player | null): Play {
+  const on = kind === 'point' ? null : by;
+  return { funny: kind === 'slip', moments: [{ t: g.time, end: g.time, by, on, x, y, kind: 'spot' }], end: g.time, score: MODE[kind][0], label: MODE[kind][1], who: playerTag(g, by), victim: null };
 }

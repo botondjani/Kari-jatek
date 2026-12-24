@@ -155,7 +155,7 @@ export class Podium {
       if (won < CROWN) crown(ctx, x, y - (1.15 + faceUp(q.name) + 4 * (1 - smooth(won / CROWN))) * U, 0.16 * U, METAL[0]);
       // A serleg lebegve ereszkedik a felemelt kezek közé; tánc közben mellette áll a dobogón
       const hop = 0.12 * Math.abs(Math.sin(p.danceT * Math.PI * 3)), drop = 4.5 * (1 - smooth((won - 0.5) / (TROPHY - 0.5)));
-      if (this.lifting) this.drawTrophy(ctx, x, y - (1.27 + hop + drop) * U, U); else this.drawTrophy(ctx, at(o.x + 0.72, 0)[0], y, U * 0.8);
+      if (this.lifting) this.drawTrophy(ctx, x, y - (1.27 + 0.6 * faceUp(q.name) + hop + drop) * U, U); else this.drawTrophy(ctx, at(o.x + 0.72, 0)[0], y, U * 0.8);
     }
     if (won > PARTY) return;
     const show = [...this.queue].reverse().find((q) => q.hereAt < Infinity), pop = (since: number, size: number) => size * (1 + 0.8 * Math.max(0, 1 - since / 0.18));
