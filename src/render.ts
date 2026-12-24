@@ -678,7 +678,8 @@ function animate(p: Player, time: number): Anim {
     // Lábon eltalálva a feje bukik előre (a lába szalad ki), fejen hátra; törzsön csak nagy ütéstől pördül meg
     const h = p.hitH, low = h !== null && h < LEG, mid = h !== null && !low && h < HEAD;
     a.leapT = 9;
-    if (v > (mid ? 13 : 10) && p.tackle <= 0 && p.down <= 0) { a.tumble = 1.1; a.kind = ''; a.rate = (Math.sign(p.vx) || -p.facing) * (low ? -1 : 1) * Math.min(13, 4 + v * 0.55); }
+    // (a levegőben gyengébbtől is, mert nem tud kitámasztani)
+    if (v > (mid ? 13 : 10) - (p.hitAir ? 4 : 0) && p.tackle <= 0 && p.down <= 0) { a.tumble = 1.1; a.kind = ''; a.rate = p.hitSpin * Math.min(13, 4 + v * 0.55); }
   }
   // Ugrás: ugródeszkáról szaltó (állva hátra, futva előre, néha dupla), falról gyors előreszaltó
   if (p.jumps !== a.jumps) {

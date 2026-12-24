@@ -36,14 +36,17 @@ export class Debris {
       const k = (3 + Math.random() * 3) * burst;
       return [p.vx * 0.6 + (dx / d) * k + (Math.random() - 0.5) * 2, p.vy * 0.6 + (dy / d) * k - 3 * burst];
     };
-    for (const [x1, y1, x2, y2] of parts.lines) {
-      const [vx, vy] = kick(p.x + (x1 + x2) / 2, p.y + (y1 + y2) / 2);
+    // Amelyik testrészét a döntő találat érte, az repül a legnagyobbat (a vonalak: törzs, 4 láb, karok)
+    const zone = p.hp <= 0 && p.hitH !== null ? (p.hitH < 0.36 ? 0 : p.hitH < 0.78 ? 1 : 2) : -1;
+    const far = (z: number, [vx, vy]: number[]) => (z === zone ? [vx + p.hitDir * 6 * burst, vy - 2 * burst] : [vx, vy]);
+    parts.lines.forEach(([x1, y1, x2, y2], i) => {
+      const [vx, vy] = far(i > 0 && i < 5 ? 0 : 1, kick(p.x + (x1 + x2) / 2, p.y + (y1 + y2) / 2));
       const spin = (Math.random() - 0.5) * 6;
       const a = pt(x1, y1, vx - spin * (y2 - y1), vy + spin * (x2 - x1));
       const b = pt(x2, y2, vx + spin * (y2 - y1), vy - spin * (x2 - x1));
       this.sticks.push({ a, b, len: Math.hypot(x2 - x1, y2 - y1) * k });
-    }
-    const [hvx, hvy] = kick(p.x + parts.head.x, p.y + parts.head.y);
+    });
+    const [hvx, hvy] = far(2, kick(p.x + parts.head.x, p.y + parts.head.y));
     this.head = pt(parts.head.x, parts.head.y, hvx, hvy - 2);
     this.headR = parts.head.r * k;
   }

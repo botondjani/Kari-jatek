@@ -1,21 +1,18 @@
-import { closestSegSeg, distPointSeg } from './geom';
+import { touch } from './body';
 import { P, type Player } from './player';
 import { collidePoint, crossT, type Pt } from './pointphys';
 import { drawWeapon } from './render';
 import type { WeaponKind } from './weapons';
 import type { World } from './world';
 
-/** Pont távolsága a játékos testétől (kapszula); a kilógó végtagok miatt kicsit bővebb. */
-export const bodyDist = (x: number, y: number, q: Player) => distPointSeg(x, y, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
-
 /** Az x0→x1 úton az első (a kiindulóponthoz legközelebbi) eltalált játékos és a találat helye. */
 function firstHit(x0: number, y0: number, x1: number, y1: number, targets: Player[], r: number) {
   let best: { q: Player; x: number; y: number; d: number } | null = null;
   for (const q of targets) {
-    const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
-    if (c.d2 >= r * r) continue;
-    const d = Math.hypot(c.x1 - x0, c.y1 - y0);
-    if (!best || d < best.d) best = { q, x: c.x1, y: c.y1, d };
+    const c = touch(q, x0, y0, x1, y1, r);
+    if (!c) continue;
+    const d = Math.hypot(c.x - x0, c.y - y0);
+    if (!best || d < best.d) best = { q, ...c, d };
   }
   return best;
 }
@@ -61,7 +58,7 @@ export class Shot {
     }
     if (tWall < 1) { x1 = x0 + (x1 - x0) * tWall; y1 = y0 + (y1 - y0) * tWall; }
     // A kapszulán túl a kilógó kar és láb is számít (futás közben ~0,3-ig ér ki)
-    const r = P.R + (this.kind === 'snowball' ? 0.12 : 0.1);
+    const r = this.kind === 'snowball' ? 0.12 : 0.1;
     const h = firstHit(x0, y0, x1, y1, targets, r);
     if (h) { this.dead = true; this.x = h.x; this.y = h.y; return h.q; }
     this.x = x1; this.y = y1;
@@ -205,8 +202,7 @@ export class Boomerang {
     const hit: Player[] = [];
     for (const q of targets) {
       if (this.hits.has(q)) continue;
-      const c = closestSegSeg(x0, y0, x1, y1, q.x, q.y - q.height + P.R, q.x, q.y - P.R);
-      if (c.d2 < (P.R + 0.16) ** 2) { this.hits.add(q); hit.push(q); }
+      if (touch(q, x0, y0, x1, y1, 0.16)) { this.hits.add(q); hit.push(q); }
     }
     return hit;
   }
@@ -261,7 +257,7 @@ export class Tossed {
     this.angle += this.spin * dt;
     if (collidePoint(p, 0.08, w, 0.35, 0.6)) { this.harmful = false; this.spin *= 0.6; }
     if (!this.harmful) return null;
-    const q = targets.find((q) => bodyDist(p.x, p.y, q) < P.R + 0.18);
+    const q = targets.find((q) => touch(q, p.px, p.py, p.x, p.y, 0.18));
     if (!q) return null;
     this.harmful = false;
     // Visszapattan róla
@@ -374,7 +370,7 @@ export class Hook {
       if (t !== null && t < tWall) tWall = t;
     }
     const ex = x0 + (x1 - x0) * tWall, ey = y0 + (y1 - y0) * tWall;
-    const h = this.climb ? null : firstHit(x0, y0, ex, ey, targets, P.R + 0.15);
+    const h = this.climb ? null : firstHit(x0, y0, ex, ey, targets, 0.15);
     if (h) { this.x = h.x; this.y = h.y; this.state = 'drag'; this.target = h.q; return h.q; }
     this.x = ex; this.y = ey;
     this.dist += Math.hypot(ex - x0, ey - y0);

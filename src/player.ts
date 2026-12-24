@@ -1,4 +1,5 @@
 import { approach, closestSegSeg } from './geom';
+import type { Contact } from './body';
 import type { Controls } from './input';
 import { WEAPON_TIME, WEAPONS, type WeaponKind } from './weapons';
 
@@ -82,6 +83,9 @@ export const P = {
   LOW_H: 0.5,
   /** Elgáncsolva ennyi ideig fekszik. */
   DOWN_T: 0.9,
+  /** Futás közben lábon találva ennyi ideig fekszik; a levegőben ennyiszer messzebb repül minden találattól. */
+  STUMBLE_T: 0.5,
+  AIR_KNOCK: 1.2,
   /** Kalapács: felemelés ideje a lecsapás előtt; levegőben lefelé csap (ekkora sebességgel zuhan). */
   WINDUP: 0.22,
   POUND_V: 20,
@@ -108,7 +112,8 @@ export interface Mods {
 }
 export const NO_MODS: Mods = { grav: 1, jump: 1, grip: 1, scale: 1, head: 0 };
 
-/** A buborékpajzs sugara (a test köré). */
+/** A sebzés szorzója testrészenként: láb, törzs, fej. */
+const ZONE_DMG = [0.7, 1, 1.5];
 /** Buborékpajzs: az álló testhez méretezve, hogy becsúszáskor, eleséskor se zsugorodjon. */
 const standH = (p: Player) => (P.H + p.mods.head) * p.mods.scale;
 export const shieldR = (p: Player) => standH(p) / 2 + 0.3 * p.mods.scale;
@@ -152,6 +157,9 @@ export class Player {
   /** Az utolsó lökés, találat: hol érte (0 talp … 1 fejtető; null: az egész testét), és merre löki (−1, 1). */
   hitH: number | null = null;
   hitDir = 1;
+  /** Merre pördül tőle (a súlypontja fölött érte: a lökés irányába, alatta: ellenkezőleg), és a levegőben érte-e. */
+  hitSpin = 1;
+  hitAir = false;
   /** Hányszor ugrott, és az utolsó milyen volt (1 talajról, 2 falról, 3 ugródeszkáról): a rajzolás ebből indítja a szaltót. */
   jumps = 0;
   jumpKind = 0;
@@ -294,16 +302,29 @@ export class Player {
   act(a: Act) { if ((a === 'cheer' || a === 'twirl' || a === 'salto') && this.doing && this.doing !== 'shoot') return; this.doing = a; this.doingT = 0; }
   stopAct() { this.doing = null; }
 
-  /** Találat: lendület és sebzés; at: milyen magasan érte (y). false, ha nem hatott (sebezhetetlen). */
-  hurt(dmg: number, kx: number, ky: number, stun: number, at?: number): boolean {
+  /** A lába még (vagy az előbb még) a talajon volt: ki tud támasztani egy lökést. */
+  private get footed() { return this.grounded || this.coyote > 0; }
+
+  /** Találat: lendület és sebzés; hit: hol érte (null: az egész testét, pl. robbanás). Fejen jobban fáj és jobban megkábul,
+   *  lábon kevésbé, de futás közben elesik tőle. false, ha nem hatott (sebezhetetlen). */
+  hurt(dmg: number, kx: number, ky: number, stun: number, hit: Contact | null = null): boolean {
     if (!this.alive || this.invuln > 0 || this.shield > 0) return false;
-    // Lábra (vagy a feje búbjára) épp csak súroló találat kevésbé repíti el, mint a telibe
-    const h = at === undefined ? null : Math.max(0, Math.min(1, (this.y - at) / this.height)), f = h === null ? 1 : h < 0.3 ? 0.5 : h > 0.93 ? 0.7 : 1;
-    this.knockback(kx * f + this.vx * 0.3, ky * f, stun * f, h, Math.sign(kx) || undefined);
+    const z = hit?.zone, f = z === 0 ? 0.6 : z === 2 ? 0.85 : 1, run = this.vx, footed = this.footed;
+    this.shove(kx * f + run * 0.3, ky * f, stun * (z === 0 ? 0.7 : z === 2 ? 1.4 : 1), hit, Math.sign(kx) || undefined);
     this.hitFlash = P.HIT_FLASH;
-    this.hp -= dmg;
+    this.hp -= z === undefined || hit!.flat ? dmg : dmg * ZONE_DMG[z];
     if (this.hp <= 0) this.die();
+    else if (z === 0 && footed && Math.abs(run) > 4 && dmg >= 15 && this.tackle <= 0 && this.down <= 0) {
+      this.down = P.STUMBLE_T; this.downDir = -Math.sign(run); this.windup = 0; this.pound = false;   // előre bukik
+    }
     return true;
+  }
+
+  /** Lökés egy adott testrészen; a levegőben nincs mibe megkapaszkodnia: messzebb repül. */
+  shove(vx: number, vy: number, stun: number, hit: Contact | null, dir?: number) {
+    const air = this.footed ? 1 : P.AIR_KNOCK, d = dir ?? (Math.sign(vx) || -this.facing);
+    this.knockback(vx * air, vy, stun, hit && [0.2, 0.6, 0.9][hit.zone], d);
+    if (hit) this.hitSpin = hit.y < this.y - this.height / 2 ? d : -d;
   }
 
   pickUp(w: WeaponKind) {
@@ -325,10 +346,10 @@ export class Player {
   slidesAt(q: Player) { return this.tackle > 0 && (q.x - this.x) * this.tackleDir > -0.4; }
 
   /** Elgáncsolták: elesik, rövid ideig fekszik. false, ha nem hatott. */
-  trip(dir: number): boolean {
+  trip(dir: number, k = 1): boolean {
     if (!this.alive || this.invuln > 0 || this.down > 0 || this.shield > 0) return false;
     this.dance = 0;
-    this.knockback(dir * 3.5, -5, 0);
+    this.knockback(dir * 3.5 * k, -5, 0);
     this.down = P.DOWN_T; this.downDir = dir; this.tackle = 0; this.windup = 0; this.pound = false;
     return true;
   }
@@ -341,6 +362,7 @@ export class Player {
     this.vx = vx; this.vy = vy;
     this.jolts++;
     this.hitH = h; this.hitDir = dir;
+    this.hitSpin = h !== null && h < 0.36 ? -dir : dir; this.hitAir = !this.footed;
     this.lock = Math.max(this.lock, stun);
     this.pull = this.climb = null;
     this.dance = 0;

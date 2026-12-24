@@ -61,7 +61,8 @@ export function killPlay(g: Game, ev: KillEvent): Play {
   else if (k && h) {
     const ranged = RANGED.includes(h.how), d = Math.hypot(h.x - h.bx, h.y - h.by_);
     add(1, '');
-    add(...(HOW[h.how] ?? [0, 'Kiütés']));
+    const head = p.hp <= 0 && (p.hitH ?? 0) > 0.8;
+    add(...(h.how === 'toss' && !head ? [1.6, 'Eldobott fegyver'] as [number, string] : HOW[h.how] ?? [0, 'Kiütés']));
     if (h.big) add(1.8, 'Égi kalapács');
     else if (h.air && !ranged) add(1.4, h.how === 'sword' ? 'Légi kardcsapás' : 'Levegőből');
     if (ranged && d > 7) add(Math.min(3, 1.8 + (d - 7) * 0.2), 'Mesterlövés');
