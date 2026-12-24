@@ -500,8 +500,8 @@ const CHASERS = 2, GOLD_CHASERS = 3;
 /** Hogyan húzza meg a ravaszt, ahogy egy ember: egymás után hányszor (burst), két lövés közt mennyit vár (gap), és utána mennyit
  *  pihen, céloz, helyezkedik (rest); mp, [legalább, legfeljebb]. Az ügyetlenebb robot lassabb. */
 const TRIGGER: Record<WeaponKind, { burst: [number, number]; gap: [number, number]; rest: [number, number] }> = {
-  pistol: { burst: [1, 3], gap: [0.32, 0.6], rest: [0.9, 1.9] }, snowball: { burst: [1, 3], gap: [0.5, 0.85], rest: [0.9, 2] },
-  shotgun: { burst: [1, 2], gap: [1, 1.4], rest: [1.2, 2.2] }, laser: { burst: [1, 1], gap: [0, 0], rest: [1.2, 2.3] },
+  pistol: { burst: [1, 3], gap: [0.45, 0.8], rest: [0.9, 1.9] }, snowball: { burst: [1, 3], gap: [0.55, 0.9], rest: [0.9, 2] },
+  shotgun: { burst: [1, 2], gap: [1.2, 1.6], rest: [1.2, 2.2] }, laser: { burst: [1, 1], gap: [0, 0], rest: [1.6, 2.8] },
   grenade: { burst: [1, 1], gap: [0, 0], rest: [1.8, 3.4] }, boomerang: { burst: [1, 1], gap: [0, 0], rest: [1.1, 2.2] },
   hook: { burst: [1, 1], gap: [0, 0], rest: [1.4, 2.8] }, grapple: { burst: [1, 1], gap: [0, 0], rest: [1.5, 3] },
   sword: { burst: [1, 3], gap: [0.48, 0.75], rest: [0.6, 1.3] }, glove: { burst: [1, 2], gap: [0.55, 0.9], rest: [0.7, 1.5] },

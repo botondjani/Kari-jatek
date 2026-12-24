@@ -265,6 +265,8 @@ export class Player {
   landed = 0;
   swing = 0;
   private weaponCd = 0;
+  /** Gyors egymásutánban leadott lövések (0–2): ennyivel jobban szór a fegyver; kb. egy másodperc alatt megnyugszik. */
+  heat = 0;
   private prevDrop = false;
   /** Ebben a lépésben lökött. */
   pushing = false;
@@ -448,6 +450,7 @@ export class Player {
     this.swing = Math.max(0, this.swing - dt);
     this.kick = Math.max(0, this.kick - dt * 7);
     this.weaponCd = Math.max(0, this.weaponCd - dt);
+    this.heat = Math.max(0, this.heat - dt * 1.2);
 
     // Célzás: jobb kar; ha nincs kitérítve, a nézési irány
     this.aiming = c.aimX !== 0 || c.aimY !== 0;

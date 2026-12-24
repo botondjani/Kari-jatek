@@ -5,10 +5,10 @@ export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword'
  *  Hógolyócsatában a hógolyó végtelen és nem jár le. */
 /** weight: milyen gyakran jön ládából (alapból 1); minél erősebb egy fegyver, annál ritkább. */
 export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo: number; weight?: number }> = {
-  pistol: { name: 'Pisztoly', cooldown: 0.25, ammo: 12 },
-  shotgun: { name: 'Sörétes', cooldown: 0.9, ammo: 4, weight: 0.55 },
+  pistol: { name: 'Pisztoly', cooldown: 0.42, ammo: 12 },
+  shotgun: { name: 'Sörétes', cooldown: 1.1, ammo: 4, weight: 0.55 },
   grenade: { name: 'Gránát', cooldown: 1.0, ammo: 3, weight: 0.8 },
-  snowball: { name: 'Hógolyó', cooldown: 0.3, ammo: 15 },
+  snowball: { name: 'Hógolyó', cooldown: 0.45, ammo: 15 },
   sword: { name: 'Kard', cooldown: 0.45, ammo: Infinity },
   boomerang: { name: 'Bumeráng', cooldown: 0.25, ammo: Infinity },
   hammer: { name: 'Kalapács', cooldown: 0.9, ammo: Infinity, weight: 0.8 },
@@ -16,7 +16,7 @@ export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo:
   hook: { name: 'Csáklya', cooldown: 0.5, ammo: 4 },
   grapple: { name: 'Mászóhorog', cooldown: 0.5, ammo: 4 },
   glove: { name: 'Bokszkesztyű', cooldown: 0.5, ammo: Infinity },
-  laser: { name: 'Lézer', cooldown: 0.6, ammo: 5, weight: 0.35 },
+  laser: { name: 'Lézer', cooldown: 1, ammo: 5, weight: 0.35 },
   // Különleges fegyverek: csak a helikopteres arany ládából (weight 0), egyszer lehet eldobni, és ahol földet ér, ott csap le
   meteor: { name: 'Armageddon', cooldown: 0.5, ammo: 1, weight: 0 },
   storm: { name: 'Villámvihar', cooldown: 0.5, ammo: 1, weight: 0 },

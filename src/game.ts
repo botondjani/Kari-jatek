@@ -119,7 +119,10 @@ const MOON = { grav: 0.45, jump: 0.78 }, ICE_GRIP = 0.12, TINY = 0.6, BIG_HEAD =
 export interface Slot { src: InputSource; p: Player; wasAlive: boolean; name: string; lesson?: number; moved?: number; hadWeapon?: boolean }
 
 /** Célzássegítés hatótávja fegyverenként (ami nincs itt, azzal nem segít), és az ívben dobottak sebessége, gravitációja. */
-const ASSIST: Partial<Record<WeaponKind, number>> = { pistol: 13, laser: 13, snowball: 9, boomerang: 7, shotgun: 6, hook: 8, grenade: 8, meteor: 9, storm: 9, hole: 9 };
+const ASSIST: Partial<Record<WeaponKind, number>> = { pistol: 7, laser: 7, snowball: 6, boomerang: 5, shotgun: 4, hook: 8, grenade: 8, meteor: 9, storm: 9, hole: 9 };
+/** Szórás (fél szög, radián): kézzel célozva, illetve ha a fegyver magától céloz; hozzáadódik futás vagy ugrás közben, és minden
+ *  gyors egymásutánban leadott lövés után. A robotok a saját célzási hibájukkal lőnek. */
+const SPREAD = { HAND: 0.085, AUTO: 0.2, MOVE: 0.05, HEAT: 0.06 };
 const LOB: Partial<Record<WeaponKind, [number, number]>> = { grenade: [12, 30], meteor: [13, 25], storm: [13, 25], hole: [13, 25] };
 
 /** Gyakorló kör feladatai sorban; need: csak ha a pályán van hozzá való (fal, átjárható platform, ugródeszka). */
@@ -930,7 +933,7 @@ export class Game {
   private assist(p: Player) {
     const range = ASSIST[p.weapon!];
     if (!range) return;
-    const sx = p.x, sy = p.y - 0.7 * p.mods.scale, tol = p.aiming ? 0.17 : 0.95, a0 = Math.atan2(p.aimY, p.aimX);
+    const sx = p.x, sy = p.y - 0.7 * p.mods.scale, tol = p.aiming ? 0.09 : 0.7, a0 = Math.atan2(p.aimY, p.aimX);
     let best: Player | null = null, bs = Infinity;
     for (const { p: q } of this.players) {
       if (!q.alive || q.invuln > 0 || !this.isEnemy(p, q)) continue;
@@ -952,7 +955,14 @@ export class Game {
   }
 
   private fire(a: Slot, dt: number) {
-    const p = a.p, sx = p.x, sy = p.y - 0.7 * p.mods.scale, ax = p.aimX, ay = p.aimY;
+    const p = a.p, sx = p.x, sy = p.y - 0.7 * p.mods.scale;
+    let ax = p.aimX, ay = p.aimY;
+    if (!(a.src instanceof Bot) && (p.weapon === 'pistol' || p.weapon === 'laser' || p.weapon === 'snowball' || p.weapon === 'shotgun' || p.weapon === 'boomerang')) {
+      const off = (p.aiming ? SPREAD.HAND : SPREAD.AUTO) + (Math.abs(p.vx) > 2 || !p.grounded ? SPREAD.MOVE : 0) + SPREAD.HEAT * p.heat;
+      const t = Math.atan2(ay, ax) + (Math.random() - Math.random()) * off;
+      ax = Math.cos(t); ay = Math.sin(t);
+      p.heat = Math.min(2, p.heat + 1);
+    }
     switch (p.weapon) {
       case 'pistol':
         this.shots.push(new Shot('bullet', p, sx, sy, ax * 32, ay * 32));

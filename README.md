@@ -56,7 +56,7 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Cé
 | Gomb | Funkció |
 |---|---|
 | Bal kar / D-pad | mozgás (lefelé: átesés az átjárható platformon) |
-| Jobb kar | célzás. Ha nem nyúlsz hozzá, a lőfegyver és a dobás magától a legközelebbi látható ellenfélre céloz arra, amerre nézel; ha igen, te irányítasz, és csak az utolsó pár fokot igazítja |
+| Jobb kar | célzás. Ha nem nyúlsz hozzá, a lőfegyver és a dobás a közeli (kb. 7 testhosszon belüli) látható ellenfélre céloz arra, amerre nézel, de pontatlanabb; ha igen, te irányítasz, pontosabban lősz, és csak az utolsó pár fokot igazítja. Messzire, futás vagy ugrás közben és gyorsan egymás után lőve jobban szór |
 | X / L2 | ugrás (tartva nagyobb), a levegőben még egyszer: **dupla ugrás**, falnál falugrás; a Játékosoknál csatlakozás, menüben kiválasztás (★) |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés. L2-vel ugorva és R2-vel lőve a jobb hüvelykujj végig a célzó karon maradhat. Akit meglöknek, elejti a zászlót és a fegyverét (a megmaradt lövésekkel); 8 mp-ig a földön marad, és bárki felveheti, akinél nincs fegyver, így el is lehet lopni. Aki elejtette, csak kicsit később veheti vissza |
 | □ / R1 | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |

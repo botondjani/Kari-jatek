@@ -34,7 +34,7 @@ export class Shot {
     public x: number, public y: number, public vx: number, public vy: number,
   ) {
     this.ox = x; this.oy = y;
-    this.life = kind === 'snowball' ? 3 : kind === 'pellet' ? 0.35 : 1.2;
+    this.life = kind === 'snowball' ? 3 : kind === 'pellet' ? 0.26 : 1.2;
   }
 
   get gravity() { return this.kind === 'snowball' ? 14 : 0; }
