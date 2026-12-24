@@ -265,7 +265,6 @@ export class Game {
     if (this.coop) this.horde = new Horde(this);
     if (this.kind === 'stars') this.stars = new Stars(this);
     if (this.kind === 'potato') this.potato = new Potato(this);
-    if (this.kind === 'hoops') this.hoops = new Hoops(this);
     if (this.kind === 'paint') this.paint = new Paint(this);
     if (this.kind === 'chairs') this.chairs = new Chairs(this);
     if (this.kind === 'freeze') this.freeze = new Freeze(this, this.goal);
@@ -273,9 +272,9 @@ export class Game {
       this.gifts = new Gifts(this);
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
-    if (this.kind === 'soccer') {
-      // Fociban mindenki a saját kapuja előtt kezd
-      this.soccer = new Soccer(this);
+    if (this.kind === 'soccer' || this.kind === 'hoops') {
+      // Mindenki a saját kapuja, kosara előtt kezd
+      if (this.kind === 'soccer') this.soccer = new Soccer(this); else this.hoops = new Hoops(this);
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
     if (demo) { this.countdown = 0; this.nextPlane = Infinity; } else sfx.count();
@@ -315,7 +314,7 @@ export class Game {
   spawn(p: Player) {
     p.spawn(this.world, this.alivePositions());
     // Területvédésben a játékosok a zóna közelében
-    const base = this.flags.find((f) => f.team === p.team)?.home ?? this.soccer?.home(p.team) ?? this.gifts?.home(p.team) ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
+    const base = this.flags.find((f) => f.team === p.team)?.home ?? this.soccer?.home(p.team) ?? this.hoops?.home(p.team) ?? this.gifts?.home(p.team) ?? (this.coop && this.hill && !p.robot ? { x: this.hill.x, y: this.hill.y } : undefined);
     if (base) {
       // Zászlórablásban a saját bázis közelében (néhány véletlen pont közül a legközelebbi)
       let best = { x: p.x, y: p.y };

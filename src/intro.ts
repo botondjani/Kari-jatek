@@ -133,7 +133,7 @@ const FILM: Scene[] = [
     },
   },
   { // Kosár: zsákolás a felső polcról (ha a játék a jobb oldali polcra tette a palánkot, akkor annak a széléről)
-    frames: 120, tag: '🏀 Kosárlabda', kind: 'hoops',
+    frames: 120, tag: '🏀 Kosárlabda', kind: 'hoops', cast: () => family().map((m, i) => ({ ...m, team: i % 2, color: COLORS[i % 2] })),
     setup: (s) => {
       at(s, 0, onShelf(s) ? [POLC, 0.03] : [VITRIN_FOLOTT, 0.2]); at(s, 1, [KAPU, 0.1], -1); at(s, 2, [VITRIN, 0.3]); at(s, 3, [POLC, onShelf(s) ? 0.9 : 0.3], -1);
       s.g.hoops!.spawnBall(s.p[0]);

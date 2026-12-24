@@ -185,8 +185,13 @@ export class Soccer {
     const vx = (b.x - b.px) * 0.999, vy = (b.y - b.py) * 0.999, v = Math.hypot(vx, vy) / dt;
     b.px = b.x; b.py = b.y;
     b.x += vx; b.y += vy + GRAV * dt * dt;
+    // A gólvonal előtt a labda nem akad a léc szélébe: ami elölről, a léc alatt átér a vonalon, az gól
+    const into = this.goals.find((o) => {
+      const u = (ox - o.x) * o.side, v = (b.x - o.x) * o.side, h = o.y - (v > 0 ? oy + ((b.y - oy) * u) / (u - v) : b.y);
+      return u <= 0 && h > 0 && (v <= 0 || h < GOAL.H);
+    });
     // Előbb a kapu (a háló puhán fogja meg), aztán a pálya: mindkettő számít, különben a guruló labda átmenne a hálón
-    const net = collidePoint(b, BALL_R, this.segs as unknown as World, b.dead ? 0.1 : 0.3, b.dead ? 0.5 : 0.9);
+    const net = !into && collidePoint(b, BALL_R, this.segs as unknown as World, b.dead ? 0.1 : 0.3, b.dead ? 0.5 : 0.9);
     const hit = collidePoint(b, BALL_R, this.base as unknown as World, 0.6, 0.985), side = bounceSides(b, BALL_R, w.W);
     if (net) {
       const o = this.goals[Math.abs(b.x - this.goals[0].x) < Math.abs(b.x - this.goals[1].x) ? 0 : 1], u = this.bulge.get(o);
@@ -221,10 +226,10 @@ export class Soccer {
     if (got) { b.at = g.time; sfx.spring(pan(b.x)); g.effects.push(new Ring(b.x, b.y, '#ffd23b')); return; }
     for (const { p } of g.players) { if (p.alive) this.body(p, ox, dt); this.wasX.set(p, p.x); }
     for (const o of this.goals) {
-      if (!this.inside(o, b.x, b.y)) continue;
+      if ((b.x - o.x) * o.side <= 0 || (o !== into && !this.inside(o, b.x, b.y))) continue;
+      if (o === into) b.y = Math.max(b.y, o.y - GOAL.H + BALL_R);
       // A kapuba csak elölről, a gólvonalon át lehet bejutni: ha máshogy került be, visszapattan
       if (!this.inside(o, ox, oy) && (ox - o.x) * o.side > 0.02) { b.x = ox; b.y = oy; b.px = ox + vx * 0.4; b.py = oy + vy * 0.4; continue; }
-      if ((b.x - o.x) * o.side < BALL_R) continue;
       const team = o.team === null ? b.from?.team : this.goals.find((x) => x !== o)!.team!;
       if (team !== undefined) { this.score(o, team); return; }
     }
