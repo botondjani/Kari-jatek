@@ -25,6 +25,7 @@ import { crown, drawPlayer, drawWorld, strokeStyle } from './render';
 import { engine, muffle, sfx } from './sfx';
 import { LEGEND_KINDS, type LegendKind, randomItem, randomWeapon, WEAPONS, type WeaponKind } from './weapons';
 import { World } from './world';
+import { faceUp } from './faces';
 import { isXmas } from './xmas';
 
 const PUSH = { REACH: 0.85, HEIGHT: 0.9, VX: 8, VY: 4.5, STUN: 0.22 };
@@ -251,6 +252,7 @@ export class Game {
       // Együttműködős játékban mindenki egy csapat (a robotok a másik)
       const p = new Player(e.color, this.usesLives ? settings.lives : Infinity, this.coop ? 0 : this.teamPlay ? e.team : 10 + e.slot);
       p.mods = this.mods;
+      p.face = e.name;
       this.spawn(p);
       p.invuln = 0;   // kezdéskor a visszaszámlálás véd, nem kell villogni
       // A robot-játékos nem gyakorol (ne várjon rá a gyakorlás vége)
@@ -655,7 +657,7 @@ export class Game {
     if (lead !== this.lead) {
       this.lead = lead;
       const old = this.crowns, to = this.players.map((s) => s.p).filter((p) => p.team === lead);
-      for (const c of old) { c.p.crown = false; if (c.k >= 1) { c.x = c.p.x; c.y = c.p.y - 1.15 * c.p.mods.scale; } }
+      for (const c of old) { c.p.crown = false; if (c.k >= 1) { c.x = c.p.x; c.y = c.p.y - (1.15 + faceUp(c.p.face)) * c.p.mods.scale; } }
       this.crowns = to.map((p, i) => {
         const o = old[i], x = o ? o.x : p.x, y = o ? o.y : p.y - 3;   // új korona fentről ereszkedik a fejére
         return { p, x0: x, y0: y, x, y, k: 0 };
@@ -664,7 +666,7 @@ export class Game {
     for (const c of this.crowns) {
       if (c.k >= 1) continue;
       c.k = Math.min(1, c.k + dt / 0.7);
-      const e = c.k * c.k * (3 - 2 * c.k), ty = c.p.y - 1.15 * c.p.mods.scale;
+      const e = c.k * c.k * (3 - 2 * c.k), ty = c.p.y - (1.15 + faceUp(c.p.face)) * c.p.mods.scale;
       c.x = c.x0 + (c.p.x - c.x0) * e;
       c.y = c.y0 + (ty - c.y0) * e - Math.sin(Math.PI * c.k) * Math.min(2, Math.abs(c.p.x - c.x0) * 0.3);
       if (c.k >= 1) { c.p.crown = true; if (c.p.alive) this.effects.push(new Sparks(c.p.x, ty, '#ffd23b', 8, 3, 0.35, 8)); }
@@ -1937,7 +1939,7 @@ export class Game {
       const half = ctx.measureText(text).width / 2 + ppu * 0.1;
       const x = Math.max(half, Math.min(ctx.canvas.width - half, p.x * ppu));
       // Ha egy másik felirattal ütközne, fölé kerül
-      let y = Math.max(ppu * 0.5, (p.y - 1.35) * ppu);
+      let y = Math.max(ppu * 0.5, (p.y - 1.35 - faceUp(p.face)) * ppu);
       while (placed.some((b) => x - half < b.x1 && x + half > b.x0 && Math.abs(b.y - y) < lineH)) y -= lineH;
       placed.push({ x0: x - half, x1: x + half, y });
       ctx.globalAlpha = 0.85 + 0.15 * Math.sin(this.time * 4);

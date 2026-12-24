@@ -65,17 +65,18 @@
     <button id="tune" data-nav title="A pálya igazítása a bútorokhoz, ha odébb került a vetítő">🎯 Behangolás</button>
     <button data-act="fullscreen" data-nav title="F">⛶ Teljes képernyő</button>
     <button id="lights" data-nav title="Kontrollerenként egyszer kell engedélyezni">💡 Kontroller fények</button>
-    <span class="clabel">🔊 Hang (M)</span><button id="mute" class="val" data-nav></button>
-    <span class="clabel">🎵 Zene (N)</span><button id="music" class="val" data-nav></button>
-    <span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" data-nav title="Mikulássapka a figurákon, hóesés a háttérben"></button>
-    <span class="clabel">🎬 Legjobb jelenetek</span><button id="highlights" class="val" data-nav title="Visszajátszás a meccs végén; kikapcsolva csak a döntő pillanat"></button></div>
+    <span class="pair"><span class="clabel">🔊 Hang (M)</span><button id="mute" class="val" data-nav></button></span>
+    <span class="pair"><span class="clabel">🎵 Zene (N)</span><button id="music" class="val" data-nav></button></span>
+    <span class="pair"><span class="clabel">🎄 Karácsony</span><button id="xmas" class="val" data-nav title="Mikulássapka a figurákon, hóesés a háttérben"></button></span>
+    <span class="pair"><span class="clabel">🙂 Fejek</span><button id="faces" class="val" data-nav title="Fényképek a figurák fején: a fejfájlt egyszer kell betölteni, és csak ezen a gépen marad meg"></button></span><input id="facesFile" type="file" accept=".json,application/json" hidden />
+    <span class="pair"><span class="clabel">🎬 Legjobb jelenetek</span><button id="highlights" class="val" data-nav title="Visszajátszás a meccs végén; kikapcsolva csak a döntő pillanat"></button></span></div>
 
   <div id="lobby" class="overlay">
     <h1>Ki játszik?</h1>
     <div class="sub"><span id="lobbyGame"></span> · Nyomj X-et a kontrolleren, vagy olvasd be a QR-kódot a telefonnal!</div>
     <div id="modeRow" class="srow" data-nav data-adj><span class="label">Mód</span><span class="opts"><button data-mode="ffa">Mindenki mindenki ellen</button><button data-mode="team">Csapatban</button></span></div>
     <div id="roster"></div>
-    <div id="botRow"><button id="addBot" data-nav>+ 🤖 Robot</button><button id="delBot" data-nav>− 🤖</button></div>
+    <div id="botRow"><button id="recall" data-nav title="Mindenki újra csatlakozik, név szerint sorban">↻ Névsor elölről</button><button id="addBot" data-nav>+ 🤖 Robot</button><button id="delBot" data-nav>− 🤖</button></div>
     <div id="teamsMsg"></div>
     <div class="actions">
       <button id="lobbyBack" class="big" data-nav>◀ Cél és idő</button>
@@ -90,7 +91,7 @@
     <div id="gameGrid"></div>
     <div id="gameDesc"></div>
     <button id="lobbyQuick" data-nav>⚡ Mint legutóbb<small id="quickSum"></small></button>
-    <div class="hint">◀ ▶ ▲ ▼: választás · X: ezt! (az első X-et nyomó kontroller lesz a ★ 1. játékos) · OPTIONS: mint legutóbb</div>
+    <div class="hint">◀ ▶ ▲ ▼: választás · X: ezt! (aki először nyom X-et, az lépked a menükben) · OPTIONS: mint legutóbb</div>
   </div>
 
   <div id="setup" class="overlay">

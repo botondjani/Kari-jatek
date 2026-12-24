@@ -14,6 +14,7 @@ import { PhoneHost } from './phonehost';
 import { Podium } from './podium';
 import { initAudio, isMuted, sfx, toggleMute } from './sfx';
 import { isMusicOn, setMood, toggleMusic } from './music';
+import { hasFaces, isFaces, loadFaces, toggleFaces } from './faces';
 import { drawSnow, isXmas, toggleXmas } from './xmas';
 import { isHighlights, Replay, toggleHighlights } from './replay';
 import { World } from './world';
@@ -230,7 +231,7 @@ function drawDancers() {
     c.beginPath(); c.ellipse(x, y + 0.03 * s, 0.4 * s, 0.07 * s, 0, 0, Math.PI * 2); c.fill();
     c.restore();
     const kind = WIN_DANCES[Math.floor(t / WIN_T) % WIN_DANCES.length];
-    drawFigure(c, x, y, s, d.color, d.flow.step({ ...IDLE, t, facing: 0, crown: true, dance: { kind, t: t % WIN_T, side: 1 } }, `${kind}`, t - dancedT));
+    drawFigure(c, x, y, s, d.color, d.flow.step({ ...IDLE, t, facing: 0, crown: true, face: d.name, dance: { kind, t: t % WIN_T, side: 1 } }, `${kind}`, t - dancedT));
     if (dancers.length < 2) return;
     c.fillStyle = d.color; c.textAlign = 'center'; c.font = `bold ${Math.round(Math.min(0.17, 1.6 / d.name.length) * s)}px system-ui, sans-serif`;
     c.fillText(d.name, x, H * 0.985);
@@ -306,12 +307,12 @@ const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = 
 click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 
 /**
- * Kontrollerek a menükben: csak az 1. játékos (★) lépked (ha senki sincs, bárki); a szünetet bárki kérheti.
+ * Kontrollerek a menükben: csak a ★ lépked, aki először nyomott X-et (addig bárki); a szünetet bárki kérheti.
  * A billentyűzet a nyilakkal, Enterrel és Esc-kel lépked (lent).
  */
 const pad = new Pad(sources);
 // A Játékosoknál üresen az X csatlakozás, nem lépkedés
-const menuAllowed = (s: InputSource) => { const l = lobby.leader; return l ? s === l : screen !== 'lobby' && !s.id.startsWith('kb'); };
+const menuAllowed = (s: InputSource) => { const l = screen === 'lobby' ? lobby.leader : lobby.driver; return l ? s === l : screen !== 'lobby' && !s.id.startsWith('kb'); };
 const move = (nav: Nav | undefined, m: MenuPress) => { if (m.dx || m.dy) nav?.move(m.dx, m.dy); };
 
 function step(dt: number) {
@@ -323,7 +324,7 @@ function step(dt: number) {
       if (m.start) afterPlayers(); else if (m.ok) nav!.activate();
       return;
     case 'games':
-      lobby.autoJoin();
+      lobby.takeLead();
       move(nav, m);
       if (quick && m.back) back(); else if (m.start && lobby.hasLast && !quick) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
       return;
@@ -332,7 +333,7 @@ function step(dt: number) {
       if (m.back) back(); else if (m.ok || m.start) nav!.activate(); else if (m.edit) picker.edit(nav!.el);
       return;
     case 'setup':
-      lobby.autoJoin();
+      lobby.takeLead();
       move(nav, m);
       if (m.back) back(); else if (m.start) setScreen('lobby'); else if (m.ok) nav!.activate();
       return;
@@ -408,6 +409,15 @@ const xmasBtn = document.getElementById('xmas')!, title = $('hello');
 const updateXmas = () => { xmasBtn.textContent = isXmas() ? 'Be' : 'Ki'; title.textContent = isXmas() ? '🎄 Boldog karácsonyt! 🎄' : 'Kari-játék'; };
 updateXmas();
 xmasBtn.onclick = () => { xmasBtn.blur(); toggleXmas(); updateXmas(); };
+// Saját fejek: a fájlt egyszer kell betölteni (egérrel, vagy a lapra húzva)
+const facesBtn = $('faces'), facesFile = $('facesFile') as HTMLInputElement;
+const updateFaces = () => { facesBtn.textContent = isFaces() ? 'Be' : hasFaces() ? 'Ki' : 'Betöltés…'; };
+updateFaces();
+const readFaces = (f?: File) => f?.text().then(loadFaces).then(updateFaces, () => { facesBtn.textContent = 'Nem fejfájl!'; });
+facesBtn.onclick = () => { facesBtn.blur(); if (hasFaces()) { toggleFaces(); updateFaces(); } else facesFile.click(); };
+facesFile.onchange = () => { readFaces(facesFile.files?.[0]); facesFile.value = ''; };
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); readFaces(e.dataTransfer?.files[0]); });
 const updateHl = () => { $('highlights').textContent = isHighlights() ? 'Be' : 'Ki'; };
 updateHl();
 click('highlights', () => { toggleHighlights(); updateHl(); });
@@ -442,14 +452,14 @@ addEventListener('keydown', (e) => {
 /** Lobbi: a csatlakozott játékosok kis figurái futnak és ugrálnak a kép alján. */
 function drawRunners() {
   const W = canvas.width, H = canvas.height, s = H * 0.055, t = performance.now() / 1000;
-  const colors = lobby.roster.length ? lobby.roster.map((e) => e.color) : ['#555'];
-  colors.forEach((c, i) => {
+  const runners = lobby.roster.length ? lobby.roster : [{ color: '#555', name: '' }];
+  runners.forEach(({ color, name }, i) => {
     const speed = 0.075 + i * 0.012;
     const x = (((t * speed + i * 0.29) % 1.2) - 0.1) * W;
     const jt = (t + i * 0.9) % 2.6, air = jt < 0.55, k = jt / 0.55;
     const h = air ? 4 * k * (1 - k) * 1.5 : 0;
-    drawFigure(ctx, x, H * 0.985 - h * s, s, c, {
-      ...IDLE, t, speed: 1, phase: t * 13 + i, air: air ? 1 : 0, fall: air ? k * 2 - 1 : 0,
+    drawFigure(ctx, x, H * 0.985 - h * s, s, color, {
+      ...IDLE, face: name, t, speed: 1, phase: t * 13 + i, air: air ? 1 : 0, fall: air ? k * 2 - 1 : 0,
       crouch: !air && jt < 0.7 ? 1 - (jt - 0.55) / 0.15 : 0,
     }, lobby.roster.length ? 0.85 : 0.4);
   });

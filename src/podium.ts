@@ -1,6 +1,7 @@
 /** Kupaátadás: hátulról az elsőig mindenki befut és felugrik a dobogóra, dobpergés után a győztes szaltózva; reflektorok
  *  kísérik, korona és serleg ereszkedik le hozzá, a végén mindenki táncol. */
 import type { Cup } from './cup';
+import { faceUp } from './faces';
 import { Confetti } from './fx';
 import { Ring, Sparks } from './projectiles';
 import { crown } from './render';
@@ -111,7 +112,7 @@ export class Podium {
   private celebrate(q: Guest) {
     const p = this.s.p[q.i], won = this.won;
     if (q.place === 1 && won >= 0) {
-      if (won >= CROWN && !p.crown) { p.crown = true; sfx.pickup(0); this.s.g.effects.push(new Sparks(p.x, p.y - 1.15, METAL[0], 14, 3, 0.4)); }
+      if (won >= CROWN && !p.crown) { p.crown = true; sfx.pickup(0); this.s.g.effects.push(new Sparks(p.x, p.y - 1.15 - faceUp(p.face), METAL[0], 14, 3, 0.4)); }
       if (this.lifting) {
         if (!p.cheering) { p.cheering = true; p.danceKind = 11; p.danceT = 0; p.facing = 1; }
         p.dance = 99; p.vx = 0;
@@ -149,9 +150,9 @@ export class Podium {
     s.draw(ctx, cam);
     for (const q of this.queue) {
       const p = s.p[q.i], [x, y] = at(p.x - s.half, p.y), o = STEPS[q.step];
-      if (q.step === 3 && q.hereAt < Infinity) glowText(ctx, q.name, x, y - 1.65 * U, 3, q.color);
+      if (q.step === 3 && q.hereAt < Infinity) glowText(ctx, q.name, x, y - (1.65 + faceUp(q.name)) * U, 3, q.color);
       if (q.place !== 1 || won < 0) continue;
-      if (won < CROWN) crown(ctx, x, y - (1.15 + 4 * (1 - smooth(won / CROWN))) * U, 0.16 * U, METAL[0]);
+      if (won < CROWN) crown(ctx, x, y - (1.15 + faceUp(q.name) + 4 * (1 - smooth(won / CROWN))) * U, 0.16 * U, METAL[0]);
       // A serleg lebegve ereszkedik a felemelt kezek közé; tánc közben mellette áll a dobogón
       const hop = 0.12 * Math.abs(Math.sin(p.danceT * Math.PI * 3)), drop = 4.5 * (1 - smooth((won - 0.5) / (TROPHY - 0.5)));
       if (this.lifting) this.drawTrophy(ctx, x, y - (1.27 + hop + drop) * U, U); else this.drawTrophy(ctx, at(o.x + 0.72, 0)[0], y, U * 0.8);

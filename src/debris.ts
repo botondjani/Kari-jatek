@@ -1,3 +1,4 @@
+import { faceOf } from './faces';
 import type { Player } from './player';
 import { figureParts, poseOf, spinPoint, strokeStyle } from './render';
 import { collidePoint, type Pt } from './pointphys';
@@ -111,7 +112,7 @@ export class LostHat implements Effect {
   }
 
   draw(ctx: CanvasRenderingContext2D, ppu: number) {
-    const r = 0.11 * ppu * this.owner.mods.scale;
+    const r = (faceOf(this.owner.face) ? 0.15 : 0.11) * ppu * this.owner.mods.scale;
     ctx.save();
     ctx.translate(this.pt.x * ppu, this.pt.y * ppu); ctx.rotate(this.a);
     drawHat(ctx, 0, r * 0.5, r, this.dir);

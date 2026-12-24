@@ -1,4 +1,5 @@
 import { LEGENDS } from './legend';
+import { drawFace, faceOf, faceUp } from './faces';
 import { drawHat, isXmas } from './xmas';
 import { type Act, ACTS, CLAPS, DUNK_FLY, SLAM_AT, SWING_W, DUO_T, P, type Player, POINT, shieldCY, shieldR } from './player';
 import { type WeaponKind, WEAPONS } from './weapons';
@@ -43,6 +44,8 @@ export interface Pose {
   /** Korona van a fején; lerepült a mikulássapkája. */
   crown?: boolean;
   noHat?: boolean;
+  /** Kinek a fényképe a feje, ha van (faces.ts). */
+  face?: string;
   /** Pörgés a test közepe körül (szaltó, forgó kardcsapás, hátralökött bukfenc), radián, óramutató szerint. */
   spin?: number;
   /** Találat: hol érte (0 láb, 1 törzs, 2 fej), merre löki, és mennyire tart még (0..1). */
@@ -477,6 +480,9 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
     ctx.translate(x, y - hipAt(pose.tilt) * s); ctx.rotate(pose.tilt); ctx.translate(-x, -(y - HIP * s));
   }
   if (pose.spin) spinAbout(ctx, x, y, s, pose.spin);
+  // A sapka, korona köre: a pálcikafej, vagy a fényképes fej teteje
+  let top = { x: x + head.x * s, y: y + head.y * s, r: head.r * s };
+  const face = glow && !robot ? faceOf(pose.face) : null;
   for (const isBack of [true, false]) {
     strokeStyle(ctx, color, s, alpha * (isBack ? 0.55 : 1));
     if (!glow) ctx.shadowBlur = 0;
@@ -493,13 +499,14 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
         ctx.moveTo(hx, hy - r * 0.9); ctx.lineTo(hx, hy - r * 1.6);
         ctx.moveTo(hx + r * 0.35, hy - r * 1.6); ctx.arc(hx, hy - r * 1.6, r * 0.35, 0, Math.PI * 2);
         ctx.moveTo(hx - r * 0.5 + pose.facing * r * 0.2, hy - r * 0.1); ctx.lineTo(hx + r * 0.5 + pose.facing * r * 0.2, hy - r * 0.1);
-      } else { ctx.moveTo(hx + r, hy); ctx.arc(hx, hy, r, 0, Math.PI * 2); }
+      } else if (!face) { ctx.moveTo(hx + r, hy); ctx.arc(hx, hy, r, 0, Math.PI * 2); }
     }
     ctx.stroke();
   }
-  if (pose.icy) { ctx.globalAlpha = alpha; iceCrown(ctx, x + head.x * s, y + head.y * s, head.r * s, s); }
-  else if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, x + head.x * s, y + (head.y - head.r - 0.07) * s, 0.13 * s, '#ffd23b'); }
-  else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, x + head.x * s, y + head.y * s, head.r * s, pose.facing); }
+  if (face) { ctx.globalAlpha = alpha; top = drawFace(ctx, face, color, top.x, top.y, top.r, pose.facing); }
+  if (pose.icy) { ctx.globalAlpha = alpha; iceCrown(ctx, top.x, top.y, top.r, s); }
+  else if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, top.x, top.y - top.r - 0.07 * s, 0.13 * s, '#ffd23b'); }
+  else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; drawHat(ctx, top.x, top.y, top.r, pose.facing); }
   ctx.restore();
 }
 
@@ -855,7 +862,7 @@ export function poseOf(p: Player): Pose {
     tilt: a.tilt,
     headR: 0.11 + p.mods.head / 2,
     dance: p.dance > 0 ? { kind: p.danceKind, t: p.danceT, side: p.duo || p.danceKind === POINT ? p.facing : 1 } : undefined,
-    stand: a.stand, idle: idleOf(a), crown: p.crown && p.dig === null, icy: p.icy, noHat: !p.hat,
+    stand: a.stand, idle: idleOf(a), crown: p.crown && p.dig === null, icy: p.icy, noHat: !p.hat, face: p.face,
     spin: a.spin, tuck: a.tuck, flail: a.flail,
     hit: a.hurt > 0 && p.hitH !== null ? { zone: p.hitH < LEG ? 0 : p.hitH < HEAD ? 1 : 2, dir: p.hitDir, k: Math.min(1, a.hurt * 1.3) } : undefined,
     leap: a.leap < 3 && a.leapT < a.leapDur ? { kind: a.leap, k: leapK(a) } : undefined,
@@ -1025,7 +1032,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     ctx.fillStyle = p.color;
     ctx.globalAlpha = 0.75 * alpha;
     const gap = 0.1 * ppu, x0 = X - ((p.ammo - 1) * gap) / 2;
-    for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - (1.3 + p.mods.head) * sc, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < p.ammo; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, Y - (1.3 + p.mods.head + faceUp(p.face)) * sc, 0.032 * ppu, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
   if (!p.weapon || p.away || pose.aimA === null) return;

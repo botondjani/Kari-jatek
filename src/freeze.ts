@@ -2,6 +2,7 @@
  *  indul. Akit a fogó megérint vagy a lökésével (jeges csapás) elér, megfagy, amíg egy társa mellé állva ki nem olvasztja (kevesen játszva magától is
  *  felenged). Fagyottan ugrással odébb szökkenhet a jégtömb, meglökve messzire siklik. A körnek akkor van vége, ha mindenki megfagyott, vagy lejárt az idő. A Game hívja. */
 import { Bot } from './bot';
+import { faceUp } from './faces';
 import type { Game } from './game';
 import type { Vec } from './geom';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
@@ -294,7 +295,7 @@ export class Freeze {
     for (const [p, ice] of this.frozen) if (p.alive && !p.cheering) drawIce(ctx, p, ice, s, time);
     const c = this.catcher;
     if (this.g.countdown <= 0 || !c.alive) return;
-    const x = c.x * s, y = (c.y - 1.75 * c.mods.scale - c.mods.head - 0.12 * Math.abs(Math.sin(time * 5))) * s;
+    const x = c.x * s, y = (c.y - (1.75 + faceUp(c.face)) * c.mods.scale - c.mods.head - 0.12 * Math.abs(Math.sin(time * 5))) * s;
     ctx.save();
     ctx.fillStyle = c.color; ctx.shadowColor = c.color; ctx.shadowBlur = 0.2 * s;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 0.22 * s, y - 0.28 * s); ctx.lineTo(x - 0.08 * s, y - 0.28 * s); ctx.lineTo(x - 0.08 * s, y - 0.55 * s);
@@ -308,7 +309,7 @@ function drawIce(ctx: CanvasRenderingContext2D, p: Player, ice: Ice, s: number, 
   const age = time - ice.at;
   if (age < 0) return;
   const grow = Math.min(1, age / 0.22), pop = grow < 1 ? 0.1 + 0.9 * grow : 1 + 0.06 * Math.exp(-(age - 0.22) * 9) * Math.sin((age - 0.22) * 30);   // a lábától kúszik fel rá
-  const m = ice.melt, u = s * p.mods.scale, tall = (1.1 + p.mods.head) / 1.2, flip = p.color.charCodeAt(1) % 2 ? -1 : 1;
+  const m = ice.melt, u = s * p.mods.scale, tall = (1.1 + p.mods.head + faceUp(p.face)) / 1.2, flip = p.color.charCodeAt(1) % 2 ? -1 : 1;
   const pt = (k: string): [number, number] => [0.9 * V[k][0] * flip * u * (1 - 0.1 * m), V[k][1] * u * pop * tall * (1 - 0.12 * m)];
   const path = (ks: string) => { ctx.beginPath(); [...ks].forEach((k, i) => { const [x, y] = pt(k); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); };
   ctx.save();

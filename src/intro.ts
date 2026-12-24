@@ -2,6 +2,7 @@
  *  meg, mi ez a játék, aztán név szerint, sorban mindenki X-szel csatlakozik (aki megnyomja, azé a név), bemutatkozik a saját
  *  táncával, és jön a gyakorlás (main.ts). */
 import { newBall } from './ball';
+import { faceUp } from './faces';
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
@@ -335,7 +336,7 @@ export class Intro {
     if (this.phase === 'names') this.drawBox(ctx, time, cam);
     if (this.phase === 'film') this.drawRoom(ctx);
     s.draw(ctx, cam);
-    const tag = (i: number, a = 1, size = 4) => { const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 1.75, cam); glowText(ctx, nameOf(i), X, Y, size, COLORS[i], a); };
+    const tag = (i: number, a = 1, size = 4) => { const [X, Y] = s.at(ctx, s.x(i), s.p[i].y - 1.75 - faceUp(nameOf(i)) / 2, cam); glowText(ctx, nameOf(i), X, Y, size, COLORS[i], a); };
     if (this.phase === 'names') {
       for (let i = 0; i < 4; i++) tag(i, (this.n - 60 - i * 22) / 12, 4.6);
       glowText(ctx, 'Ezek ti vagytok!', W / 2, 13 * u, 9, '#ffffff', (this.n - 150) / 20);

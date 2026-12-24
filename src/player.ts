@@ -204,6 +204,8 @@ export class Player {
   /** Rajta van-e a mikulássapka (erős ütéstől lerepül), és viseli-e a vezető koronáját: csak látvány. */
   hat = true;
   crown = false;
+  /** Kinek a fényképe a feje (a neve), ha van. */
+  face = '';
   /** A tánc kezdetén már nyomta a kart: addig nem szakítja meg vele, amíg el nem engedi. */
   private danceHeld = false;
   /** Egyszeri mozdulat: melyik, mióta (ha letelt, null), és hányadik (a rajzolás ebből veszi észre az újat). */
