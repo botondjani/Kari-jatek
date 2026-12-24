@@ -940,6 +940,9 @@ export class Game {
     }
     if (!best) return;
     let dx = best.x - sx, dy = best.y - best.height * 0.55 - sy;
+    // Kézzel célozva az marad a cél, ahova mutat (fej, láb), ha úgy is eltalálná; csak a mellé célzottat igazítja a törzsre
+    const y = sy + (dx * p.aimY) / p.aimX;
+    if (p.aiming && p.aimX * dx > 0 && y > best.y - best.height - faceUp(best.face) && y < best.y) dy = y - sy;
     if (p.weapon === 'snowball') dy -= 0.024 * dx * dx;
     // Ívben dobott fegyverrel csak akkor segít, ha nem céloz kézzel (a kar az ívet adja meg)
     const lob = LOB[p.weapon!];
@@ -1039,6 +1042,7 @@ export class Game {
           // Lecsapni készülő kalapácsba vág: kivédi a csapást (a nagy, levegőből jövőt nem)
           if (q.windup > 0 && q.facing !== p.facing) { q.windup = 0; this.clash(p, q, '#e4e8f4', 7); sfx.clash(this.pan(p.x)); continue; }
           if (q.invuln > 0) continue;
+          p.swing = P.CONTACT;
           this.credit(q, p, 'sword');
           const at = this.reach(p, q, ax, ay, SWORD.REACH);
           if (q.hurt(SWORD.DMG, p.facing * SWORD.VX * this.drive(p, q), -SWORD.VY, 0.3, at)) this.heavyHit(q, '#cfe8ff', at.zone === 2 ? 0.08 : 0.05, at);
@@ -1704,7 +1708,7 @@ export class Game {
         q.shove(p.tackleDir * PUSH.VX * v, -PUSH.VY, PUSH.STUN, at);
         if (!p.robot) this.disarm(q);   // mint a lökés
         this.heavyHit(q, p.color, 0.04, at);
-        p.tackle = 0; p.vx *= 0.3;
+        p.tackle = 0; p.vx *= 0.3; p.act('volley');   // kinyújtott lábbal talál be
         sfx.hit(this.pan(q.x));
       } else {
         // Állót, futót elgáncsol; a levegőben lévőnek csak a lábát kapja el: átfordul, de nem terül el
@@ -1781,6 +1785,7 @@ export class Game {
       if (dx < -0.2 || dx > (meet ? GLOVE.MEET : GLOVE.REACH) || Math.abs(q.y - p.y) > PUSH.HEIGHT || this.clashed(p, q)) continue;
       if (meet) { this.clash(p, q, '#ff5050', 9); sfx.trip(this.pan(p.x)); continue; }
       if (this.bounceOff(q, p)) continue;
+      p.swing = P.CONTACT;
       this.credit(q, p, 'glove');
       const at = this.reach(p, q, p.facing, 0, GLOVE.REACH);
       if (q.hurt(GLOVE.DMG, p.facing * GLOVE.VX * (1 + 0.15 * q.frost) * this.drive(p, q), -GLOVE.VY, GLOVE.STUN, at)) this.heavyHit(q, '#ff5050', at.zone === 2 ? 0.1 : 0.07, at);

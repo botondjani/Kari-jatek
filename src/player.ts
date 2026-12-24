@@ -75,6 +75,8 @@ export const P = {
   HP: 100,
   HIT_FLASH: 0.1,
   SWING: 0.2,
+  /** Ha a kard, kesztyű talál, a mozdulat innen folytatódik: a penge az ütés pillanatában már a célnál van. */
+  CONTACT: 0.14,
   /** Becsúszás: kezdősebesség, hossz, újratöltés; közben alacsony (a lövés és a lökés fölötte elmegy). */
   SLIDE_V: 11,
   SLIDE_T: 0.42,
@@ -322,8 +324,9 @@ export class Player {
 
   /** Lökés egy adott testrészen; a levegőben nincs mibe megkapaszkodnia: messzebb repül. */
   shove(vx: number, vy: number, stun: number, hit: Contact | null, dir?: number) {
-    const air = this.footed ? 1 : P.AIR_KNOCK, d = dir ?? (Math.sign(vx) || -this.facing);
+    const air = this.footed ? 1 : P.AIR_KNOCK, d = dir ?? (Math.sign(vx) || -this.facing), onHead = this.dance > 0 && this.danceKind === 6 && this.grounded;
     this.knockback(vx * air, vy, stun, hit && [0.2, 0.6, 0.9][hit.zone], d);
+    if (onHead) { this.down = P.STUMBLE_T; this.downDir = d; }   // fejenpörgés közben: eldől
     if (hit) this.hitSpin = hit.y < this.y - this.height / 2 ? d : -d;
   }
 

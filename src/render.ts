@@ -477,7 +477,7 @@ export function strokeStyle(ctx: CanvasRenderingContext2D, color: string, s: num
 }
 
 /** Pálcikaember rajzolása. (x, y) a talppont eszközpixelben, s = pixel/karaktermagasság. */
-export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true, robot = false) {
+export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, pose: Pose, alpha = 1, glow = true, robot = false, flash?: number) {
   const { lines, back, head } = figureParts(pose);
   ctx.save();
   if (pose.tilt) {
@@ -489,15 +489,17 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
   if (pose.spin) spinAbout(ctx, x, y, s, pose.spin);
   // A sapka, korona köre: a pálcikafej, vagy a fényképes fej teteje
   let top = { x: x + head.x * s, y: y + head.y * s, r: head.r * s };
-  for (const isBack of [true, false]) {
-    strokeStyle(ctx, color, s, alpha * (isBack ? 0.55 : 1));
+  for (const pass of flash === undefined ? [0, 1] : [0, 1, 2]) {
+    // 2: az eltalált testrész fehéren, a többi fölött (a vonalak: törzs, 4 láb, karok)
+    const isBack = pass === 0, lit = pass === 2;
+    strokeStyle(ctx, lit ? '#ffffff' : color, s, alpha * (isBack ? 0.55 : 1));
     if (!glow) ctx.shadowBlur = 0;
     ctx.beginPath();
     lines.forEach(([x1, y1, x2, y2], i) => {
-      if (back[i] !== isBack) return;
+      if (lit ? flash !== (i > 0 && i < 5 ? 0 : 1) : back[i] !== isBack) return;
       ctx.moveTo(x + x1 * s, y + y1 * s); ctx.lineTo(x + x2 * s, y + y2 * s);
     });
-    if (!isBack) {
+    if (!isBack && (!lit || flash === 2)) {
       const hx = x + head.x * s, hy = y + head.y * s, r = head.r * s;
       if (robot) {
         // Robot: szögletes fej antennával és résszemmel
@@ -509,7 +511,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, x: number, y: number, 
     }
     ctx.stroke();
   }
-  if (face) { ctx.globalAlpha = alpha; top = drawFace(ctx, face, color, top.x, top.y, top.r, pose.facing); }
+  if (face) { ctx.globalAlpha = alpha; top = drawFace(ctx, face, flash === 2 ? '#ffffff' : color, top.x, top.y, top.r, pose.facing); }
   if (pose.icy) { ctx.globalAlpha = alpha; iceCrown(ctx, top.x, top.y, top.r, s); }
   else if (pose.crown) { ctx.globalAlpha = alpha; crown(ctx, top.x, top.y - top.r - 0.07 * s, 0.13 * s, '#ffd23b'); }
   else if (glow && !robot && !pose.noHat && isXmas()) { ctx.globalAlpha = alpha; const k = face ? 0.12 : 0; drawHat(ctx, top.x, top.y + 1.5 * k * top.r, top.r * (1 + k), pose.facing); }   // a fényképes fejen szélesebb, és a homlokba húzva
@@ -707,8 +709,8 @@ function animate(p: Player, time: number): Anim {
   if ((p.weapon === 'sword' || p.weapon === 'glove') && p.swing > a.swing + 1e-6) {
     // Egymás utáni csapásnál a következő vágás jön, szünet után elölről; a levegőben mindig az első
     a.cut = p.weapon !== 'sword' || !p.grounded || a.cutT > 1.1 ? 0 : (a.cut + 1) % 3;
-    a.cutT = 0;
-    if (p.weapon === 'sword' && !p.grounded && a.tumble <= 0 && !jolted) startSpin(a, 'slash', p.facing * Math.PI * 2, 0.32);
+    a.cutT = P.SWING - p.swing;   // ha talált, már a célnál jár
+    if (p.weapon === 'sword' && !p.grounded && a.tumble <= 0 && !jolted) { startSpin(a, 'slash', p.facing * Math.PI * 2, 0.32); a.ft = a.cutT; }
     else if (p.grounded) { a.push = 1; a.punch = p.weapon === 'glove' ? 1 + Math.round(Math.random()) : 0; }
   }
   // Suhintás közben meglökték (összecsendült egy másik karddal): a penge visszapattan
@@ -716,7 +718,7 @@ function animate(p: Player, time: number): Anim {
   a.swing = p.swing;
   // Új lökés vagy becsúszás: mindig más mozdulat jön, mint legutóbb
   if (p.pushAnim > a.pushPrev + 1e-6) a.punch = other(a.punch, 4);
-  if (p.tackle > a.tacklePrev + 1e-6) a.slideKind = other(a.slideKind, 3);
+  if (p.tackle > a.tacklePrev + 1e-6) a.slideKind = p.grounded ? other(a.slideKind, 3) : 0;   // a levegőben lábbal előre (repülő rúgás)
   a.pushPrev = p.pushAnim; a.tacklePrev = p.tackle;
   a.tk = ease(a.tk, p.tackle > 0 ? 1 : 0, 22);
   a.grounded = p.grounded; a.vy = p.vy;
@@ -1026,7 +1028,8 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
   if (!p.alive) return;
   const blink = p.invuln > 0 && a.spawn <= 0 && Math.floor(time * 12) % 2 === 0;
   const alpha = blink ? 0.3 : 1;
-  const color = p.hitFlash > 0 ? '#ffffff' : p.color;
+  // Találatkor az a testrész villan fehéren, amelyiket érte (robbanásnál az egész test)
+  const color = p.hitFlash > 0 && p.hitH === null ? '#ffffff' : p.color;
   const pose = p.iced && a.pose && !p.cheering ? { ...a.pose, spin: 0, tilt: 0 } : poseOf(p);
   const X = p.x * ppu, Y = p.y * ppu;
 
@@ -1047,7 +1050,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, ppu: number
     ctx.beginPath(); ctx.moveTo(X - 0.3 * ppu, edge); ctx.lineTo(X + 0.3 * ppu, edge); ctx.stroke();
     ctx.beginPath(); ctx.rect(X - 2 * ppu, top - ppu, 4 * ppu, edge - top + ppu); ctx.clip();
   }
-  drawFigure(ctx, X, Y, sc, color, pose, alpha, true, p.robot);
+  drawFigure(ctx, X, Y, sc, color, pose, alpha, true, p.robot, p.hitFlash > 0 && p.hitH !== null ? (p.hitH < LEG ? 0 : p.hitH < HEAD ? 1 : 2) : undefined);
   // Fagyás: jégkék réteg, annál erősebb, minél többször találta el hógolyó
   if (p.frost > 0.1) drawFigure(ctx, X, Y, sc, '#bfe8ff', pose, Math.min(0.75, p.frost * 0.18) * alpha);
   ctx.restore();
