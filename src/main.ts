@@ -307,24 +307,30 @@ const updateLinesBtn = () => { document.getElementById('pLines')!.textContent = 
 click('pLines', () => { showSolid = !showSolid; updateLinesBtn(); });
 
 /**
- * Kontrollerek a menükben: csak a ★ lépked, aki először nyomott X-et (addig bárki); a szünetet bárki kérheti.
+ * Kontrollerek a menükben: bárki lépkedhet (a Játékosoknál, aki már csatlakozott), a ★ ahhoz kerül, aki utoljára nyomott valamit.
  * A billentyűzet a nyilakkal, Enterrel és Esc-kel lépked (lent).
  */
 const pad = new Pad(sources);
-// A Játékosoknál üresen az X csatlakozás, nem lépkedés
-const menuAllowed = (s: InputSource) => { const l = screen === 'lobby' ? lobby.leader : lobby.driver; return l ? s === l : screen !== 'lobby' && !s.id.startsWith('kb'); };
+/** Amíg a többiek még nyomkodnak (épp csatlakoztak, most lett vége a meccsnek, jelenetek alatt), csak a ★ számít, és az ő gombját nem nyelik el. */
+const starOnly = () => screen === 'lobby' ? performance.now() - lobby.joinedAt < 1500 : replay.playing || (screen === 'results' && justEntered());
+const menuAllowed = (s: InputSource) => {
+  const l = screen === 'lobby' ? lobby.leader : lobby.driver;
+  if (l && starOnly()) return s === l;
+  // A Játékosoknál, aki még nincs bent, annak az X csatlakozás, nem lépkedés
+  return (screen === 'lobby' ? lobby.roster.some((e) => e.src === s) : !s.id.startsWith('kb')) || s === l;
+};
 const move = (nav: Nav | undefined, m: MenuPress) => { if (m.dx || m.dy) nav?.move(m.dx, m.dy); };
 
 function step(dt: number) {
-  const m = pad.read(menuAllowed), nav = navs[screen];
+  const star = lobby.driver, m = pad.read(menuAllowed), nav = navs[screen], mine = !star || m.by === star;
+  if (m.by && (screen !== 'match' || paused || m.start)) lobby.lead(m.by);
   switch (screen) {
     case 'lobby':
       lobby.updateJoin();
       move(nav, m);
-      if (m.start) afterPlayers(); else if (m.ok) nav!.activate();
+      if (m.start) afterPlayers(); else if (m.ok && mine) nav!.activate();   // másnak az első X csak a ★-ot adja át
       return;
     case 'games':
-      lobby.takeLead();
       move(nav, m);
       if (quick && m.back) back(); else if (m.start && lobby.hasLast && !quick) setScreen('lobby'); else if (m.ok || m.start) nav!.activate();
       return;
@@ -333,13 +339,12 @@ function step(dt: number) {
       if (m.back) back(); else if (m.ok || m.start) nav!.activate(); else if (m.edit) picker.edit(nav!.el);
       return;
     case 'setup':
-      lobby.takeLead();
       move(nav, m);
       if (m.back) back(); else if (m.start) setScreen('lobby'); else if (m.ok) nav!.activate();
       return;
     case 'results':
       move(nav, m);
-      if (m.start) startMatch(); else if (m.back) toMenu(); else if (m.ok) nav!.activate();
+      if (m.anyStart) startMatch(); else if (m.back) toMenu(); else if (m.ok) nav!.activate();
       return;
     case 'cup':
       if (justEntered()) return;

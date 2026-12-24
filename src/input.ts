@@ -9,11 +9,16 @@ export interface Controls {
   start: boolean; back: boolean;
   /** Csúfolódó tánc (L1). */
   taunt: boolean;
+  /** X a menükben, ha az ugrás más gombon is van (kontrolleren az L2: nyomva tartva ne nyelje el az X-et). */
+  ok?: boolean;
   /** Felfelé (csak a menükben: kijelölés mozgatása). */
   up?: boolean;
 }
 
 export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jump: false, slide: false, fire: false, drop: false, start: false, back: false, taunt: false };
+
+/** Kiválasztás, csatlakozás a menükben. */
+export const okOf = (c: Controls) => c.ok ?? c.jump;
 
 export interface InputSource {
   readonly id: string;

@@ -34,7 +34,7 @@ Esc bármikor kilép. A film nem videó: a játék saját motorja játssza le a 
 ## Menü
 Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Cél és idő › 3. Játékosok › 4. Pálya), a korábbi lépésekre kattintva vissza lehet ugrani, a bal felső **◀ Vissza** egyet lép vissza.
 
-**Ki lépked?** A menükben csak a **★** mozgatja a sárga kijelölést, az, aki először nyomott X-et: kar / D-pad (nyomva tartva ismétel), X kiválaszt, ○ vissza, OPTIONS tovább. Így nem kavarnak bele egymásnak. Nevet ettől még nem kap: azt mindenki a Játékosoknál. A laptopon a nyilak, az Enter és az Esc ugyanezt teszi, és egérrel is minden kattintható. Szünetet meccs közben bárki kérhet (OPTIONS).
+**Ki lépked?** Bármelyik kontroller: kar / D-pad (nyomva tartva ismétel), X kiválaszt, ○ vissza, OPTIONS tovább. A **★** annál van, aki utoljára nyomott valamit; fél másodpercig a többiek gombjai nem számítanak, így nem kavarnak bele egymásnak. A Játékosoknál csak az lépkedhet, aki már csatlakozott, és ott az első X csak átveszi a ★-ot. A legjobb jeleneteket X-szel csak a ★ lépteti. A laptopon a nyilak, az Enter és az Esc ugyanezt teszi, és egérrel is minden kattintható. Szünetet meccs közben bárki kérhet (OPTIONS), és ő lépked benne.
 
 1. **Játék** (ezzel indul): nagy kártyák csoportokban (Egymás ellen, Ügyesség, Együtt a robotok ellen, Több játék egymás után); alattuk a kijelölt játék leírása. **⚡ Mint legutóbb** (OPTIONS): az előző játék és beállítások, egyből a Játékosokhoz. Jobb fent minden menüben (szünetben is) ugyanott: teljes képernyő, kontroller fények, hang, zene, karácsony, fejek, legjobb jelenetek (▲ a legfelső sorról).
 2. **Cél és idő:** csak ami az adott játékhoz kell: cél vagy életek, robotok nehézsége, és rögtön alatta az időkorlát. ▲ ▼ sort vált, ◀ ▶ értéket. A ritkábbak (láva, baráti tűz, káosz) a **További beállítások ▾** alatt.
@@ -57,13 +57,13 @@ Lépésenként vezet végig; felül látszik, hol tartasz (1. Játék › 2. Cé
 |---|---|
 | Bal kar / D-pad | mozgás (lefelé: átesés az átjárható platformon) |
 | Jobb kar | célzás. Ha nem nyúlsz hozzá, a lőfegyver és a dobás a közeli (kb. 7 testhosszon belüli) látható ellenfélre céloz arra, amerre nézel, de pontatlanabb; ha igen, te irányítasz, pontosabban lősz, és csak az utolsó pár fokot igazítja. Messzire, futás vagy ugrás közben és gyorsan egymás után lőve jobban szór |
-| X / L2 | ugrás (tartva nagyobb), a levegőben még egyszer: **dupla ugrás**, falnál falugrás; a Játékosoknál csatlakozás, menüben kiválasztás (★) |
+| X / L2 | ugrás (tartva nagyobb), a levegőben még egyszer: **dupla ugrás**, falnál falugrás; a Játékosoknál csatlakozás, menüben kiválasztás (csak az X) |
 | ○ / R2 | fegyver nélkül lökés, fegyverrel lövés. L2-vel ugorva és R2-vel lőve a jobb hüvelykujj végig a célzó karon maradhat. Akit meglöknek, elejti a zászlót és a fegyverét (a megmaradt lövésekkel); 8 mp-ig a földön marad, és bárki felveheti, akinél nincs fegyver, így el is lehet lopni. Aki elejtette, csak kicsit később veheti vissza |
 | □ / R1 | becsúszás (futás közben, a levegőben is): alacsonyan csúszik, a lövés és a lökés fölötte elmegy; akit elér, elesik és kb. 1 mp-ig fekszik (aki ugrik, átugorja). Ugrással vagy hátrafelé nyomva félbehagyható |
 | △ | fegyver eldobása: pörögve repül, és akit eltalál, azt meglöki |
 | L1 | csúfolódó tánc (7 közül véletlenül jön egy: diszkó, terpeszugrás, nyenyenye, csirketánc, floss, robottánc, fejenpörgés; kb. 1,5 mp; közben bárki eltalálhat). Bármelyik másik gomb vagy a kar elmozdítása félbeszakítja, és a mozdulat rögtön végre is hajtódik. Ha ketten egymás mellett egyszerre táncolnak (ellenfelek is), közös tánc indul: pacsi vagy kánkán. A meccs végén a győztesek maguktól táncolnak |
-| OPTIONS | menüben tovább / indítás (★), meccs közben menü (szünet, bárki) |
-| ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést (★) |
+| OPTIONS | menüben tovább / indítás, meccs közben menü (szünet, bárki) |
+| ○ (menüben) | a Játékosoknál kilépés, máshol vissza egy lépést |
 
 **Hol éri a találat:** a test ott található el, ahol épp látszik (szaltó, fejenpörgés, ülés közben is; a fényképes fej is számít). Fejen másfélszer annyit sebez, jobban megkábít, és lerepül a sapka; lábon 0,7-szer annyit, de futás közben elbukik tőle. A kalapács és a robbanás mindenhol ugyanannyit sebez. Az eltalált testrész fehéren villan. A jobb karral célozva oda megy a lövés, ahova mutat (fejre, lábra is); a célzássegítés csak a mellé célzottat igazítja a törzsre. A levegőben lévő messzebb repül; nekifutásból nagyobbat lehet lökni, ütni. A becsúszás az állót elgáncsolja, az ugrónak a lábát elkapva átfordítja, levegőből törzsre vagy fejre érkezve rúgás; ha ketten szemből egymásnak csúsznak, visszapattannak.
 

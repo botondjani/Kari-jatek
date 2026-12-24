@@ -1,4 +1,4 @@
-import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { type Controls, type InputSource, NO_CONTROLS, okOf } from './input';
 import { sfx } from './sfx';
 
 /**
@@ -73,14 +73,19 @@ export class Nav {
   }
 }
 
-/** anyStart: bárki megnyomta az OPTIONS-t (szünet); a többi csak az engedélyezett forrásoktól. */
-export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; anyStart: boolean; edit: boolean }
+/** anyStart: bárki megnyomta az OPTIONS-t (szünet); a többi attól, akinél az irányítás van (by: ha most nyomott valamit). */
+export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; anyStart: boolean; edit: boolean; by: InputSource | null }
 
 /**
  * A kontrollerek menügombjai: csak a lenyomás pillanata számít; nyomva tartott irány ismétel.
+ * Bárki lépkedhet, de egyszerre csak egyvalaki: akié az utolsó gombnyomás, HOLD ideig másé nem számít (ne kavarjanak bele egymásnak).
  * A prev minden forrásra frissül, így aki épp most kapott irányítást, annak a régi lenyomása nem számít.
  */
+const HOLD = 500;
+const dirOf = (c: Controls): [number, number] => (Math.abs(c.moveX) > 0.5 ? [Math.sign(c.moveX), 0] : c.up ? [0, -1] : c.moveY > 0 ? [0, 1] : [0, 0]);
 export class Pad {
+  private holder: InputSource | null = null;
+  private heldAt = -HOLD;
   private prev = new Map<InputSource, Controls>();
   private dir = '';
   private next = 0;
@@ -89,22 +94,27 @@ export class Pad {
   reset() { for (const s of this.sources) this.prev.set(s, s.read()); this.dir = ''; }
 
   read(allowed: (s: InputSource) => boolean): MenuPress {
-    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, anyStart: false, edit: false };
+    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, anyStart: false, edit: false, by: null }, now = performance.now();
     let dx = 0, dy = 0;
+    if (this.holder && !allowed(this.holder)) this.holder = null;   // aki most nem lépkedhet, az mást se tartson fel
     for (const s of this.sources) {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS;
       this.prev.set(s, c);
       if (c.start && !p.start) m.anyStart = true;
       if (!allowed(s)) continue;
-      if (c.jump && !p.jump) m.ok = true;
+      const d = dirOf(c), q = dirOf(p), start = c.start && !p.start;
+      if (start || (okOf(c) && !okOf(p)) || (c.back && !p.back) || (c.drop && !p.drop) || ((d[0] || d[1]) && (d[0] !== q[0] || d[1] !== q[1]))) {
+        if (this.holder && s !== this.holder && !start && now - this.heldAt < HOLD) continue;
+        this.holder = m.by = s; this.heldAt = now;
+      }
+      if (s !== this.holder) continue;
+      if (okOf(c) && !okOf(p)) m.ok = true;
       if (c.back && !p.back) m.back = true;
       if (c.start && !p.start) m.start = true;
       if (c.drop && !p.drop) m.edit = true;
-      if (Math.abs(c.moveX) > 0.5) dx = Math.sign(c.moveX);
-      else if (c.up) dy = -1;
-      else if (c.moveY > 0) dy = 1;
+      [dx, dy] = d;
     }
-    const dir = dx || dy ? `${dx},${dy}` : '', now = performance.now();
+    const dir = dx || dy ? `${dx},${dy}` : '';
     if (dir && (dir !== this.dir || now >= this.next)) {
       m.dx = dx; m.dy = dy;
       this.next = now + (dir !== this.dir ? 450 : 160);

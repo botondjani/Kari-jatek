@@ -1,4 +1,4 @@
-import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { type Controls, type InputSource, NO_CONTROLS, okOf } from './input';
 import { Bot } from './bot';
 import { CUP_GAMES, CUP_ROUNDS } from './cup';
 import { sfx } from './sfx';
@@ -252,7 +252,7 @@ export class Lobby {
     document.querySelectorAll('.overlay button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
 
-  /** Aki először nyomott X-et: ő lépked a menükben (★), akárki lesz is a Játékosoknál. */
+  /** Aki utoljára lépkedett a menükben (★), akárki lesz is a Játékosoknál. */
   private guide: InputSource | null = null;
   /** A csatlakozottak közül ki lépked a menükben (ha senki sincs, null). */
   get leader() { const h = this.roster.filter((e) => !botOf(e)); return (h.find((e) => e.src === this.guide) ?? h[0])?.src ?? null; }
@@ -302,14 +302,11 @@ export class Lobby {
     this.recolor();
   }
 
-  /** Játék és Beállítások lépés: ha még senki sincs, az X-et nyomó kontroller lépked. Nevet majd csak a Játékosoknál kap,
-   *  különben az lenne Julcsi, aki a játékot kiválasztja. */
-  takeLead() {
-    for (const src of this.sources) {
-      const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS;
-      this.prev.set(src, c);
-      if (!this.leader && !src.id.startsWith('kb') && c.jump && !p.jump) this.guide = src;
-    }
+  /** Mostantól ő lépked a menükben (★). Nevet ettől nem kap: azt mindenki a Játékosoknál. */
+  lead(src: InputSource) {
+    if (src === this.guide) return;
+    this.guide = src;
+    this.dirty = true;
   }
 
   /** Játékosok lépés: X csatlakozás, ○ kilépés, L1 / R1 másik név, csapatban △ a másik csapatba. */
@@ -318,7 +315,7 @@ export class Lobby {
       const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS;
       this.prev.set(src, c);
       const entry = this.roster.find((e) => e.src === src);
-      if (!entry && src.active() && !p.jump) {
+      if (!entry && src.active() && !okOf(p)) {
         // Tele van: az utolsó robot átadja a helyét
         const bot = this.roster.length >= MAX_PLAYERS ? [...this.roster].reverse().find((e) => botOf(e)) : undefined;
         if (bot) this.leave(bot);
@@ -375,7 +372,11 @@ export class Lobby {
     sfx.blip();
   }
 
+  /** Mikor csatlakozott utoljára valaki. */
+  joinedAt = -Infinity;
+
   private join(src: InputSource) {
+    this.joinedAt = performance.now();
     // Csapatmódban a kevesebb tagú csapatba (piros vagy kék) kerül
     if (!(src instanceof Bot)) this.guide ??= src;
     this.swapped = null;
@@ -549,7 +550,7 @@ export class Lobby {
     $('teamsMsg').textContent = this.teamsProblem() ?? '';
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = this.roster.length
-      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · △: másik csapat (a robotok kiegyenlítenek)' : ''} · ★ lépked a menükben: ◀ ▶ és X · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
+      ? `X: csatlakozás · nem te vagy az? L1 / R1: másik név (${[4, 5, 6].map(nameOf).join(', ')} is) · ○: kilépés${this.teams ? ' · △: másik csapat (a robotok kiegyenlítenek)' : ''} · ◀ ▶ és X: lépkedés (★: akinél az irányítás van) · OPTIONS: tovább · kártyára kattintva: név · robot kártyáján X: nehézség`
       : 'Akit a játék szólít, az nyomjon X-et · L1 / R1: másik név · Enter / kattintás: tovább játékosok nélkül (pl. pályát rajzolni)';
   }
 }

@@ -5,7 +5,7 @@ import { newBall } from './ball';
 import { faceUp } from './faces';
 import { Confetti } from './fx';
 import { ROBOT_COLOR } from './horde';
-import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { type Controls, type InputSource, NO_CONTROLS, okOf } from './input';
 import { type Level, loadNamed } from './level';
 import { COLORS, GAME_KINDS, type GameKind, type Lobby, nameOf } from './lobby';
 import { navFor } from './nav';
@@ -226,7 +226,7 @@ export class Intro {
       if (this.phase === 'gift') {
         for (const k of ['jump', 'slide', 'fire', 'drop', 'taunt', 'start'] as const) if (c[k] && !p[k]) { this.hit(); s.rumble?.(0.4, 0.5, 90); break; }
       } else if (c.start && !p.start) this.skip();
-      if (this.phase === 'ready' && c.jump && !p.jump) this.join(s);
+      if (this.phase === 'ready' && okOf(c) && !okOf(p)) this.join(s);
     }
     const s = this.stage;
     if (this.lid) { const l = this.lid; l.vy += 20 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 7 * dt; }

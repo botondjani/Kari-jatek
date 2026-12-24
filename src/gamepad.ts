@@ -39,7 +39,7 @@ export class GamepadSource implements InputSource {
     return {
       moveX, moveY, aimX, aimY,
       // Ugrás és becsúszás a vállgombokon is: így a jobb hüvelykujj közben végig a célzó karon maradhat
-      jump: btn(B.cross) || btn(B.l2), slide: btn(B.square) || btn(B.r1),
+      jump: btn(B.cross) || btn(B.l2), ok: btn(B.cross), slide: btn(B.square) || btn(B.r1),
       fire: btn(B.r2) || btn(B.circle), drop: btn(B.triangle),
       start: btn(B.options), back: btn(B.circle), taunt: btn(B.l1),
       up: btn(B.up) || -(p.axes[1] ?? 0) > Math.max(0.5, Math.abs(p.axes[0] ?? 0)),
