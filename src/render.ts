@@ -213,8 +213,7 @@ export function figureParts(p: Pose): Parts {
     // Kapálózás: szétálló, rugdalózó lábak
     if (flail) foot = mixV(foot, add(hip, sgn * 0.17 + 0.07 * Math.sin(p.t * 21 + i * 2), 0.34 + 0.05 * Math.cos(p.t * 17 + i)), flail);
     // Becsúszás (dőlés előtti testhelyzetben): fejesnél a láb nyújtva, térdcsúszásnál a sípcsont hátul a földön
-    if (tkind === 1) foot = mixV(foot, i ? add(hip, -f * 0.22, 0.3) : { x: f * 0.02, y: 0.02 }, tk);   // a hátsó láb felrúgva
-    else if (tkind === 2) foot = mixV(foot, add(hip, -f * (i ? 0.34 : 0.3), i ? -0.02 : 0.03), tk);
+    if (tkind === 1) foot = mixV(foot, add(hip, -f * (i ? 0.34 : 0.3), i ? -0.02 : 0.03), tk);
     else if (tkind === 0 && i) foot = mixV(foot, add(hip, f * 0.12, 0.3), tk);   // a hátsó láb behajlítva
     if (act) {
       const swing = Math.max(0, (act.k - 0.3) / 0.7);
@@ -293,8 +292,7 @@ export function figureParts(p: Pose): Parts {
     h = mixV(h, punchH, p.push);
     // Becsúszás: lábbal előre a karok fent; fejest előrenyújtva (a feje fölött); térdcsúszásnál győzelmi V
     if (tkind === 0) h = mixV(h, { x: sh.x + f * (i ? 0.05 : 0.2), y: sh.y - 0.3 }, tk);
-    else if (tkind === 1) h = mixV(h, { x: sh.x + f * (i ? 0.26 : 0.14), y: sh.y - (i ? 0.26 : 0.4) }, tk);
-    else if (tkind === 2) h = mixV(h, { x: sh.x + f * (i ? -0.18 : 0.2), y: sh.y - 0.36 }, tk);
+    else if (tkind === 1) h = mixV(h, { x: sh.x + f * (i ? -0.18 : 0.2), y: sh.y - 0.36 }, tk);
     // Találatnál a karok: lábon előre kapálva egyensúlyoz, törzsön a hasához kap, fejen felcsapódnak
     if (ht) h = mixV(h, ht.zone === 0 ? { x: sh.x - ht.dir * (i ? 0.2 : 0.32), y: sh.y + (i ? -0.12 : 0.06) } : ht.zone === 1 ? { x: hip.x - ht.dir * (i ? 0.1 : 0.17), y: hip.y - (i ? 0.02 : 0.14) } : { x: sh.x - ht.dir * 0.08 + sgn * 0.2, y: sh.y - 0.2 }, ht.k * 0.85);
     else h = mixV(h, { x: sh.x + f * 0.1 + sgn * 0.2, y: sh.y - 0.2 }, p.hurt * 0.8);
@@ -718,7 +716,7 @@ function animate(p: Player, time: number): Anim {
   a.swing = p.swing;
   // Új lökés vagy becsúszás: mindig más mozdulat jön, mint legutóbb
   if (p.pushAnim > a.pushPrev + 1e-6) a.punch = other(a.punch, 4);
-  if (p.tackle > a.tacklePrev + 1e-6) a.slideKind = p.grounded ? other(a.slideKind, 3) : 0;   // a levegőben lábbal előre (repülő rúgás)
+  if (p.tackle > a.tacklePrev + 1e-6) a.slideKind = p.grounded ? other(a.slideKind, 2) : 0;   // a levegőben lábbal előre (repülő rúgás)
   a.pushPrev = p.pushAnim; a.tacklePrev = p.tackle;
   a.tk = ease(a.tk, p.tackle > 0 ? 1 : 0, 22);
   a.grounded = p.grounded; a.vy = p.vy;
@@ -739,15 +737,15 @@ function animate(p: Player, time: number): Anim {
   else if (a.leap === 3 && a.leapT < a.leapDur) a.face = p.facing * Math.cos(Math.PI * 2 * easeInOut(a.leapT / a.leapDur));
   else {
     // Fordulás: lágyan indul és áll meg
-    const to = p.dance > 0 && !SIDE_DANCES.includes(p.danceKind) ? 0 : p.facing, w = 26, off = a.face - to, c = a.faceV + w * off, e = Math.exp(-w * dt);
+    const to = p.dance > 0 && !SIDE_DANCES.includes(p.danceKind) ? 0 : p.tackle > 0 ? p.tackleDir : p.facing, w = 26, off = a.face - to, c = a.faceV + w * off, e = Math.exp(-w * dt);
     a.face = to + (off + c * dt) * e; a.faceV = (a.faceV - w * c * dt) * e;
   }
   a.air = ease(a.air, p.grounded ? 0 : 1, 16);
   a.fall = ease(a.fall, Math.max(-1, Math.min(1, p.vy / 9)), 9);
   a.slide = ease(a.slide, p.gripping ? 1 : p.sliding ? 0.5 : 0, 16);   // kapaszkodva teljesen a falhoz simul
   // Becsúszáskor hátradől (lábbal előre), elgáncsolva a lába kifut alóla és a hátára esik
-  // (lábbal előre hátradől, fejesnél előre vetődik, térdcsúszásnál kicsit hátradől)
-  a.tilt = ease(a.tilt, p.tackle > 0 ? p.tackleDir * [-1.15, 1.3, -0.8][a.slideKind] : p.down > 0 ? -p.downDir * 1.45 : 0, p.down > 0 ? 14 : 20);
+  // (lábbal előre hátradől, térdcsúszásnál kicsit; mindig a haladás irányába néz, akkor is, ha közben hátrafelé céloz)
+  a.tilt = ease(a.tilt, p.tackle > 0 ? p.tackleDir * [-1.15, -0.8][a.slideKind] : p.down > 0 ? -p.downDir * 1.45 : 0, p.down > 0 ? 14 : 20);
   a.push = Math.max(p.pushAnim / P.PUSH_ANIM, a.push - dt * 4.5);
   if (p.doing) {
     // Rúgás, fejelés, zsákolás: a lökés mozdulata helyett; a test hátradől, fejelésnél előrecsap

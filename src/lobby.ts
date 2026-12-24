@@ -335,9 +335,12 @@ export class Lobby {
   /** Csatlakozás a következő szabad névhez. */
   claim(src: InputSource) { if (this.roster.length < MAX_PLAYERS) this.join(src); }
   /** Üres névsor (az ajándékbontás előtt). */
-  clear() { this.roster = []; this.botDiffs.clear(); this.recolor(); }
+  clear() { this.roster = []; this.seats = {}; this.botDiffs.clear(); this.recolor(); }
+  /** Melyik kontrolleren ki volt: az oldal újratöltése után X-re mindenki a saját nevét kapja vissza, bármilyen sorrendben nyomják.
+   *  Csak a lap bezárásáig él (sessionStorage), mert a böngésző újraindítása után más sorszámot kaphatnak a kontrollerek. */
+  private seats: Record<string, number> = (() => { try { return JSON.parse(sessionStorage.getItem('kari.seats') ?? '{}'); } catch { return {}; } })();
   /** Névsor elölről: a játékosok kilépnek (a robotok maradnak), és a nevük sorrendjében újra csatlakoznak. */
-  private recall() { this.roster = this.roster.filter((e) => botOf(e)); this.guide = null; this.recolor(); sfx.leave(); }
+  private recall() { this.roster = this.roster.filter((e) => botOf(e)); this.guide = null; this.seats = {}; this.recolor(); sfx.leave(); }
 
   /** Névváltás előtt ki ki volt (tovább lépve a közben elcserélt játékosok visszakapják a helyüket). */
   private swapped: { e: Entry; was: Map<Entry, [who: number, slot: number]> } | null = null;
@@ -384,10 +387,10 @@ export class Lobby {
     this.swapped = null;
     const count = (t: number) => this.roster.filter((e) => e.team === t).length;
     const team = count(1) < count(0) ? 1 : 0;
-    const slot = [0, 1, 2, 3].find((i) => !this.roster.some((e) => e.slot === i))!, bot = src instanceof Bot, who = bot ? -1 : this.next;
+    const slot = [0, 1, 2, 3].find((i) => !this.roster.some((e) => e.slot === i))!, bot = src instanceof Bot, was = this.seats[src.id], who = bot ? -1 : was !== undefined && !this.roster.some((e) => e.who === was) ? was : this.next;
     const e: Entry = { src, slot, who, team, name: bot ? this.botName() : nameOf(who), color: COLORS[slot] };
     this.roster.push(e);
-    if (!bot) this.seat(e, who);
+    if (!bot && who < MAX_PLAYERS) this.seat(e, who);
     this.roster.sort((a, b) => a.slot - b.slot);
     this.recolor();
     src.rumble?.(0.3, 0.3, 120);
@@ -401,6 +404,7 @@ export class Lobby {
 
   private leave(e: Entry) {
     this.roster = this.roster.filter((x) => x !== e);
+    delete this.seats[e.src.id];
     this.swapped = null;
     if (botOf(e)) this.botDiffs.delete(botOf(e)!);
     this.recolor();
@@ -445,6 +449,8 @@ export class Lobby {
       e.color = !this.teams ? COLORS[e.slot] : tint(COLORS[e.team], [0, 0.4, 0.65, 0.8][seen[e.team]++]);
       e.src.setColor?.(e.color, e.name);
     }
+    for (const e of this.roster) if (!botOf(e)) this.seats[e.src.id] = e.who;
+    sessionStorage.setItem('kari.seats', JSON.stringify(this.seats));
     this.dirty = true;
   }
 
@@ -548,7 +554,7 @@ export class Lobby {
     roster.classList.toggle('cols', this.teams);
     roster.innerHTML = (!this.teams ? this.roster.map(card).join('') : Array.from({ length: Math.min(4, used + 1) }, (_, t) =>
       `<div class="col"><h3 style="color:${COLORS[t]}">${TEAM_NAMES[t]} csapat</h3>${this.roster.filter((e) => e.team === t).map(card).join('')}</div>`).join(''))
-      + (this.roster.length >= MAX_PLAYERS ? '' : `<div class="empty" style="--c:${COLORS[next]}">${esc(nameOf(next))}: nyomj X-et!</div>`);
+      + (this.roster.length >= MAX_PLAYERS ? '' : `<div class="empty" style="--c:${COLORS[next]}">${!lead && Object.keys(this.seats).length ? 'X-re mindenki visszakapja a nevét' : `${esc(nameOf(next))}: nyomj X-et!`}</div>`);
     $('teamsMsg').textContent = this.teamsProblem() ?? '';
     this.shown = new Set(this.roster.map((e) => e.slot));
     $('lobbyHint').textContent = this.roster.length
