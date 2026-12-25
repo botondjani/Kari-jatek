@@ -94,8 +94,8 @@ export function goalOf(s: Settings) {
 export const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
 export const TEAM_NAMES = ['Piros', 'Kék', 'Zöld', 'Sárga'];
 /** Amiből a játékosok választhatnak: a négy alapszín (ezek a csapatszínek is) és az extrák. */
-export const HUES = [...COLORS, '#ff8a1f', '#a968ff', '#ff6ad5', '#1fd9c4'];
-export const HUE_NAMES = [...TEAM_NAMES, 'Narancs', 'Lila', 'Rózsaszín', 'Türkiz'];
+export const HUES = [...COLORS, '#ff8a1f', '#a968ff', '#ff6ad5', '#1fd9c4', '#ccf51a', '#e0157a', '#ffb59c', '#5048ff'];
+export const HUE_NAMES = [...TEAM_NAMES, 'Narancs', 'Lila', 'Rózsaszín', 'Türkiz', 'Lime', 'Málna', 'Barack', 'Indigó'];
 const HUES_KEY = 'kari.hues';
 export const MAX_PLAYERS = 4;
 const TIMES = [0, 3, 5, 7, 10];
