@@ -94,7 +94,7 @@ Ha kevés a kontroller, a Játékosok képernyő jobb alsó sarkában lévő QR-
 ### Fegyverek
 | Fegyver | Lövés | Tudnivaló |
 |---|---|---|
-| Pisztoly | 12 | gyors, messzire hord; 3 találat öl |
+| Pisztoly | 8 | gyors, messzire hord; 4 találat öl (fejre 3) |
 | Sörétes | 4 | **ritkább.** Közelről szinte biztos kiütés, távolabb gyenge; hátrarúg |
 | Gránát | 3 | kicsit ritkább. Pattog, 1,3 mp múlva vagy ellenfélbe csapódva robban; lelőve vagy másik robbanástól azonnal robban |
 | Hógolyó | 15 | alig sebez (8), lök és átfagyaszt; a 2. találattól le is lassít (legfeljebb 60%-ra) |

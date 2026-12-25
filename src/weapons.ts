@@ -5,7 +5,7 @@ export type WeaponKind = 'pistol' | 'shotgun' | 'grenade' | 'snowball' | 'sword'
  *  Hógolyócsatában a hógolyó végtelen és nem jár le. */
 /** weight: milyen gyakran jön ládából (alapból 1); minél erősebb egy fegyver, annál ritkább. */
 export const WEAPONS: Record<WeaponKind, { name: string; cooldown: number; ammo: number; weight?: number }> = {
-  pistol: { name: 'Pisztoly', cooldown: 0.42, ammo: 12 },
+  pistol: { name: 'Pisztoly', cooldown: 0.42, ammo: 8 },
   shotgun: { name: 'Sörétes', cooldown: 1.1, ammo: 4, weight: 0.55 },
   grenade: { name: 'Gránát', cooldown: 1.0, ammo: 3, weight: 0.8 },
   snowball: { name: 'Hógolyó', cooldown: 0.45, ammo: 15 },

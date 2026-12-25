@@ -39,8 +39,8 @@ const SWORD = { REACH: 1.35, DMG: 50, VX: 9, VY: 5 };
  *  lecsapva BIG_HIT-en belül telibe talál, BIG_WAVE-ig mindkét irányba AREA..AREA_MIN sebzés, falon és platformon át nem. */
 const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 1.6, BIG_HIT: 0.8, BIG_WAVE: 2.2, AREA: 25, AREA_MIN: 10 };
 const BOOM_DMG = 30;
-/** Sörét: egy szem sebzése közelről (hat szem van; távolabb gyorsan gyengül), és a hógolyóé. */
-const PELLET = 27, SNOW_DMG = 8;
+/** Sörét: egy szem sebzése közelről (hat szem van; távolabb gyorsan gyengül); a pisztolygolyóé és a hógolyóé. */
+const PELLET = 27, BULLET = 25, SNOW_DMG = 8;
 /** Eldobott fegyver (△): kis sebzés, nagy lökés. */
 const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
 /** Aki lökéstől elejtette a zászlót vagy a fegyvert, ennyi ideig nem veheti vissza. */
@@ -1257,7 +1257,7 @@ export class Game {
       const v = Math.hypot(sh.vx, sh.vy) || 1, dx = sh.vx / v, dy = sh.vy / v, at = this.along(q, sh);
       if (sh.kind === 'snowball') { sfx.snowHit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, '#ffffff', 10, 4)); }
       else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5), new Impact(sh.x, sh.y, q.color, 0.5)); }
-      if (sh.kind === 'bullet') q.hurt(34, dx * 5, dy * 5 - 2, 0.12, at);
+      if (sh.kind === 'bullet') q.hurt(BULLET, dx * 5, dy * 5 - 2, 0.12, at);
       else if (sh.kind === 'pellet') q.hurt(PELLET * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 3.5)), dx * 4.5, dy * 4.5 - 2, 0.15, at);
       else {
         // Hógolyó: alig sebez (hógolyócsatában semennyit), inkább lök; minden találat jobban átfagyaszt, így egyre messzebbre repít
