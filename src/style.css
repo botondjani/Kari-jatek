@@ -98,7 +98,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 #cupGames button:not(.active):not(.focus) { opacity: 0.45; }
 #cupInfo { color: #aaa; font-size: 2vh; }
 #lava.on { color: #ff9a3c; }
-#ffRow { cursor: pointer; }
+#ffRow, #teamFfRow { cursor: pointer; }
 
 /* Játékosok: kártyánként figura, név, sorok */
 #roster { display: flex; gap: 2.4vh; justify-content: center; }

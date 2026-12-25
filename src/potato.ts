@@ -1,5 +1,5 @@
 /** Forró krumpli: egy játékosnál ketyeg a bomba, érintéssel adja tovább; akinél felrobban, életet veszít.
- *  A leesés nem visz el életet (a Game visszaadja), de a bomba a leesőnél marad, és közben is ketyeg. A Game hívja. */
+ *  A leesés is életbe kerül; ha a bombással együtt a bomba is leesik, kis szünet után új jön. A Game hívja. */
 import type { Game } from './game';
 import type { Vec } from './geom';
 import type { Player } from './player';
@@ -14,8 +14,6 @@ const FUSE = [10, 16], PAUSE = 1.5, PASS_GAP = 0.8, NO_BACK = 1.5;
 const R = 0.19, FLY = 0.22;
 /** Átadás: ennyire kell közel érni; a vivő ennyivel gyorsabb. */
 const TOUCH = { DX: 0.6, DY: 1.0 }, SPEED = 1.15;
-/** Aki leesik vele, annál visszatérés után legalább ennyi ideje van még (ne a képen kívül robbanjon). */
-const LAND = 1.2;
 /** A robbanás ennyire löki el a közelieket. */
 const BLAST = { R: 2.6, VX: 11, VY: 9, STUN: 0.4 };
 
@@ -30,9 +28,10 @@ export class Potato {
   /** A következő bomba ideje (robbanás után, és a meccs elején). */
   private nextAt: number;
   private tickAt = 0;
-  /** Leesett a bombával: hol. */
-  private lost: Vec | null = null;
-  /** Épp a bomba robban: ez a halál számít (a többi kiesés nem visz el életet). */
+  /** Ki hányszor kapta a játéktól az új bombát, és ki kapta legutóbb. */
+  private starts = new Map<Player, number>();
+  private starter: Player | null = null;
+  /** Akinél épp felrobban (a kiesését a visszajátszás másképp mutatja). */
   exploding: Player | null = null;
   /** A robbanás előzményei a visszajátszáshoz: ki passzolta oda, és mikor (null: senki), ki volt még a közelben. */
   private last: { by: Player | null; at: Vec & { t: number }; near: Player[] } = { by: null, at: { t: 0, x: 0, y: 0 }, near: [] };
@@ -52,28 +51,22 @@ export class Potato {
     const h = this.holder;
     if (!h) {
       if (g.time < this.nextAt) return;
-      const cands = g.players.filter((s) => s.p.alive && s.p.lives > 0);
-      if (!cands.length) return;
-      this.give(cands[Math.floor(Math.random() * cands.length)].p, null);
+      const cands = g.players.map((s) => s.p).filter((p) => p.lives > 0);
+      if (!cands.length || cands.some((p) => !p.alive)) return;   // megvárja, aki épp visszatér
+      // Igazságosan: aki eddig a legkevesebbszer kapta (egyenlőnél véletlen), de sosem kétszer egymás után ugyanaz
+      const n = (p: Player) => (this.starts.get(p) ?? 0) + (p === this.starter ? 1e3 : 0) + Math.random() * 0.5;
+      const p = this.starter = cands.map((p) => ({ p, n: n(p) })).sort((a, b) => a.n - b.n)[0].p;
+      this.starts.set(p, (this.starts.get(p) ?? 0) + 1);
+      this.give(p, null);
       this.fuse = this.total = FUSE[0] + Math.random() * (FUSE[1] - FUSE[0]);
       sfx.siren();
       return;
     }
-    // Ketyegés: a vége felé egyre sűrűbben (leesve is)
+    // Leesett vele: az életébe került, a bomba is odalett
+    if (!h.alive) { this.holder = this.from = null; this.nextAt = g.time + PAUSE; return; }
+    // Ketyegés: a vége felé egyre sűrűbben
     this.fuse -= dt;
     if (g.time >= this.tickAt) { sfx.tick(); this.tickAt = g.time + 0.12 + 0.75 * Math.max(0, this.fuse / this.total); }
-    if (!h.alive) {
-      // Leesett vele: nála marad, és közben is fogy az ideje
-      this.lost ??= { x: Math.max(0, Math.min(g.world.W, h.x)), y: Math.min(g.world.H, h.y) };
-      this.fuse = Math.max(this.fuse, LAND);
-      return;
-    }
-    if (this.lost) {
-      // Visszatért: a bomba utánarepül onnan, ahol leesett
-      this.got = { t: g.time, ...this.lost }; this.lost = null;
-      g.slotOf(h).src.rumble?.(0.6, 0.6, 250);
-      g.effects.push(new FloatText('Bomba!', h.x, h.y - 1.5, '#ff8a3c'), new Ring(h.x, h.y - 0.6, '#ff8a3c'));
-    }
     h.carry = { ...this.hold(h, g.time), two: true };
     if (this.fuse <= 0) { this.explode(h); return; }
     if (g.time - this.got.t < PASS_GAP || h.down > 0) return;   // elgáncsolva, a földön nem adja tovább

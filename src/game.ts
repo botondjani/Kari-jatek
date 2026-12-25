@@ -700,9 +700,8 @@ export class Game {
 
   private onDeath(s: Slot, dt: number) {
     const p = s.p;
-    // Forró krumpliban csak a bomba visz el életet, a leesés nem
     const boom = this.potato?.exploding === p;
-    if (this.potato) { if (this.potato.exploding === p) this.potato.exploding = null; else p.lives++; }
+    if (boom) this.potato!.exploding = null;
     this.paint?.lost(p);
     this.throwHat(p, dt);
     this.debris.push(new Debris(p, p.color, dt));
@@ -724,8 +723,8 @@ export class Game {
     const h = this.hits.get(p), ev: KillEvent = { t: this.time, victim: p, killer: k, how: k ? p.lastHitHow : null, fell, x: p.x, y: p.y, hit: h && (h.by === k || (!k && this.time - h.t < CREDIT_TIME && !fell)) ? h : undefined };
     this.hits.delete(p);
     this.kills.push(ev);
-    // Ahol a kiütés nem számít (csillag, krumpli, kosár, foci, festés, domb, zászló), ott nincs „+1”
-    if (k && (this.kind === 'kills' || this.coop || (this.usesLives && !this.potato))) {
+    // Ahol a kiütés nem számít (csillag, kosár, foci, festés, domb, zászló), ott nincs „+1”
+    if (k && (this.kind === 'kills' || this.coop || (this.usesLives && !boom))) {
       const n = this.kills.filter((e) => e.killer === k && this.time - e.t < STREAK_TIME).length;
       this.effects.push(new FloatText(STREAK_TEXT[Math.min(n, STREAK_TEXT.length - 1)], k.x, k.y - 1.6 - 0.5 * (n - 1), k.color));
       if (n >= 2) sfx.streak(n, this.pan(k.x));
@@ -733,7 +732,7 @@ export class Game {
     if (this.kind !== 'practice') {
       const play = boom ? this.potato!.play(p) : killPlay(this, ev);
       // Labdás, csillagos, festős játékban a gól az igazi jelenet: kiütés csak akkor kerül be, ha nagyon látványos
-      if (!boom && GAMES[this.kind].skill) play.score *= play.funny ? 0.9 : 0.55;
+      if (GAMES[this.kind].skill && !this.usesLives) play.score *= play.funny ? 0.9 : 0.55;
       this.plays.push(play);
     }
     if (fell) {
@@ -913,9 +912,10 @@ export class Game {
     return { title, color, rows, scoreLabel: this.usesLives ? 'Élet' : this.paint ? 'Festék %' : this.soccer ? 'Gól' : 'Pont', winners };
   }
 
-  /** Eltalálhatja-e a lövő a célt. Csapatmódban itt lesz a friendly fire tiltása. */
-  /** Sebezheti-e a támadó a célt. Baráti tűzzel (alapból be) a csapattársat és saját magát is. */
-  canHit(attacker: Player, target: Player) { return this.settings.ff && !this.coop ? true : attacker !== target && attacker.team !== target.team; }
+  /** Baráti tűz (lövés, ütés, becsúszás is); az ügyességi játékokban alapból nincs. */
+  private get ff() { return !!(GAMES[this.kind].skill ? this.settings.ffSkill : this.settings.ff); }
+  /** Sebezheti-e a támadó a célt. Baráti tűzzel a csapattársat és saját magát is. */
+  canHit(attacker: Player, target: Player) { return this.ff && !this.coop ? true : attacker !== target && attacker.team !== target.team; }
   /** Közelharc (lökés, kard, becsúszás…): saját magát sosem. */
   private canStrike(attacker: Player, target: Player) { return attacker !== target && this.canHit(attacker, target); }
   /** Ellenfél-e (a pontokhoz és a botoknak): más csapat. */
@@ -1335,7 +1335,7 @@ export class Game {
       for (const s of this.players) {
         const q = s.p;
         if (pe.used || !q.alive || !q.grounded || (q === pe.owner && pe.age < 0.6) || !pe.touches(q)) continue;
-        if (q === pe.owner ? !this.settings.ff : !this.canHit(pe.owner, q)) continue;   // baráti tűz nélkül csak az ellenfél csúszik el
+        if (q === pe.owner ? !this.ff : !this.canHit(pe.owner, q)) continue;   // baráti tűz nélkül csak az ellenfél csúszik el
         const dir = Math.abs(q.vx) > 0.5 ? Math.sign(q.vx) : q.facing;
         if (!q.trip(dir)) continue;
         q.vx = dir * 7; q.vy = -8;   // a lába kicsúszik alóla
