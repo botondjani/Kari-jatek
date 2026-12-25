@@ -27,6 +27,8 @@ export class Shot {
   dead = false;
   /** Falba (tömör vonalba) csapódott. */
   hitWall = false;
+  /** Kiesett játékos dobta a felhőről: csak kicsit lök, és kiütés sem jár érte. */
+  soft = false;
   private ox: number; private oy: number;
 
   constructor(

@@ -32,6 +32,8 @@ export interface Settings {
   /** Baráti tűz: a csapattársat és saját magát is eltalálhatja (lövés, robbanás, ütés, becsúszás); az ügyességi játékokban (foci, kosár…) külön. */
   ff: boolean;
   ffSkill?: boolean;
+  /** Életes játékban a kiesettek felhőről hógolyózhatnak (alapból igen). */
+  clouds?: boolean;
   /** Pontos játékoknál a cél (kiütés, másodperc, zászló), játékonként megjegyezve. */
   goals: Partial<Record<GameKind, number>>;
   /** A robotok nehézsége (együttműködős játékokban). */
@@ -49,7 +51,7 @@ export const GAMES: Record<GameKind, { name: string; desc: string; icon?: string
   snow: { name: 'Hógolyócsata', desc: 'Mindenkinél hógolyó, más fegyver nincs: lökd le a többieket a pályáról! Akit többször eltalálnak, az átfázik, és lassabban fut.', icon: '❄️' },
   duel: { name: 'Kardpárbaj', desc: 'Mindenkinél kard, ami nem törik el, láda nincs. Akinek utoljára marad élete, nyer.', icon: '⚔️' },
   brawl: { name: 'Lökdösődés', desc: 'Nincs fegyver, csak lökés (○ vagy R2) és becsúszás (□): lökd le a többieket a pályáról!', icon: '🤜' },
-  stars: { name: '⭐ Csillagvadászat', desc: 'Kapd el a csillagot! Aki elsőként megérinti, pontot kap, és máshol jelenik meg egy új (előtte felvillan a helye). Minden 5. arany: 3 pont. Fegyver nincs, lökni és becsúszni lehet.', goal: { values: [5, 10, 15, 20, 30], def: 10, unit: 'pont' }, skill: true },
+  stars: { name: '⭐ Csillagvadászat', desc: 'Kapd el a csillagot! Aki elsőként megérinti, pontot kap, és máshol jelenik meg egy új (előtte felvillan a helye). Minden 5. arany: 3 pont. Fegyver nincs, lökni és becsúszni lehet.', goal: { values: [5, 10, 15, 20, 30], def: 15, unit: 'pont' }, skill: true },
   potato: { name: '🥔 Forró krumpli', desc: 'Akinél ketyeg a bomba, érintéssel adja tovább (és gyorsabban fut)! Akinél felrobban vagy aki leesik, életet veszít. Aki utoljára marad, nyer.', skill: true, ffaOnly: true },
   hoops: { name: '🏀 Kosárlabda', desc: 'Kapd fel a labdát, és dobd az ellenfél kosarába (○ vagy R2: dobás a kosár felé)! Állva, közelről, szabadon pontos; futva, messziről vagy ha ott a védő, könnyen kimarad. Kosár 1, zsákolás (a gyűrűnél felugorva ○ vagy R2) 2 pont. Meglökve vagy elgáncsolva elejted. Mindig két csapat; a saját kosaradba dobni nem ér pontot.', goal: { values: [3, 5, 7, 10, 15], def: 7, unit: 'pont' }, skill: true, teamOnly: true },
   soccer: { name: '⚽ Foci', desc: 'Rúgd a labdát az ellenfél kapujába! A labda lepattan rólad (futva vezetheted, fejelhetsz), ○ vagy R2: rúgás a kapu felé (közelről, szabadon pontosabb). Lökni és becsúszni is lehet. Mindig két csapat.', goal: { values: [3, 5, 7, 10], def: 5, unit: 'gól' }, skill: true, teamOnly: true },
@@ -226,6 +228,8 @@ export class Lobby {
     row('lavaRow', (d) => { this.settings.lava = step(LAVA_STEPS, this.settings.lava, d); this.changed(); });
     const flipFf = () => { const s = this.settings, k = ffKey(s); s[k] = !s[k]; this.changed(); };
     for (const id of ['ffRow', 'teamFfRow']) { row(id, flipFf); $(id).addEventListener('click', flipFf); }
+    const flipClouds = () => { this.settings.clouds = this.settings.clouds === false; this.changed(); };
+    row('cloudRow', flipClouds); $('cloudRow').addEventListener('click', flipClouds);
     $('moreRow').addEventListener('click', () => { this.more = !this.more; this.dirty = true; });
     $('chaos').innerHTML = CHAOS_KINDS.map((k) => `<button data-chaos="${k}" data-nav title="${CHAOS[k].desc}">${CHAOS[k].name}</button>`).join(' ');
     document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.addEventListener('click', () => {
@@ -618,6 +622,8 @@ export class Lobby {
     $('teamFfRow').hidden = !this.teams;
     $('teamFf').textContent = s[ffKey(s)] ? 'Be: a társadat is éri' : 'Ki: a társadat nem éri';
     $('ffRow').hidden = this.teams || coop || (!s.mix && !!GAMES[s.game].skill);   // fegyver nélkül nincs mit beállítani
+    $('cloudRow').hidden = !!goal || coop || practice || timedOnly(s);
+    $('clouds').textContent = s.clouds === false ? 'Csak néz' : 'Felhőről hógolyózik';
     $('ff').textContent = s.ff ? 'Bárkit, magadat is' : 'Csak az ellenfelet';
     document.querySelectorAll<HTMLButtonElement>('[data-chaos]').forEach((b) => b.classList.toggle('active', s.chaos.includes(b.dataset.chaos as ChaosKind)));
     $('moreBox').hidden = !this.more || !!s.cup;

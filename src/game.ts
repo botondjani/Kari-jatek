@@ -11,6 +11,7 @@ import { ALARM, HOLD, Horde, OURS, ROBOT_COLOR, STEALS } from './horde';
 import { Stars } from './stars';
 import { Potato } from './potato';
 import { Chairs } from './chairs';
+import { CLOUD_NOTE, Clouds } from './clouds';
 import { Freeze } from './freeze';
 import { Gifts } from './gifts';
 import { Hoops } from './hoops';
@@ -41,6 +42,8 @@ const HAMMER = { DMG: 45, VX: 11, VY: 8, WAVE: 1.6, BIG_HIT: 0.8, BIG_WAVE: 2.2,
 const BOOM_DMG = 30;
 /** Sörét: egy szem sebzése közelről (hat szem van; távolabb gyorsan gyengül); a pisztolygolyóé és a hógolyóé. */
 const PELLET = 27, BULLET = 25, SNOW_DMG = 8;
+/** A kiesettek felhőről dobott hógolyója: nem sebez, csak megtaszít. */
+const SOFT = { VX: 5, VY: 2.5, STUN: 0.15 };
 /** Eldobott fegyver (△): kis sebzés, nagy lökés. */
 const TOSS = { V: 14, DMG: 10, VX: 8, VY: 4.5 };
 /** Aki lökéstől elejtette a zászlót vagy a fegyvert, ennyi ideig nem veheti vissza. */
@@ -213,6 +216,8 @@ export class Game {
   chairs: Chairs | null = null;
   gifts: Gifts | null = null;
   freeze: Freeze | null = null;
+  /** Életes játékban a kiesettek felhői. */
+  clouds: Clouds | null = null;
   /** Káosz-módosítók: minden játékos ezt az egy objektumot használja (az események átmenetileg átírják). */
   readonly mods: Mods;
   private baseMods: Mods;
@@ -269,6 +274,7 @@ export class Game {
       for (const { p } of this.players) { this.spawn(p); p.invuln = 0; }
     }
     if (this.coop) this.horde = new Horde(this);
+    else if (this.usesLives && settings.clouds !== false) this.clouds = new Clouds(this);
     if (this.kind === 'stars') this.stars = new Stars(this);
     if (this.kind === 'potato') this.potato = new Potato(this);
     if (this.kind === 'paint') this.paint = new Paint(this);
@@ -551,6 +557,7 @@ export class Game {
       this.updateDuos(dt);
       this.updateModes(dt);
       this.horde?.update(dt);
+      this.clouds?.update(dt);
       this.updateEvent();
       for (const s of this.players) {
         // Kosárlabdában a labdás a lökés gombbal dob
@@ -1203,6 +1210,7 @@ export class Game {
     for (const sh of this.shots) {
       if (sh.dead) continue;
       const near = (x: number, y: number, r: number) => distPointSeg(x, y, sh.x, sh.y, sh.x - sh.vx * dt, sh.y - sh.vy * dt) < r;
+      if (sh.soft) continue;
       if (sh.kind === 'snowball') {
         const g = this.grenades.find((g) => foe(g.owner, sh.owner) && near(g.x, g.y, 0.25));
         if (g) { g.bat(sh.owner, g.vx * 0.2 + sh.vx * 0.6, sh.vy * 0.6 - 3, dt); splat(sh); }
@@ -1255,12 +1263,13 @@ export class Game {
     for (const sh of this.shots) {
       const q = sh.update(this.world, dt, this.targetsFor(sh.owner, sh.age > SELF_GRACE));
       if (!q) continue;
-      this.credit(q, sh.owner, sh.kind === 'bullet' ? 'pistol' : sh.kind === 'pellet' ? 'shotgun' : 'snowball', sh);
+      if (!sh.soft) this.credit(q, sh.owner, sh.kind === 'bullet' ? 'pistol' : sh.kind === 'pellet' ? 'shotgun' : 'snowball', sh);
       const v = Math.hypot(sh.vx, sh.vy) || 1, dx = sh.vx / v, dy = sh.vy / v, at = this.along(q, sh);
       if (sh.kind === 'snowball') { sfx.snowHit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, '#ffffff', 10, 4)); }
       else { sfx.hit(this.pan(sh.x)); this.effects.push(new Sparks(sh.x, sh.y, q.color, 5, 5, 0.3, 20, dx * 0.5, dy * 0.5), new Impact(sh.x, sh.y, q.color, 0.5)); }
       if (sh.kind === 'bullet') q.hurt(BULLET, dx * 5, dy * 5 - 2, 0.12, at);
       else if (sh.kind === 'pellet') q.hurt(PELLET * Math.max(0.15, Math.min(1, 1 - (sh.travelled - 1.5) / 3.5)), dx * 4.5, dy * 4.5 - 2, 0.15, at);
+      else if (sh.soft) q.hurt(0, (Math.abs(dx) > 0.6 ? dx : (Math.sign(q.x - sh.x) || 1) * 0.6) * SOFT.VX, -SOFT.VY, SOFT.STUN, at);
       else {
         // Hógolyó: alig sebez (hógolyócsatában semennyit), inkább lök; minden találat jobban átfagyaszt, így egyre messzebbre repít
         const k = Math.min(2, 0.5 + 0.25 * q.frost);
@@ -1914,6 +1923,8 @@ export class Game {
     for (const t of this.tossed) { r?.mark(t); t.draw(ctx, ppu); }
     for (const pe of this.peels) { r?.mark(pe); pe.draw(ctx, ppu); }
     for (const h of this.hooks) { r?.mark(h); h.draw(ctx, ppu); }
+    r?.mark('clouds');
+    this.clouds?.draw(ctx, ppu, this.time);
     r?.mark('goals');
     this.hoops?.drawBack(ctx, ppu, this.time);
     this.soccer?.drawBack(ctx, ppu, this.time);
@@ -2216,6 +2227,8 @@ export class Game {
       if (ev && this.time - ev.at < 2.5) this.note(ctx, EVENTS[ev.kind].name, '#ffe680', { t: this.time - ev.at, dur: 2.5 });
       // Láva: figyelmeztetés az indulás előtt és után
       if (lavaIn < 4 && lavaIn > -2.5) this.note(ctx, lavaIn > 0 ? `Jön a láva! ${Math.ceil(lavaIn)}` : 'Emelkedik a láva!', '#ff9a3c', { alpha: lavaIn > 0 ? 0.6 + 0.4 * Math.sin(this.time * 12) : Math.min(1, (lavaIn + 2.5) * 2) });
+      const cl = this.clouds?.newest;
+      if (cl && this.time - cl.at < CLOUD_NOTE) this.note(ctx, `${this.slotOf(cl.p).name} felhőre ült`, cl.p.color, { sub: 'Hógolyózhat tovább: ○ vagy R2', t: this.time - cl.at, dur: CLOUD_NOTE });
       const quiet = this.chairs?.stopped, fm = this.freeze?.message;
       if (quiet != null && quiet < 3) this.note(ctx, 'Megállt a zene! Ülj le!', '#ffe27a', { t: quiet, dur: 3 });
       if (fm) this.note(ctx, fm.text, '#a8e4ff', { t: this.time - fm.at, dur: 3 });
