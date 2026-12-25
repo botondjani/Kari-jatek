@@ -254,7 +254,7 @@ body.tuning #steps { visibility: hidden; }
 #levelGrid .del { right: 1.4vh; }
 #levelGrid .edit:hover, #levelGrid .del:hover { opacity: 1; }
 /* Keskeny (4:3) képen két sorba törik, hogy ne lógjon rá a bal felső lépéssorra */
-#corner { position: fixed; z-index: 3; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 82vh); }
+#corner { position: fixed; z-index: 3; top: 2vh; right: 2vh; display: flex; gap: 1vh; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 70vh); }
 #corner button { font-size: 1.9vh; }
 #corner button.focus { outline: 0.4vh solid #ffd23b; outline-offset: 0.25vh; }
 body:is([data-screen="edit"], [data-screen="intro"]) #corner, body[data-screen="match"]:not(.paused) #corner, body.replay #corner, body[data-screen="podium"] #corner { display: none; }

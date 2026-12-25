@@ -7,7 +7,8 @@ import { Intro, introSeen } from './intro';
 import { type InputSource, keyboardSources } from './input';
 import { renderSVG } from 'uqr';
 import { addWins, esc, gameLabel, GAMES, Lobby, type Pick, wins } from './lobby';
-import { initLights, lightCount, lightsSupported, requestLights } from './lights';
+import { initLights, lightCount, lightsSupported, requestLights, speakers } from './lights';
+import { isPadSound, isRumble, loadPadSounds, padSoundOn, reportsOf, togglePadSound, toggleRumble } from './padsound';
 import { Player } from './player';
 import { drawFigure, Flow, IDLE } from './render';
 import { PhoneHost } from './phonehost';
@@ -106,7 +107,7 @@ function toMenu() { quick = false; cup = null; setScreen('games'); }
 editor.onDone = (name) => { if (tuning && name) setLastLevelName(name); setScreen(tuning ?? 'levels'); };
 editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
-const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); });
+const phones = new PhoneHost(sources, () => { lobby.refresh(); showPhoneBox(); updatePads(); });
 let qrFor = '';
 function showPhoneBox() {
   if (phones.url !== qrFor && phones.peerId) {
@@ -405,11 +406,35 @@ async function fullscreen() {
 
 // Kontroller fénycsík (WebHID)
 const lightsBtn = document.getElementById('lights') as HTMLButtonElement;
-const updateLightsBtn = () => { lightsBtn.textContent = `Kontroller fények (${lightCount()})`; };
+const updateLightsBtn = () => { lightsBtn.textContent = `Kontroller fények (${lightCount()})`; updatePads(); };
 if (lightsSupported) {
   initLights(updateLightsBtn).then(updateLightsBtn);
   lightsBtn.onclick = () => requestLights().catch(() => {}).then(updateLightsBtn);
 } else lightsBtn.hidden = true;
+
+// Kontrollerek rezgése és hangja. Bekapcsoláskor mindegyik rezzen, illetve megszólal: rögtön kiderül, melyik tudja
+function updatePads() {
+  $('rumble').textContent = isRumble() ? 'Be' : 'Ki';
+  $('padSound').textContent = isPadSound() ? `Be (${speakers().length + phones.phones.filter((p) => p.connected).length})` : 'Ki';
+}
+updatePads();
+click('rumble', () => {
+  if (toggleRumble()) for (const s of sources) s.rumble?.(0.6, 0.6, 250);
+  for (const p of phones.phones) p.hello();
+  updatePads();
+});
+if (isPadSound()) loadPadSounds();
+click('padSound', async () => {
+  const on = togglePadSound();
+  updatePads();
+  if (!on) return;
+  if (lightsSupported && !lightCount()) await requestLights().catch(() => {});   // a hangszóróhoz ugyanaz az engedély kell, mint a fényekhez
+  await loadPadSounds();
+  updatePads();
+  if (!padSoundOn()) return;
+  for (const d of speakers()) d.play!(reportsOf('point'));
+  for (const p of phones.phones) p.sound('point');
+});
 
 initAudio();
 const updateMuteBtn = (m: boolean) => { $('mute').textContent = m ? 'Ki' : 'Be'; };

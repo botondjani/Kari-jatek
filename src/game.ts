@@ -706,6 +706,7 @@ export class Game {
     this.throwHat(p, dt);
     this.debris.push(new Debris(p, p.color, dt));
     s.src.rumble?.(1, 1, 350);
+    s.src.sound?.('out');
     sfx.death(this.pan(p.x));
     this.addShake(0.35);
     p.deaths++;
@@ -797,6 +798,7 @@ export class Game {
           f.dropped = 0;
           sfx.pickup(this.pan(p.x));
           src.rumble?.(0.4, 0.6, 150);
+          src.sound?.('pickup');
           this.effects.push(new FloatText('Zászló!', p.x, p.y - 1.6, f.color));
         } else if (!f.atHome) {
           f.reset();
@@ -813,7 +815,7 @@ export class Game {
         sfx.score(this.pan(c.x));
         this.addShake(0.5);
         this.effects.push(new FloatText('Pont!', c.x, c.y - 1.8, c.color), new Ring(c.x, c.y - 0.5, c.color));
-        for (const s of this.players) if (s.p.team === c.team) s.src.rumble?.(0.6, 0.6, 250);
+        for (const s of this.players) if (s.p.team === c.team) { s.src.rumble?.(0.6, 0.6, 250); s.src.sound?.('point'); }
       }
     }
   }
@@ -1435,6 +1437,7 @@ export class Game {
         this.effects.push(new FloatText(w === 'shield' ? 'Buborékpajzs' : WEAPONS[w].name, p.x, p.y - 1.3, p.color));
         sfx.pickup(this.pan(p.x));
         src.rumble?.(0.2, 0.5, 100);
+        src.sound?.('pickup');
       }
     }
     this.crates = this.crates.filter((c) => !c.gone);
@@ -1834,6 +1837,7 @@ export class Game {
       this.effects.push(new FloatText(p === l.from ? WEAPONS[t.kind].name : 'Ellopta!', p.x, p.y - 1.3, p.color));
       sfx.pickup(this.pan(p.x));
       src.rumble?.(0.2, 0.5, 100);
+      src.sound?.('pickup');
     }
   }
 

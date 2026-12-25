@@ -1,3 +1,6 @@
+import { crc32 } from './crc';
+import { REPORT_MS } from './padsound';
+
 /**
  * PS4 kontroller fénycsík WebHID-n át. A Gamepad API nem mondja meg, melyik HID-eszköz
  * melyik gamepad, ezért az összerendelés a gombnyomás alapján történik: amelyik eszközön
@@ -9,7 +12,7 @@ const SONY = 0x054c;
 const DS4_PRODUCTS = [0x05c4, 0x09cc, 0x0ba0];
 
 export interface LightOwner { active(): boolean }
-export interface Ds4 { pressedAt: number; owner: LightOwner | null; send(rgb: [number, number, number]): void }
+export interface Ds4 { pressedAt: number; owner: LightOwner | null; send(rgb: [number, number, number]): void; /** Hang a beépített hangszórón (csak Bluetoothon). */ play?(reports: Uint8Array[]): void }
 
 /** Ennyi ms-on belül kell az X-nek a gamepaden és a HID-eszközön is lenyomódnia. */
 export const MATCH_MS = 60;
@@ -20,15 +23,23 @@ const devices = new Map<any, Ds4>();
 let onChange = () => {};
 
 export function lightCount() { return devices.size; }
+/** Azok a kontrollerek, amelyek hangot is tudnak adni. */
+export const speakers = () => [...devices.values()].filter((d) => d.play);
 
 async function add(d: any) {
   if (devices.has(d) || d.vendorId !== SONY || !DS4_PRODUCTS.includes(d.productId)) return;
   try { if (!d.opened) await d.open(); } catch { return; }
   const usb = d.collections.some((c: any) => c.outputReports?.some((r: any) => r.reportId === 0x05));
+  let playing = false;
   const ds4: Ds4 = {
     pressedAt: -1e9,
     owner: null,
-    send: (rgb) => (usb ? sendUsb(d, rgb) : sendBt(d, rgb)).catch(() => {}),
+    send: (rgb) => (usb ? sendUsb(d, rgb) : sendBt(d, rgb, playing)).catch(() => {}),
+    play: usb ? undefined : (reports) => {
+      if (playing || !reports.length) return;
+      playing = true;
+      stream(d, reports).catch(() => {}).finally(() => { playing = false; });
+    },
   };
   let cross = false;
   d.addEventListener('inputreport', (e: any) => {
@@ -84,27 +95,32 @@ function sendUsb(d: any, [r, g, b]: number[]) {
   return d.sendReport(0x05, data);
 }
 
-function sendBt(d: any, [r, g, b]: number[]) {
+/** playing: épp hang megy rá, a riport ne állítsa át a hangbemenetet. */
+function sendBt(d: any, [r, g, b]: number[], playing: boolean) {
+  return send11(d, { 1: playing ? 0xa0 : 0, 2: 0x02, 7: r, 8: g, 9: b });
+}
+
+function send11(d: any, bytes: Record<number, number>) {
   const data = new Uint8Array(77);
-  data[0] = 0xc0; data[2] = 0x02; data[7] = r; data[8] = g; data[9] = b;
-  const crc = crc32([0xa2, 0x11, ...data.subarray(0, 73)]);
-  new DataView(data.buffer).setUint32(73, crc, true);
+  data[0] = 0xc0;
+  for (const i in bytes) data[i] = bytes[i];
+  new DataView(data.buffer).setUint32(73, crc32([0xa2, 0x11, ...data.subarray(0, 73)]), true);
   return d.sendReport(0x11, data);
 }
 
-let table: Uint32Array | null = null;
-function crc32(bytes: number[]): number {
-  if (!table) {
-    table = new Uint32Array(256);
-    for (let i = 0; i < 256; i++) {
-      let c = i;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[i] = c >>> 0;
-    }
+/** Ennyivel (ms) a lejátszás előtt küldi a hangot, hogy egy-egy lassabb képkocka ne szakítsa meg. */
+const AHEAD = 64;
+async function stream(d: any, reports: Uint8Array[]) {
+  // Csak a hangerő (0xb0: fülhallgató és hangszóró; ugyanaz, amit a Chrome a rezgéssel küld), a fény és a rezgés nem változik
+  await send11(d, { 1: 0xa0, 2: 0xb0, 3: 0x04, 20: 0x43, 21: 0x43, 23: 0x4d, 24: 0x85 });
+  let until = performance.now();   // eddig tart a már elküldött hang
+  for (const r of reports) {
+    const wait = until - AHEAD - performance.now();
+    if (wait > 0) await new Promise((f) => setTimeout(f, wait));
+    await d.sendReport(0x18, r);
+    until = Math.max(until, performance.now()) + REPORT_MS;
   }
-  let crc = 0xffffffff;
-  for (const b of bytes) crc = table[(crc ^ b) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
+  await new Promise((f) => setTimeout(f, until - performance.now()));
 }
 
 export function hexToRgb(hex: string): [number, number, number] {

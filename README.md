@@ -10,6 +10,8 @@ A valódi bútorok teteje lesz a pálya.
 2. Nyisd meg a játékot Chrome-ban. Telepítheted is: a címsor jobb szélén a „Telepítés” ikonnal. Telepítve internet nélkül is elindul.
 3. **Teljes képernyő** (F): a játék a projektoron nyílik meg. Az első alkalommal a Chrome engedélyt kér.
 4. **Kontroller fények:** kontrollerenként egyszer kell engedélyezni. Ha valamelyik fény rossz színű, elég egy X (ugrás): a kontroller a következő nyomásnál helyreáll.
+   - **📳 Rezgés** és **🎮 Kontrollerhang** (jobbra fent): minden kontrollerre és telefonra egyszerre érvényes. Bekapcsoláskor mindegyik rezzen, illetve megszólal, így rögtön látszik, melyik tudja. Az iPhone nem tud rezegni.
+   - A kontrollerhang (felvétel, pont, kiütés, „nálad a bomba”) a PS4-kontroller hangszóróján csak **Bluetoothon** szól, és a fények engedélye kell hozzá; a zárójelben az látszik, hány eszköz tudja. Kísérleti, ezért alapból ki van kapcsolva: ha akadozna tőle az irányítás, kapcsold ki.
 5. **Pálya** (pályaválasztó → + Új pálya vagy ✎): két kattintással húzol egy vonalat a valódi tárgyak tetején.
    - Fajták: tömör vonal (a meredek vonal fal lesz), átjárható platform, **ugródeszka** (aki ráér, kb. 4,5 karaktermagasra felpattan; alulról átjárható), kezdőpont.
    - **✥ Mozgatás** (6): húzd meg a vonalat, a végpontját vagy a kezdőpontot. A hozzá kapcsolódó vonalak vége vele megy, a végpont beugrik egy másik végpontra vagy vízszintesre (Alt: szabadon). Üres helyen megfogva (vagy a nyilakkal, Shift: nagyobbat) az **egész pálya** eltolható, ha a kivetítő elmozdult. Egy húzás egy Ctrl+Z.
@@ -179,5 +181,6 @@ A `claude/laughing-fermi-n7wtly` branchre pusholva a GitHub Actions automatikusa
 ## Hangok és zene
 Mind CC0 (közkincs), kivéve ahol más szerepel. Forrás: OpenGameArt.org.
 - Hanghatások: rubberduck (100 CC0 SFX 1–2, 75 CC0 breaking/falling/hit, 100 CC0 metal and wood, 25 CC0 bang/firework), artisticdude (swishes), starninjas (sword, sword clash), Kenney (Interface Sounds, Jingles), yd (War on Water: repülő, helikopter), qubodup (jump landing, snow steps), jumbosizedfish (toy shotgun, fegyverfelvétel), aeva (boing), joth (Chunky Explosion). A csillag, a pukipárna és a lemezkarcolás hangja saját készítésű.
+- A kontroller hangszórójának hangjai (`public/pad`, SBC) ezekből készültek: pickup-1, star-1, out-1, siren-1 (`src/padsound.ts`).
 - Pisztoly- és puskalövés: „Gunshot sounds” – © 2009 Vincent Sevedge (tabasco), **CC-BY 3.0**.
 - Zene: scribe – Adventuring Song (lobbi); cynicmusic – Awake! (Megawall) és Battle Theme A (meccs); Juhani Junkala – Epic Boss Battle (végjáték); Cleyton Kauffman – Children's March Theme (eredményhirdetés); mintodog – Racing Game Result (kupa győztese). Mind CC0.

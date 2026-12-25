@@ -1,3 +1,5 @@
+import type { PadSound } from './phonelink';
+
 /** Egy játékos pillanatnyi irányítása. Később a gamepad és a telefon is ezt adja. */
 export interface Controls {
   moveX: number; moveY: number;
@@ -30,6 +32,8 @@ export interface InputSource {
   active(): boolean;
   /** Rezgés, 0..1 erősséggel. */
   rumble?(strong: number, weak: number, ms: number): void;
+  /** Rövid hang a játékos saját kontrollerén. */
+  sound?(name: PadSound): void;
   /** A játékos színe (pl. a kontroller fénycsíkjához) és neve (a telefon kiírja). */
   setColor?(color: string, name?: string): void;
   /** Kontrollernél, telefonnál: él-e a kapcsolat. */

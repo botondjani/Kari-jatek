@@ -1,4 +1,6 @@
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
+import { isRumble, padSoundOn, reportsOf } from './padsound';
+import type { PadSound } from './phonelink';
 import { claimPressed, type Ds4, hexToRgb, MATCH_MS } from './lights';
 
 const DEAD = 0.25;
@@ -52,11 +54,14 @@ export class GamepadSource implements InputSource {
   active() { return !!this.pad()?.buttons[B.cross]?.pressed; }
 
   rumble(strong: number, weak: number, ms: number) {
+    if (!isRumble()) return;
     const act = (this.pad() as any)?.vibrationActuator;
     act?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {});
     // Ha a böngésző rezgésriportja felülírná a fénycsíkot, visszaállítjuk
     if (this.light) { setTimeout(() => this.sendLight(), 30); setTimeout(() => this.sendLight(), ms + 40); }
   }
+
+  sound(name: PadSound) { if (padSoundOn() && this.light?.owner === this) this.light.play?.(reportsOf(name)); }
 
   setColor(color: string) {
     this.rgb = hexToRgb(color);

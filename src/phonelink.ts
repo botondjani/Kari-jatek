@@ -5,9 +5,14 @@ export type ToHost =
   | { t: 'hi'; id: string }                        // csatlakozás: a telefon állandó azonosítója
   | { t: 'c'; c: [number, number, number, number, number] };   // irányítás: moveX, moveY, aimX, aimY, gombok
 export type ToPhone =
-  | { t: 'col'; color: string; name: string }       // a játékos színe és neve
+  | { t: 'col'; color: string; name: string; vib: boolean }   // a játékos színe és neve; rezeghet-e a gombnyomásra
   | { t: 'vib'; ms: number }                        // rezgés
+  | { t: 'snd'; n: PadSound }                       // hang
   | { t: 'full' };                                  // nincs több hely
+
+/** A kontrollerek hangjai, és a játék melyik hangfájljából valók (public/sfx). */
+export const PAD_SOUNDS = { pickup: 'pickup-1', point: 'star-1', out: 'out-1', bomb: 'siren-1' };
+export type PadSound = keyof typeof PAD_SOUNDS;
 
 const BITS = ['jump', 'slide', 'fire', 'drop', 'start', 'back', 'taunt', 'up'] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;

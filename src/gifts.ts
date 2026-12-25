@@ -115,7 +115,7 @@ export class Gifts {
         if (o.thrown) scene(g, 'Elhalászta a dobást', 4.1, s.p.x, s.p.y - 0.7, s.p, { victim: f, hold: 0.4 });
         else if (f.lastHitBy === s.p && g.time - o.lostAt < 2.5 && g.time - f.lastHitAt < 3) scene(g, 'Kiverte a kezéből', 3.5 + 0.2 * KIND[o.kind].n, s.p.x, s.p.y - 0.7, s.p, { victim: f, hold: 0.4 });
       }
-      if (s) { this.take(o, s.p); s.src.rumble?.(0.3, 0.5, 100); }
+      if (s) { this.take(o, s.p); s.src.rumble?.(0.3, 0.5, 100); s.src.sound?.('pickup'); }
     }
     for (const s of this.sacks) this.sack(s, dt);
     // A robot a puttonya közelében inkább beledobja
@@ -273,7 +273,7 @@ export class Gifts {
     scene(g, label as string, score as number, s.x, s.y - 0.7, by, { via: far > 4 ? o : undefined, hold: 0.6 });
     g.effects.push(new FloatText(`+${n}`, s.x, s.y - 1.75, g.teamColor(s.team)), new Sparks(s.x, s.y - SACK_H, COLOR[o.kind], 6 + 4 * n, 5, 0.45, 14, 0, -0.6));
     sfx.sack(this.pan(s.x), n, air);
-    for (const { p, src } of g.players) if (p.team === s.team) src.rumble?.(0.4 + 0.15 * n, 0.6, 180);
+    for (const { p, src } of g.players) if (p.team === s.team) { src.rumble?.(0.4 + 0.15 * n, 0.6, 180); src.sound?.('point'); }
   }
 
   /** Egy puttony: rugózik; a gazdája begyömöszöli, amit hozott; más, ha nincs nála semmi, belebújik, és kiránt belőle egyet. */

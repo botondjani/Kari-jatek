@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { type Controls, NO_CONTROLS } from './input';
-import { packControls, type ToHost, type ToPhone } from './phonelink';
+import { packControls, PAD_SOUNDS, type PadSound, type ToHost, type ToPhone } from './phonelink';
 
 /** Telefonos kontroller: a QR-kódból kapott játékhoz kapcsolódik, és küldi a gombokat. */
 const hostId = decodeURIComponent(location.hash.slice(1));
@@ -11,6 +11,7 @@ let myId = localStorage.getItem('kari.phoneId');
 if (!myId) { myId = Math.random().toString(36).slice(2, 10); localStorage.setItem('kari.phoneId', myId); }
 
 const c: Controls = { ...NO_CONTROLS };
+let vib = true;
 let peer: Peer | null = null, conn: DataConnection | null = null, lastSent = '', retry = 0;
 
 function send(force = false) {
@@ -55,8 +56,10 @@ function connect() {
     if (m.t === 'col') {
       document.documentElement.style.setProperty('--c', m.color);
       $('who').textContent = m.name;
+      vib = m.vib;
       setStatus('Csatlakozva', true);
     } else if (m.t === 'vib') navigator.vibrate?.(Math.min(300, m.ms));
+    else if (m.t === 'snd') play(m.n);
     else if (m.t === 'full') { setStatus('Megtelt: már 4 telefon csatlakozott.'); cn.close(); }
   });
   cn.on('close', () => { if (conn === cn) { setStatus('Lecsatlakozott, újrakapcsolódás…'); later(connect, 1500); } });
@@ -106,7 +109,7 @@ document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => {
     capture(b, e.pointerId);
     sx = e.clientX; sy = e.clientY;
     c[key] = true; b.classList.add('on');
-    navigator.vibrate?.(8);
+    if (vib) navigator.vibrate?.(8);
     send();
   });
   b.addEventListener('pointermove', (e) => {
@@ -123,6 +126,25 @@ document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => {
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('resize', stickReset);
 stickReset();
+
+// Hangok: a böngésző csak érintés után enged hangot, addigra le is tölti őket
+let ac: AudioContext | null = null;
+const buffers: Partial<Record<PadSound, AudioBuffer>> = {};
+function play(n: PadSound) {
+  if (!ac || !buffers[n]) return;
+  const s = ac.createBufferSource();
+  s.buffer = buffers[n]!;
+  s.connect(ac.destination);
+  s.start();
+}
+addEventListener('pointerdown', () => {
+  if (!ac) {
+    const ctx = ac = new AudioContext();
+    for (const n of Object.keys(PAD_SOUNDS) as PadSound[])
+      fetch(`./sfx/${PAD_SOUNDS[n]}.ogg`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => { buffers[n] = b; }).catch(() => {});
+  }
+  if (ac.state !== 'running') ac.resume();
+}, true);
 
 // Első érintéskor teljes képernyő, fekvő tájolás, és a képernyő ne aludjon el
 let wake: { release(): Promise<void> } | null = null;

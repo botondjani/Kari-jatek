@@ -1,6 +1,7 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { type Controls, type InputSource, NO_CONTROLS } from './input';
-import { PEER_PREFIX, type ToHost, type ToPhone, unpackControls } from './phonelink';
+import { isRumble, padSoundOn } from './padsound';
+import { type PadSound, PEER_PREFIX, type ToHost, type ToPhone, unpackControls } from './phonelink';
 
 /** Egy telefon mint bemenetforrás. Lecsatlakozás után megmarad: ha ugyanaz a telefon visszajön, ugyanaz a játékos. */
 export class PhoneSource implements InputSource {
@@ -14,10 +15,11 @@ export class PhoneSource implements InputSource {
   active() { return this.read().jump; }
   set(c: Controls) { this.c = c; }
   send(m: ToPhone) { if (this.conn?.open) this.conn.send(m); }
-  rumble(_s: number, _w: number, ms: number) { this.send({ t: 'vib', ms }); }
+  rumble(_s: number, _w: number, ms: number) { if (isRumble()) this.send({ t: 'vib', ms }); }
+  sound(n: PadSound) { if (padSoundOn()) this.send({ t: 'snd', n }); }
   setColor(color: string, name = this.name) { this.color = color; this.name = name; this.hello(); }
   /** Szín és név (újra)küldése, pl. visszacsatlakozáskor. */
-  hello() { if (this.color) this.send({ t: 'col', color: this.color, name: this.name }); }
+  hello() { if (this.color) this.send({ t: 'col', color: this.color, name: this.name, vib: isRumble() }); }
 }
 
 export type PhoneStatus = 'connecting' | 'ready' | 'offline';

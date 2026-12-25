@@ -451,7 +451,7 @@ export class Hoops {
       sfx.slam(pan, true);
     } else g.effects.push(new Sparks(x, y + 0.2, c, 16, 5, 0.4), new Ring(x, y, c));
     sfx.score(pan);
-    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(dunk ? 0.9 : 0.4, 0.6, dunk ? 300 : 180); if (s.p === by && !dunk && by.grounded) by.act('cheer'); }
+    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(dunk ? 0.9 : 0.4, 0.6, dunk ? 300 : 180); s.src.sound?.('point'); if (s.p === by && !dunk && by.grounded) by.act('cheer'); }
     b.dead = true;
     this.next(RESET);
   }

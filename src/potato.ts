@@ -93,6 +93,7 @@ export class Potato {
     const o = this.holder, at = o ? this.hold(o, this.g.time) : null;
     this.got = { t: this.g.time, x: o ? Math.max(0, Math.min(this.g.world.W, o.x + at!.x)) : p.x, y: o ? Math.min(this.g.world.H, o.y + at!.y) : p.y - 5 };
     this.holder = p;
+    this.g.slotOf(p).src.sound?.('bomb');
     this.from = from ? { p: from, until: this.g.time + NO_BACK } : null;
     this.g.effects.push(new FloatText('Bomba!', p.x, p.y - 1.5, '#ff8a3c'), new Ring(p.x, p.y - 0.6, '#ff8a3c'));
   }

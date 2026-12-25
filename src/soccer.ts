@@ -411,7 +411,7 @@ export class Soccer {
     g.effects.push(new Sparks(x, y, c, 50, 12, 0.7), new Sparks(x, y, '#ffffff', 20, 8, 0.5), new Ring(x, y, c), new Confetti(o.x, y, 45, 11, 2.2));
     g.addShake(0.4);
     sfx.score(((x / g.world.W) * 2 - 1) * 0.8);
-    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(0.6, 0.6, 250); if (s.p === by) s.p.act(joy(s.p)); }
+    for (const s of g.players) if (s.p.team === team) { s.src.rumble?.(0.6, 0.6, 250); s.src.sound?.('point'); if (s.p === by) s.p.act(joy(s.p)); }
     this.ball!.dead = true;
     this.next(RESET);
   }

@@ -217,6 +217,7 @@ export class Chairs {
       g.addScore(p.team, v);
       g.effects.push(new FloatText(`+${v}`, s.x, s.y - 1.4, p.color), new Sparks(s.x, s.y - 0.6, p.color, 10, 5, 0.4));
       g.slotOf(p).src.rumble?.(0.6, 0.6, 200);
+      g.slotOf(p).src.sound?.('point');
     });
     for (const { p } of g.players) if (p.alive && !this.sits(p) && p.grounded) { p.act(Math.random() < 0.5 ? 'sulk' : 'stomp'); if (this.seats.every((s) => s.p)) sfx.miss(this.pan(p.x)); }
     const last = taken.at(-1);

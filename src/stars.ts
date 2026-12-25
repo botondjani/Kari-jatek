@@ -54,6 +54,7 @@ export class Stars {
       g.effects.push(new Sparks(s.x, s.y, c, s.gold ? 40 : 22, s.gold ? 10 : 7, 0.5), new Ring(s.x, s.y, c), new FloatText(`+${n}`, s.x, s.y - 0.9, p.color));
       sfx.star(((s.x / g.world.W) * 2 - 1) * 0.8, s.gold);
       src.rumble?.(0.4, 0.6, 150);
+      src.sound?.('point');
       this.plan(WARN);
       break;
     }
