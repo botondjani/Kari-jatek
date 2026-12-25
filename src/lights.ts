@@ -12,7 +12,7 @@ const SONY = 0x054c;
 const DS4_PRODUCTS = [0x05c4, 0x09cc, 0x0ba0];
 
 export interface LightOwner { active(): boolean }
-export interface Ds4 { pressedAt: number; owner: LightOwner | null; send(rgb: [number, number, number]): void; /** Hang a beépített hangszórón (csak Bluetoothon). */ play?(reports: Uint8Array[]): void }
+export interface Ds4 { pressedAt: number; /** Merül az akkumulátora. */ low: boolean; owner: LightOwner | null; send(rgb: [number, number, number]): void; /** Hang a beépített hangszórón (csak Bluetoothon). */ play?(reports: Uint8Array[]): void }
 
 /** Ennyi ms-on belül kell az X-nek a gamepaden és a HID-eszközön is lenyomódnia. */
 export const MATCH_MS = 60;
@@ -33,6 +33,7 @@ async function add(d: any) {
   let playing = false;
   const ds4: Ds4 = {
     pressedAt: -1e9,
+    low: false,
     owner: null,
     send: (rgb) => (usb ? sendUsb(d, rgb) : sendBt(d, rgb, playing)).catch(() => {}),
     play: usb ? undefined : (reports) => {
@@ -49,6 +50,10 @@ async function add(d: any) {
     const c = (v.getUint8(off) & 0x20) !== 0;
     if (c && !cross) ds4.pressedAt = performance.now();
     cross = c;
+    // Töltöttség: az alsó 4 bit 0–8, 0x10: kábelen van. A 2-es és 3-as közt ugrálva se villogjon; ami mindig 0-t mond (utángyártott), azt nem hisszük el
+    if (e.reportId !== (usb ? 0x01 : 0x11) || v.byteLength <= off + 25) return;
+    const st = v.getUint8(off + 25), n = st & 0x0f;
+    ds4.low = !(st & 0x10) && (n === 1 || (ds4.low && n < 3));
   });
   devices.set(d, ds4);
   onChange();

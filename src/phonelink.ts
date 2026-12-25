@@ -11,7 +11,7 @@ export type ToPhone =
   | { t: 'full' };                                  // nincs több hely
 
 /** A kontrollerek hangjai, és a játék melyik hangfájljából valók (public/sfx). */
-export const PAD_SOUNDS = { pickup: 'pickup-1', point: 'star-1', out: 'out-1', bomb: 'siren-1' };
+export const PAD_SOUNDS = { pickup: 'pickup-1', point: 'star-1', out: 'out-1', bomb: 'siren-1', ice: 'freeze-1' };
 export type PadSound = keyof typeof PAD_SOUNDS;
 
 const BITS = ['jump', 'slide', 'fire', 'drop', 'start', 'back', 'taunt', 'up'] as const;

@@ -18,6 +18,7 @@ export class GamepadSource implements InputSource {
   constructor(private index: number) {}
   get id() { return `gp${this.index}`; }
   get connected() { return !!this.pad(); }
+  get low() { return this.light?.owner === this && this.light.low; }
   /** A lekapcsolt kontroller más sorszámon jött vissza: innentől azt olvassa (a másik forrás meg a régit). */
   swap(o: GamepadSource) { [this.index, o.index] = [o.index, this.index]; }
 

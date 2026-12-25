@@ -38,6 +38,8 @@ export interface InputSource {
   setColor?(color: string, name?: string): void;
   /** Kontrollernél, telefonnál: él-e a kapcsolat. */
   readonly connected?: boolean;
+  /** Merül a kontroller. */
+  readonly low?: boolean;
 }
 
 const down = new Set<string>();

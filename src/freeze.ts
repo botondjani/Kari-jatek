@@ -177,7 +177,7 @@ export class Freeze {
         if (ice.melt < 1) continue;
         this.thaw(p, by.length > 0);
         this.safe.set(p, g.time + SAFE);
-        for (const s of by) { this.point(s.p, 1); s.src.rumble?.(0.4, 0.5, 120); }
+        for (const s of by) { this.point(s.p, 1); s.src.rumble?.(0.4, 0.5, 120); s.src.sound?.('point'); }
         // Jelenet: annál jobb, minél közelebb volt a fogó, és ha ő volt az utolsó, aki még menteni tudott
         if (by.length) {
           const near = Math.max(0, 4 - Math.hypot(c.x - p.x, c.y - p.y)) * 0.35, last = runners.length > 2 && runners.filter((s) => s.p.alive && !this.frozen.has(s.p) && s.p !== p).length === 1;
@@ -191,7 +191,9 @@ export class Freeze {
         this.coolUntil = g.time + COOL;
         this.point(c, 1);
         src.rumble?.(0.8, 0.8, 250);
+        src.sound?.('ice');
         g.slotOf(c).src.rumble?.(0.4, 0.5, 120);
+        g.slotOf(c).src.sound?.('point');
       }
     }
     const left = Math.ceil(this.left);

@@ -45,6 +45,9 @@ interface Member { slot: number; name: string; color: string; total: number; las
 /** A legutóbbi kör eredménye, a kiíráshoz. */
 interface Round { kind: GameKind; title: string; color: string }
 
+/** Elmentett kupaállás. */
+export interface SavedCup { at: number; rounds: number; games: GameKind[]; made: string; round: number; done: Round[]; members: Member[] }
+
 const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Cup {
@@ -55,8 +58,14 @@ export class Cup {
   round = 0;
   members: Member[] = [];
   done: Round[] = [];
+  /** Aki kimaradt (vagy újratöltés után még nem jött vissza): ha visszajön, folytatja a pontjaival. */
+  private bench: Member[] = [];
 
-  constructor(readonly rounds: number) { this.plan([], CUP_GAMES[0]); }
+  constructor(readonly rounds: number, from?: SavedCup) {
+    if (from) { this.games = from.games; this.made = from.made; this.round = from.round; this.done = from.done; this.bench = from.members; } else this.plan([], CUP_GAMES[0]);
+  }
+  /** A kupa állása két kör közt, hogy az oldal újratöltése után folytatható legyen. */
+  save(): SavedCup { return { at: Date.now(), rounds: this.rounds, games: this.games, made: this.made, round: this.round, done: this.done, members: [...this.members, ...this.bench] }; }
 
   /** A hátralévő körök játékai a kihagyottak nélkül (menet közben is változhat: a lejátszott körök maradnak). Felváltva harcos
    *  és ügyességi, amíg van; ismétlés csak akkor, ha kevesebb játék van, mint kör. */
@@ -81,10 +90,14 @@ export class Cup {
 
   /** A mostani játékosok felvétele (menet közben is lehet csatlakozni: 0 pontról). */
   enroll(roster: Entry[]) {
+    const all = [...this.members, ...this.bench], named = (e: Entry) => all.find((x) => x.name === e.name), taken = new Set(roster.map(named));
     this.members = roster.map((e) => {
-      const m = this.members.find((x) => x.slot === e.slot);
-      return m ? { ...m, name: e.name, color: e.color } : { slot: e.slot, name: e.name, color: e.color, total: 0, last: 0, wins: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])) as Record<Stat, number> };
+      // Név szerint; akit közben átneveztek, vagy más ült a helyére, az a hely szerint
+      const m = named(e) ?? this.members.find((x) => x.slot === e.slot && !taken.has(x));
+      if (m) taken.add(m);
+      return m ? { ...m, slot: e.slot, name: e.name, color: e.color } : { slot: e.slot, name: e.name, color: e.color, total: 0, last: 0, wins: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])) as Record<Stat, number> };
     });
+    this.bench = all.filter((x) => !taken.has(x));
   }
 
   /** Állás: több pont, a kupa végén holtversenynél a jobb döntő, aztán több megnyert kör. */

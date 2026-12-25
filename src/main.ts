@@ -1,5 +1,5 @@
 import { Bot } from './bot';
-import { Cup } from './cup';
+import { Cup, type SavedCup } from './cup';
 import { Editor } from './editor';
 import { Game } from './game';
 import { gamepadSources } from './gamepad';
@@ -97,13 +97,13 @@ function back() {
 document.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) => b.addEventListener('click', () => pickGame(b.dataset.game as Pick)));
 /** Játék választása: rendesen jönnek a további lépések; gyors váltásnál rögtön indul, ha így indulhat. */
 function pickGame(k: Pick) {
-  cup = null; lobby.pick(k);
+  dropCup(); lobby.pick(k);
   if (!quick) { setScreen('setup'); return; }
   launch();
 }
 /** Meccs után vagy közben: másik játék (ugyanazokkal, ugyanitt) vagy másik pálya (ugyanaz a játék). */
-function switchTo(s: 'games' | 'levels') { quick = lobby.roster.length > 0 && !!level; if (s === 'games') cup = null; setScreen(s); }
-function toMenu() { quick = false; cup = null; setScreen('games'); }
+function switchTo(s: 'games' | 'levels') { quick = lobby.roster.length > 0 && !!level; if (s === 'games') dropCup(); setScreen(s); }
+function toMenu() { quick = false; dropCup(); setScreen('games'); }
 editor.onDone = (name) => { if (tuning && name) setLastLevelName(name); setScreen(tuning ?? 'levels'); };
 editor.onBack = () => setScreen('levels');
 // Telefonos kontrollerek: QR-kód a lobbiban, a csatlakozó telefon új bemenetforrás lesz
@@ -184,13 +184,24 @@ function startMatch() {
 function startPractice() {
   level = lastLevel();
   if (!lobby.roster.length || !level) { setScreen('games'); return; }
-  cup = null; first = true;
+  dropCup(); first = true;
   startMatch();
 }
 
+/** A kupa állása minden kör után mentve: újratöltés (F5) után ugyanonnan folytatható, ha megint a Kari-kupát indítják. */
+const CUP_KEY = 'kari.cup', CUP_KEEP = 2 * 3600e3;
+function savedCup() {
+  try {
+    const c: SavedCup = JSON.parse(localStorage.getItem(CUP_KEY)!);
+    return Date.now() - c.at < CUP_KEEP && c.rounds === lobby.cupRounds ? new Cup(c.rounds, c) : null;
+  } catch { return null; }
+}
+/** Abbahagyták a kupát (a mentett csak akkor vész el, ha épp ez ment). */
+function dropCup() { if (cup) localStorage.removeItem(CUP_KEY); cup = null; }
+
 /** A kupa állása és a következő kör (új kupánál az első). */
 function openCup() {
-  if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = new Cup(lobby.cupRounds);
+  if (!cup || cup.over || cup.rounds !== lobby.cupRounds) cup = savedCup() ?? new Cup(lobby.cupRounds);
   cup.plan(lobby.cupSkip, lobby.cupFinal);
   cup.enroll(lobby.roster);
   if (!cup.done.length) dancers = [];
@@ -252,7 +263,11 @@ function showResults() {
   dancedAt = performance.now() / 1000; dancedT = 0;
   if (first) { setScreen('games'); return; }
   addWins(r.winners);
-  if (cup) { cup.finish(game!); if (cup.over) openPodium(); else openCup(); return; }
+  if (cup) {
+    cup.finish(game!);
+    if (cup.over) { localStorage.removeItem(CUP_KEY); openPodium(); } else { localStorage.setItem(CUP_KEY, JSON.stringify(cup.save())); openCup(); }
+    return;
+  }
   const title = document.getElementById('resultTitle')!;
   title.textContent = r.title;
   title.style.color = r.color;
@@ -507,7 +522,9 @@ let padsHtml = '', lostTxt = '';
 function showPads() {
   const html = !canJoin() || screen === 'lobby' || screen === 'match' ? '' : lobby.strip();
   if (html !== padsHtml) $('pads').innerHTML = padsHtml = html;
-  const lost = lobby.lost.map((e) => e.name).join(', '), txt = lost && `🎮 Kikapcsolt: ${lost}. Kapcsold be a kontrollert (PS gomb), és nyomj rajta X-et!`;
+  const names = (l: { name: string }[]) => l.map((e) => e.name).join(', '), lost = names(lobby.lost), away = names(lobby.away), low = names(lobby.low);
+  const txt = [lost && `🎮 Kikapcsolt: ${lost}. Kapcsold be a kontrollert (PS gomb), és nyomj rajta X-et!`,
+    away && `📱 Nem érhető el a telefon: ${away}. Ha a képernyője él, magától visszatalál.`, low && `🔋 Merül a kontroller: ${low}. Tedd töltőre!`].filter(Boolean).join('\n');
   if (txt !== lostTxt) $('pauseMsg').textContent = lostTxt = txt;
 }
 
@@ -572,6 +589,11 @@ requestAnimationFrame(frame);
 // Automatikus tesztekhez
 (window as any).kari = { editor, lobby, who, Player, World, Game, replay, get game() { return game; }, get screen() { return screen; }, get cup() { return cup; }, get intro() { return intro; }, get podium() { return podium; }, get lowFx() { return lowFx; } };
 setScreen(introSeen() ? 'games' : 'intro');
+
+// Kontrollerrel játszva a gép tétlennek hiheti magát: ne aludjon el a kép. Amikor a lap a háttérbe kerül, a böngésző elengedi
+const keepAwake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };
+document.addEventListener('visibilitychange', keepAwake);
+keepAwake();
 
 // Offline működés (csak a kész, élesített változatban)
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js').catch(() => {});

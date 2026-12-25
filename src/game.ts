@@ -713,7 +713,7 @@ export class Game {
     // Csapattárs vagy saját maga kiütéséért nem jár pont
     const k = p.lastHitBy && this.isEnemy(p.lastHitBy, p) && this.time - p.lastHitAt < CREDIT_TIME ? p.lastHitBy : null;
     if (k) k.kills++;
-    if (k && this.kind === 'kills') this.addScore(k.team, 1);
+    if (k && this.kind === 'kills') { this.addScore(k.team, 1); this.slotOf(k).src.sound?.('point'); }
     for (const f of this.flags) {
       if (f.carrier !== p) continue;
       // Képből kiesve hazakerül, különben ott marad, ahol a vivője meghalt

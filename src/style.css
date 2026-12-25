@@ -104,7 +104,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 #roster { display: flex; gap: 2.4vh; justify-content: center; }
 #teamsMsg { color: #9fd3ff; min-height: 3vh; font-size: 2.6vh; }
 #teamsMsg.bad, #pauseMsg { color: #ff7070; }
-#pauseMsg { font-size: 2.8vh; max-width: 110vh; }
+#pauseMsg { white-space: pre-line; font-size: 2.8vh; max-width: 110vh; }
 #lobby [data-nav].focus { outline: none; box-shadow: none; }
 #lobbyQuick small { display: block; font-size: 1.9vh; color: #bbb; margin-top: 0.4vh; }
 .pcard {
@@ -118,6 +118,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 .pcard .note { color: #aaa; font-size: 2vh; }
 .pcard .lead, .pcard .wins { color: #ffd23b; }
 .pcard .wins { font-size: 2.2vh; }
+.pcard .low { color: #ff7070; }
 .pcard .ph.lost { opacity: 0.35; text-decoration: line-through; }
 .prow { display: flex; justify-content: space-between; align-items: center; padding: 0.7vh 1.2vh; border: 0.25vh solid transparent; border-radius: 0.8vh; background: #1b1b26; font-size: 2vh; cursor: pointer; }
 .prow span { color: #aaa; }

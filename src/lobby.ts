@@ -160,6 +160,8 @@ const BOT_NAMES = ['Nemecsek', 'Boka', 'Csónakos', 'Geréb', 'Áts Feri', 'Csel
 const BOT_SKILL: Record<Diff, number> = { easy: 0.35, normal: 0.6, hard: 0.85 };
 const botOf = (e: Entry) => (e.src instanceof Bot ? e.src : null);
 /** Telefonos játékos jele a kártyán; ha épp nincs kapcsolat, áthúzva. */
+/** Ennyi ideig várunk egy eltűnt telefonra, mielőtt megállna a meccs (ms). */
+const PHONE_WAIT = 2500;
 const phoneMark = (s: InputSource) => s.id.startsWith('phone-') ? `<span class="${s.connected === false ? 'ph lost' : 'ph'}">📱</span> ` : '';
 /** A játék ikonja és neve külön (a kártyákon). */
 export type Pick = GameKind | 'mix' | 'cup';
@@ -274,6 +276,9 @@ export class Lobby {
   /** Kié ez a kontroller. */
   entryOf(src: InputSource) { return this.roster.find((e) => e.src === src && !e.lost); }
   get lost() { return this.roster.filter((e) => e.lost); }
+  /** Akinek a telefonja épp nem érhető el, illetve akinek merül a kontrollere. */
+  get away() { return this.humans.filter((e) => !e.lost && e.src.connected === false); }
+  get low() { return this.humans.filter((e) => e.src.low); }
   get full() { return this.humans.length >= MAX_PLAYERS; }
 
   /** A robot-játékosok ügyessége. */
@@ -345,6 +350,9 @@ export class Lobby {
   get allReady() { return this.here.length > 0 && this.here.every((e) => e.ready); }
 
   private on = new Set<InputSource>();
+  /** Mióta nincs meg egy telefon (Infinity: már szóltunk). Kis türelem: legtöbbször magától visszatalál. */
+  private offAt = new Map<InputSource, number>();
+  private lowWas = '';
   /**
    * Minden lépésben: ki- és bekapcsolt kontrollerek. A menükben a kikapcsolt kontroller játékosa kilép; keep: meccs vagy kupa közben
    * megmarad a helye. Ha csak egy hiányzik, a visszatérő az övé (a böngésző más sorszámot is adhat neki); ha több, a who.ts kérdezi meg.
@@ -360,6 +368,15 @@ export class Lobby {
       this.on.add(s);
       if (keep && !e && this.lost.length === 1) this.rebind(this.lost[0], s);
     }
+    for (const { src } of this.humans) {
+      if (!src.id.startsWith('phone-')) continue;
+      const at = this.offAt.get(src), now = performance.now();
+      if (src.connected) this.offAt.delete(src);
+      else if (at === undefined) this.offAt.set(src, now);
+      else if (now - at > PHONE_WAIT) { this.offAt.set(src, Infinity); gone = true; }
+    }
+    const low = this.low.map((e) => e.name).join();
+    if (low !== this.lowWas) { this.lowWas = low; this.dirty = true; }
     if (!keep && this.lost.length) { this.roster = this.roster.filter((e) => !e.lost); this.recolor(); sfx.leave(); }
     return gone;
   }
@@ -551,7 +568,7 @@ export class Lobby {
   /** Kontrollersáv a menük alján. */
   strip() {
     const lead = this.leader, fresh = this.sources.some((s) => s instanceof GamepadSource && s.connected && !this.entryOf(s)) && !this.full;
-    return this.humans.map((e) => `<span style="--c:${HUES[e.hue!]}"${e.lost ? ' class="off"' : ''}>${e.src === lead ? '★ ' : ''}${esc(e.name)}</span>`).join('')
+    return this.humans.map((e) => `<span style="--c:${HUES[e.hue!]}"${e.lost ? ' class="off"' : ''}>${e.src === lead ? '★ ' : ''}${esc(e.name)}${e.src.low ? ' · 🔋 merül' : ''}</span>`).join('')
       + (fresh || !this.humans.length ? `<span class="new">🎮 ${fresh ? 'Új kontroller: nyomj X-et!' : 'Kapcsolj be egy kontrollert, és nyomj X-et!'}</span>` : '');
   }
 
@@ -621,7 +638,7 @@ export class Lobby {
         : `${e.src === lead ? '<span class="lead" title="Ő irányít">★</span> ' : ''}${phoneMark(e.src)}${esc(e.name)}${wins[e.name] ? ` <span class="wins">🏆${wins[e.name]}</span>` : ''}`}</div>`
       + (botOf(e) ? `<div class="note">robot · ${DIFFS[this.botDiff].toLowerCase()}</div>` + (this.teams ? `<div class="note" style="color:${COLORS[e.team]}">${TEAM_NAMES[e.team]} csapat</div>` : '')
         : e.lost ? '<div class="note">Kikapcsolt a kontrollere</div>'
-        : line(e, 'who', 'Játékos', 'csere…')
+        : (e.src.low ? '<div class="note low">🔋 Merül a kontroller</div>' : '') + line(e, 'who', 'Játékos', 'csere…')
           + (canFace(e.name) ? line(e, 'face', 'Fej', `◀ ${faceOf(e.name) ? 'fénykép' : 'rajzolt'} ▶`) : '')
           + (this.teams ? line(e, 'team', 'Csapat', `<i style="color:${COLORS[e.team]}">◀ ${TEAM_NAMES[e.team]} ▶</i>`) : line(e, 'color', 'Szín', `<i style="color:${e.color}">◀ ${HUE_NAMES[e.hue!]} ▶</i>`))
           + `<div class="prow go${e.row === 'ready' && !e.ready ? ' on' : ''}" data-row="ready">${e.ready ? '✓ KÉSZ' : 'X: kész vagyok'}</div>`)
