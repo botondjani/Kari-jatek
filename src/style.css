@@ -149,6 +149,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 #who .quit { font-size: 7vh; line-height: 18vh; color: #888; }
 #who b { display: block; color: var(--c); font-size: 2.6vh; }
 #who small { display: block; min-height: 2.6vh; margin-top: 0.6vh; font-size: 1.9vh; color: #aaa; }
+#who i { display: block; margin-top: 0.4vh; color: var(--c); font-size: 1.9vh; font-style: normal; white-space: nowrap; }
 #who .sel { border-color: #fff; background: #2c2c3e; box-shadow: 0 0 2.4vh var(--c); }
 #who .sel small { color: #fff; font-weight: bold; }
 #who .taken { opacity: 0.35; }

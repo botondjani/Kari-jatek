@@ -93,6 +93,10 @@ export function goalOf(s: Settings) {
 
 export const COLORS = ['#ff3b3b', '#3b8bff', '#3bff6a', '#ffd23b'];
 export const TEAM_NAMES = ['Piros', 'Kék', 'Zöld', 'Sárga'];
+/** Amiből a játékosok választhatnak: a négy alapszín (ezek a csapatszínek is) és az extrák. */
+export const HUES = [...COLORS, '#ff8a1f', '#a968ff', '#ff6ad5', '#1fd9c4'];
+export const HUE_NAMES = [...TEAM_NAMES, 'Narancs', 'Lila', 'Rózsaszín', 'Türkiz'];
+const HUES_KEY = 'kari.hues';
 export const MAX_PLAYERS = 4;
 const TIMES = [0, 3, 5, 7, 10];
 export const LAVA_STEPS = [-1, 0, 1, 2, 3, 5];
@@ -104,11 +108,12 @@ const hadSettings = localStorage.getItem(SETTINGS_KEY) !== null;
 
 /**
  * slot: a szín (hely); who: ki ő a névsorban (PEOPLE), robotnál -1; order: hányadikként jött (a legelső irányít).
+ * hue: a saját színe (HUES); a color ez, vagy csapatban a csapat árnyalata.
  * lost: meccs közben lekapcsolódott a kontrollere, a helye megvan; ready, row: a Játékosoknál kész van-e, és a kártyája melyik során áll.
  */
-export interface Entry { src: InputSource; slot: number; who: number; team: number; name: string; color: string; order: number; lost: boolean; ready: boolean; row: Row }
+export interface Entry { src: InputSource; slot: number; who: number; team: number; name: string; color: string; hue?: number; order: number; lost: boolean; ready: boolean; row: Row }
 /** A játékoskártya sorai. */
-type Row = 'who' | 'face' | 'team' | 'ready';
+type Row = 'who' | 'face' | 'color' | 'team' | 'ready';
 
 /** HTML-be írt szöveg (pl. játékosnév) biztonságosan. */
 export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -305,13 +310,14 @@ export class Lobby {
   sync() { for (const s of this.sources) this.prev.set(s, s.read()); }
 
   /** A kártya sorai ennek a játékosnak. */
-  private rows(e: Entry): Row[] { return ['who', ...(canFace(e.name) ? ['face' as const] : []), ...(this.teams ? ['team' as const] : []), 'ready']; }
+  private rows(e: Entry): Row[] { return ['who', ...(canFace(e.name) ? ['face' as const] : []), this.teams ? 'team' : 'color', 'ready']; }
   /** „Másik játékos”: a who.ts kérdezi meg. */
   onWho = (_: InputSource) => {};
   /** A kijelölt sor művelete. */
   private act(e: Entry, d: number) {
     if (e.row === 'who') this.onWho(e.src);
     else if (e.row === 'face') { flipFace(e.name); sfx.blip(); }
+    else if (e.row === 'color') { this.wishes[e.who] = this.nextHue(e.src, e.who, e.hue!, d); this.recolor(); sfx.blip(); }
     else if (e.row === 'team') this.switchTeam(e, d);
     else { e.ready = !e.ready; if (e.ready) { e.src.rumble?.(0.4, 0.4, 150); sfx.join(e.slot); } else sfx.blip(); }
     this.dirty = true;
@@ -382,7 +388,8 @@ export class Lobby {
   private seq = 0;
 
   /** Ezzel a kontrollerrel ő játszik. */
-  bind(src: InputSource, who: number) {
+  bind(src: InputSource, who: number, hue?: number) {
+    if (hue !== undefined && !this.held(src, who, hue)) this.wishes[who] = hue;
     const cur = this.entryOf(src), lost = this.lost.find((e) => e.who === who);
     if (lost && src instanceof GamepadSource) { if (cur) this.leave(cur); this.rebind(lost, src); return; }
     if (!cur) { this.join(src, who); return; }
@@ -471,12 +478,38 @@ export class Lobby {
     return this.teams && this.roster.length > 1 && new Set(this.roster.map((e) => e.team)).size < 2 ? 'Legalább két csapat kell!' : null;
   }
 
+  /** Ki melyik színt választotta (megmarad); aki nem választott, annak a testvéreknél a saját színe, másnál az első szabad. */
+  private wishes: Record<number, number> = (() => { try { return JSON.parse(localStorage.getItem(HUES_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
+  private wish(who: number): number | undefined { const h = this.wishes[who]; return HUES[h] ? h : who >= 0 && who < MAX_PLAYERS ? who : undefined; }
+  /** Más játékosé-e már ez a szín (a robotok átadják). */
+  held(src: InputSource, who: number, h: number) { return this.humans.some((e) => e.src !== src && e.who !== who && e.hue === h); }
+  /** A következő szabad szín. */
+  nextHue(src: InputSource, who: number, h: number, d: number) {
+    do h = (h + d + HUES.length) % HUES.length; while (this.held(src, who, h));
+    return h;
+  }
+  /** Milyen színű lesz, ha ezzel a kontrollerrel ő játszik. */
+  hueFor(src: InputSource, who: number) {
+    const w = this.wish(who), soft = this.humans.find((e) => e.src !== src && e.who !== who && e.hue === w && this.wish(e.who) !== w);
+    return w !== undefined && (soft || !this.held(src, who, w)) ? w : this.entryOf(src)?.hue ?? this.nextHue(src, who, -1, 1);
+  }
+  /** Mindenkinek más szín: a választott (aki előbb jött, azé), különben ami eddig volt, különben az első szabad. */
+  private dye() {
+    const all = [...this.humans.sort((a, b) => a.order - b.order), ...this.roster.filter(botOf)], got = new Map<Entry, number>();
+    const free = (h: number) => ![...got.values()].includes(h), take = (e: Entry, h?: number) => { if (h !== undefined && !got.has(e) && free(h)) got.set(e, h); };
+    for (const e of all) take(e, this.wish(e.who));
+    for (const e of all) take(e, e.hue);
+    for (const e of all) { take(e, HUES.findIndex((_, h) => free(h))); e.hue = got.get(e); }
+    localStorage.setItem(HUES_KEY, JSON.stringify(this.wishes));
+  }
+
   /** Színek: egyéniben saját szín, csapatban a csapat színének árnyalatai. A fénycsík is ezt kapja. */
   private recolor() {
     this.balanceBots();
+    this.dye();
     const seen = [0, 0, 0, 0];
     for (const e of this.roster) {
-      e.color = !this.teams ? COLORS[e.slot] : tint(COLORS[e.team], [0, 0.4, 0.65, 0.8][seen[e.team]++]);
+      e.color = this.plain ? COLORS[e.slot] : !this.teams ? HUES[e.hue!] : tint(COLORS[e.team], [0, 0.4, 0.65, 0.8][seen[e.team]++]);
       e.src.setColor?.(e.color, e.name);
     }
     for (const e of this.roster) if (!botOf(e) && !e.lost) this.seats[e.src.id] = e.who;
@@ -518,7 +551,7 @@ export class Lobby {
   /** Kontrollersáv a menük alján. */
   strip() {
     const lead = this.leader, fresh = this.sources.some((s) => s instanceof GamepadSource && s.connected && !this.entryOf(s)) && !this.full;
-    return this.humans.map((e) => `<span style="--c:${e.color}"${e.lost ? ' class="off"' : ''}>${e.src === lead ? '★ ' : ''}${esc(e.name)}</span>`).join('')
+    return this.humans.map((e) => `<span style="--c:${HUES[e.hue!]}"${e.lost ? ' class="off"' : ''}>${e.src === lead ? '★ ' : ''}${esc(e.name)}</span>`).join('')
       + (fresh || !this.humans.length ? `<span class="new">🎮 ${fresh ? 'Új kontroller: nyomj X-et!' : 'Kapcsolj be egy kontrollert, és nyomj X-et!'}</span>` : '');
   }
 
@@ -590,7 +623,7 @@ export class Lobby {
         : e.lost ? '<div class="note">Kikapcsolt a kontrollere</div>'
         : line(e, 'who', 'Játékos', 'csere…')
           + (canFace(e.name) ? line(e, 'face', 'Fej', `◀ ${faceOf(e.name) ? 'fénykép' : 'rajzolt'} ▶`) : '')
-          + (this.teams ? line(e, 'team', 'Csapat', `<i style="color:${COLORS[e.team]}">◀ ${TEAM_NAMES[e.team]} ▶</i>`) : '')
+          + (this.teams ? line(e, 'team', 'Csapat', `<i style="color:${COLORS[e.team]}">◀ ${TEAM_NAMES[e.team]} ▶</i>`) : line(e, 'color', 'Szín', `<i style="color:${e.color}">◀ ${HUE_NAMES[e.hue!]} ▶</i>`))
           + `<div class="prow go${e.row === 'ready' && !e.ready ? ' on' : ''}" data-row="ready">${e.ready ? '✓ KÉSZ' : 'X: kész vagyok'}</div>`)
       + '</div>';
     roster.innerHTML = this.roster.map(card).join('') + (this.roster.length >= MAX_PLAYERS ? '' : '<div class="pcard empty"><span>🎮</span>Játszol te is?<br>Nyomj X-et!</div>');

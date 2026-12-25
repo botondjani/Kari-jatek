@@ -83,7 +83,7 @@ export class Cup {
   enroll(roster: Entry[]) {
     this.members = roster.map((e) => {
       const m = this.members.find((x) => x.slot === e.slot);
-      return m ? { ...m, name: e.name, color: COLORS[e.slot] } : { slot: e.slot, name: e.name, color: COLORS[e.slot], total: 0, last: 0, wins: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])) as Record<Stat, number> };
+      return m ? { ...m, name: e.name, color: e.color } : { slot: e.slot, name: e.name, color: e.color, total: 0, last: 0, wins: 0, stats: Object.fromEntries(STATS.map((k) => [k, 0])) as Record<Stat, number> };
     });
   }
 
