@@ -1,7 +1,6 @@
 import { deleteNamed, lastLevelName, type Level, listSaved, loadNamed } from './level';
 import { esc } from './lobby';
 import { ONEWAY_COLOR, SPRING_COLOR } from './render';
-import { sfx } from './sfx';
 
 const $ = (id: string) => document.getElementById(id)!;
 const KIND_COLOR = { solid: '#ffffff', oneway: ONEWAY_COLOR, spring: SPRING_COLOR } as const;
@@ -20,8 +19,6 @@ export class LevelPicker {
     private onEdit: (name: string | null) => void,
     /** Új véletlen pálya a szerkesztőben. */
     private onGenerate: () => void,
-    /** Indulhat-e a meccs; ha nem, az ok (kiírjuk). */
-    private canPlay: () => string | null,
   ) {
     $('levelGrid').addEventListener('click', (ev) => {
       const t = ev.target as HTMLElement, card = t.closest<HTMLElement>('[data-i]');
@@ -57,19 +54,16 @@ export class LevelPicker {
   /** Az utolsó két kártya: üres új pálya, vagy véletlen pálya. */
   private extra(i: number) { if (i === this.names.length) this.onEdit(null); else this.onGenerate(); }
 
-  /** A kiválasztott pálya indítása (az utolsó két kártyán: szerkesztő). */
+  /** A kiválasztott pálya (az utolsó két kártyán: szerkesztő). */
   private play() {
     const name = this.names[this.sel];
     if (name === undefined) { this.extra(this.sel); return; }
-    const why = this.canPlay();
-    if (why) { $('levelsMsg').textContent = why; sfx.blip(); return; }
     const l = loadNamed(name);
     if (l) this.onPlay(name, l);
   }
 
   private render() {
     const grid = $('levelGrid');
-    $('levelsMsg').textContent = '';
     grid.innerHTML = this.names.map((n, i) =>
       `<div class="lv" data-i="${i}" data-nav><canvas width="320" height="180"></canvas><div class="nm">${esc(n)}</div>`
       + '<button class="edit" title="Szerkesztés">✎</button><button class="del" title="Törlés">🗑</button></div>').join('')
@@ -80,7 +74,7 @@ export class LevelPicker {
       if (l) drawThumb(cv, l);
     });
     $('levelsHint').textContent = this.tuning ? '◀ ▶ ▲ ▼: választás · X vagy kattintás: behangolás · ○ vagy Esc: vissza' : this.names.length
-      ? '◀ ▶ ▲ ▼: választás · X vagy kattintás: indítás · △ vagy ✎: szerkesztés · ○ vagy Esc: vissza'
+      ? '◀ ▶ ▲ ▼: választás · X vagy kattintás: ezt! · △ vagy ✎: szerkesztés · ○ vagy Esc: vissza'
       : 'Még nincs pálya: rajzolj egyet a falon lévő bútorokra, vagy kérj egy véletlent (🎲)!';
   }
 }

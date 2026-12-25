@@ -1,4 +1,4 @@
-import { type Controls, type InputSource, NO_CONTROLS, okOf } from './input';
+import { type Controls, dirOf, type InputSource, NO_CONTROLS, okOf } from './input';
 import { sfx } from './sfx';
 
 /**
@@ -73,8 +73,8 @@ export class Nav {
   }
 }
 
-/** A menügombok attól, aki irányít; any: bármelyik kontroller X-e vagy OPTIONS-a. */
-export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; edit: boolean; any: boolean }
+/** A menügombok attól, aki irányít. */
+export interface MenuPress { dx: number; dy: number; ok: boolean; back: boolean; start: boolean; edit: boolean }
 
 /**
  * A kontrollerek menügombjai: csak a lenyomás pillanata számít; nyomva tartott irány ismétel.
@@ -88,22 +88,19 @@ export class Pad {
 
   reset() { for (const s of this.sources) this.prev.set(s, s.read()); this.dir = ''; }
 
-  /** chief: egyedül ő irányít; sides: a ◀ ▶ most is a menüé (csapatban lehet a saját kártyájáé). */
-  read(chief: InputSource | null, sides: boolean): MenuPress {
-    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, edit: false, any: false }, now = performance.now();
+  /** chief: egyedül ő irányít. */
+  read(chief: InputSource | null): MenuPress {
+    const m: MenuPress = { dx: 0, dy: 0, ok: false, back: false, start: false, edit: false }, now = performance.now();
     let dx = 0, dy = 0;
     for (const s of this.sources) {
       if (s.id.startsWith('kb')) continue;   // a billentyűzet a nyilakkal, Enterrel és Esc-kel lépked (main.ts)
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS, ok = okOf(c) && !okOf(p), start = c.start && !p.start;
       this.prev.set(s, c);
-      if (ok || start) m.any = true;
       if (s !== chief) continue;
       m.ok = ok; m.start = start;
       m.back = c.back && !p.back;
       m.edit = c.drop && !p.drop;
-      if (sides && Math.abs(c.moveX) > 0.5) dx = Math.sign(c.moveX);
-      else if (c.up) dy = -1;
-      else if (c.moveY > 0) dy = 1;
+      [dx, dy] = dirOf(c);
     }
     const dir = dx || dy ? `${dx},${dy}` : '';
     if (dir && (dir !== this.dir || now >= this.next)) {

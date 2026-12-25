@@ -29,6 +29,17 @@ const parse = (text: string | null): Map<string, Face> => {
 let faces = (() => { try { return parse(localStorage.getItem(LS)); } catch { return new Map<string, Face>(); } })();
 let on = localStorage.getItem(LS_ON) !== '0';
 
+/** Akik a fényképük nélkül, rajzolt fejjel játszanak (név szerint). */
+const LS_PLAIN = 'kari.facesPlain';
+const plain = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(LS_PLAIN) ?? '[]'); } catch { return []; } })());
+/** Van-e választása: a fejek be vannak kapcsolva, és neki van képe. */
+export const canFace = (name: string) => isFaces() && faces.has(key(name));
+export function flipFace(name: string) {
+  const k = key(name);
+  if (!plain.delete(k)) plain.add(k);
+  localStorage.setItem(LS_PLAIN, JSON.stringify([...plain]));
+}
+
 export const hasFaces = () => faces.size > 0;
 export const isFaces = () => on && hasFaces();
 export function toggleFaces() { on = !on; localStorage.setItem(LS_ON, on ? '1' : '0'); }
@@ -46,7 +57,7 @@ export async function unlockFaces(code: string) {
 
 /** A névhez tartozó fej, ha van és be van kapcsolva. */
 export function faceOf(name: string | undefined): Face | null {
-  if (!on || !name || !faces.size) return null;
+  if (!on || !name || !faces.size || plain.has(key(name))) return null;
   const f = faces.get(key(name));
   return f?.img.complete && f.img.naturalWidth ? f : null;
 }

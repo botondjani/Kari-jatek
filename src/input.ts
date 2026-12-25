@@ -20,6 +20,9 @@ export const NO_CONTROLS: Controls = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, jum
 /** Kiválasztás, csatlakozás a menükben. */
 export const okOf = (c: Controls) => c.ok ?? c.jump;
 
+/** Merre nyomja (vízszintes vagy függőleges, egyszerre csak az egyik). */
+export const dirOf = (c: Controls): [number, number] => (Math.abs(c.moveX) > 0.5 ? [Math.sign(c.moveX), 0] : c.up ? [0, -1] : c.moveY > 0 ? [0, 1] : [0, 0]);
+
 export interface InputSource {
   readonly id: string;
   read(): Controls;
