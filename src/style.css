@@ -102,6 +102,12 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
 
 /* Játékosok: kártyánként figura, név, sorok */
 #roster { display: flex; gap: 2.4vh; justify-content: center; }
+#lobby { gap: 1.6vh; padding-top: 6vh; }
+#lobby h1 { font-size: 5vh; margin: 0; }
+#botBar { display: flex; gap: 2vh; justify-content: center; }
+#botBar .label { width: auto; margin-right: 1vh; }
+#botBar .label small { color: #888; font-size: 0.8em; }
+#botBar #bots { min-width: 5vh; }
 #teamsMsg { color: #9fd3ff; min-height: 3vh; font-size: 2.6vh; }
 #teamsMsg.bad, #pauseMsg { color: #ff7070; }
 #pauseMsg { white-space: pre-line; font-size: 2.8vh; max-width: 110vh; }
@@ -111,7 +117,7 @@ body.replay #menuBtn, body.replay #playHint { display: none !important; }
   position: relative; width: 27vh; min-height: 45vh; box-sizing: border-box; padding: 1.4vh; display: flex; flex-direction: column; gap: 0.8vh;
   border: 0.3vh solid var(--c); border-radius: 1.6vh; background: rgba(16, 16, 24, 0.92); pointer-events: auto;
 }
-.pcard canvas { width: 100%; height: 21vh; }
+.pcard canvas { width: 100%; height: 16vh; }
 .pcard.ready { box-shadow: 0 0 2.6vh var(--c); }
 .pcard .nm { color: var(--c); font-size: 3.2vh; font-weight: bold; cursor: text; }
 .pcard.bot { border-style: dashed; }

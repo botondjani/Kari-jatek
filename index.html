@@ -77,12 +77,16 @@
     <h1>Játékosok</h1>
     <div id="lobbyGame" class="sub"></div>
     <div id="roster"></div>
+    <div id="botBar">
+      <div id="botsRow" class="srow" title="Gépi játékosok a szabad helyekre (összesen legfeljebb 4 játékos)"><span class="label">🤖 Robotok <small>□</small></span><button class="dn">−</button><span id="bots" class="val"></span><button class="up">+</button></div>
+      <div id="botDiffRow" class="srow"><span class="label">Ügyességük <small>L1</small></span><button class="dn">−</button><span id="botDiff" class="val"></span><button class="up">+</button></div>
+    </div>
     <div id="teamsMsg"></div>
     <div class="actions">
       <button id="lobbyBack" class="big" data-nav>◀ Pálya</button>
       <button id="lobbyStart" class="primary big" data-nav>Indulás ▶</button>
     </div>
-    <div class="hint">Mindenki a saját kártyáján: ▲ ▼ sor · ◀ ▶ állít · X: kész · ○: mégse · Ha mindenki kész, indul (★: ○ vissza, OPTIONS rögtön indít)</div>
+    <div class="hint">Mindenki a saját kártyáján: ▲ ▼ sor · ◀ ▶ állít · X: kész · ○: mégse · Ha mindenki kész, indul (★: □ robot, ○ vissza, OPTIONS rögtön indít)</div>
   </div>
 
   <div id="games" class="overlay">
@@ -108,8 +112,6 @@
       <div id="timeRow" class="srow" data-nav data-adj><span class="label">Időkorlát</span><button class="dn">−</button><span id="time" class="val"></span><button class="up">+</button></div>
       <div id="teamFfRow" class="srow" data-nav data-adj title="Kikapcsolva a csapattársadat semmi sem éri: se lövés, se ütés, se becsúszás"><span class="label">Baráti tűz</span><span id="teamFf" class="val wide"></span></div>
       <div id="diffRow" class="srow" data-nav data-adj><span class="label">Ellenfél robotok</span><button class="dn">−</button><span id="diff" class="val"></span><button class="up">+</button></div>
-      <div id="botsRow" class="srow" data-nav data-adj title="Gépi játékosok a szabad helyekre (összesen legfeljebb 4 játékos)"><span class="label">🤖 Robotjátékos</span><button class="dn">−</button><span id="bots" class="val"></span><button class="up">+</button></div>
-      <div id="botDiffRow" class="srow" data-nav data-adj><span class="label">Ügyességük</span><button class="dn">−</button><span id="botDiff" class="val"></span><button class="up">+</button></div>
       <div id="moreRow" class="srow more" data-nav><span class="label">További beállítások</span><span id="moreArrow">▾</span></div>
       <div id="moreBox" hidden>
         <div id="lavaRow" class="srow" data-nav data-adj><span class="label">Láva 🌋</span><button class="dn">−</button><span id="lava" class="val"></span><button class="up">+</button></div>

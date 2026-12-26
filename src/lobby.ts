@@ -268,7 +268,7 @@ export class Lobby {
       this.recolor();   // a telefon is megkapja az új nevet
     });
     row('botsRow', (d) => { const last = [...this.roster].reverse().find((x) => botOf(x)); if (d > 0) this.addBot(); else if (last) this.leave(last); else sfx.blip(); });
-    row('botDiffRow', (d) => { this.settings.botDiff = step(DIFF_KINDS, this.botDiff, d); for (const e of this.roster) botOf(e)?.setSkill(BOT_SKILL[this.botDiff]); this.changed(); });
+    row('botDiffRow', (d) => this.setBotDiff(step(DIFF_KINDS, this.botDiff, d)));
     document.querySelectorAll('.overlay button').forEach((b) => b.addEventListener('click', () => (b as HTMLElement).blur()));
   }
 
@@ -298,6 +298,15 @@ export class Lobby {
     if (this.roster.length >= MAX_PLAYERS) { sfx.blip(); return; }
     this.join(new Bot(`bot${this.botId++}`, BOT_SKILL[this.botDiff]));
   }
+
+  /** □ a Játékosoknál: eggyel több robot; ha már nincs több hely, elölről (nézőknek kettőtől). */
+  private cycleBots() {
+    if (this.full) { sfx.blip(); return; }
+    if (this.roster.length < MAX_PLAYERS) { this.addBot(); return; }
+    const min = this.humans.length ? this.humans.length : 2;
+    while (this.roster.length > min) this.leave([...this.roster].reverse().find((e) => botOf(e))!);
+  }
+  private setBotDiff(d: Diff) { this.settings.botDiff = d; for (const e of this.roster) botOf(e)?.setSkill(BOT_SKILL[d]); this.changed(); }
 
   private changed() {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
@@ -344,6 +353,9 @@ export class Lobby {
     for (const src of this.sources) {
       const c = src.read(), p = this.prev.get(src) ?? NO_CONTROLS, e = this.entryOf(src);
       this.prev.set(src, c);
+      // A ★ a robotokat is állítja: □ eggyel több, L1 az ügyességük
+      if (src === lead && c.slide && !p.slide) this.cycleBots();
+      if (src === lead && c.taunt && !p.taunt && this.roster.some((x) => botOf(x))) { this.setBotDiff(DIFF_KINDS[(DIFF_KINDS.indexOf(this.botDiff) + 1) % DIFF_KINDS.length]); sfx.blip(); }
       if (!e) {
         // Csak robotok játszanak: a néző X-re (vagy OPTIONS-re) indít
         if (src === lead) { if ((c.start && !p.start) || (okOf(c) && !okOf(p))) out = 'start'; else if (c.back && !p.back) out = 'back'; }
@@ -510,8 +522,8 @@ export class Lobby {
   problem() {
     if (!this.humans.length && !this.settings.mix && this.settings.game === 'practice' && (this.roster.length || this.watchers.size)) return 'A gyakorláshoz játékos kell!';
     if (this.showOnly && this.roster.length < 2) return null;   // négy robot játszik majd (fill)
-    if (!this.roster.length) return 'Még senki sincs itt: nyomjatok X-et a kontrolleren, vagy adjatok hozzá robotot a Szabályoknál!';
-    if (this.settings.cup && this.roster.length < 2) return 'A kupához legalább két játékos kell (a Szabályoknál robot is lehet)!';
+    if (!this.roster.length) return 'Még senki sincs itt: nyomjatok X-et a kontrolleren, vagy adjatok hozzá robotot!';
+    if (this.settings.cup && this.roster.length < 2) return 'A kupához legalább két játékos kell (robot is lehet: □)!';
     return this.teams && this.roster.length > 1 && new Set(this.roster.map((e) => e.team)).size < 2 ? 'Legalább két csapat kell!' : null;
   }
 
