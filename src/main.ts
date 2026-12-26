@@ -78,6 +78,7 @@ const firstFocus: Partial<Record<Screen, () => HTMLElement | null>> = {
 };
 /** Indul a meccs (kupánál a kupa), ha indulhat; különben a Játékosoknál látszik, mi hiányzik. */
 function launch() {
+  lobby.fill();
   if (lobby.problem()) { if (screen === 'lobby') sfx.blip(); else setScreen('lobby'); return; }
   if (!level) { setScreen('levels'); return; }
   if (lobby.settings.cup) openCup(); else startMatch();
@@ -143,6 +144,7 @@ function setScreen(s: Screen) {
   if (s === 'intro') intro = new Intro(canvas, sources, lobby);
   document.body.classList.toggle('wrapped', !!intro);
   enteredAt = performance.now();
+  if (s === 'lobby') lobby.fill();
   if (s === 'intro' || s === 'cup' || s === 'games' || s === 'setup' || s === 'lobby') lobby.enter();
   if (s === 'levels') { picker.enter(!!tuning); $('levelsGame').textContent = tuning ? 'Utána a szerkesztőben a bútorok sarkaihoz húzhatod.' : lobby.summary(); }
   lobby.render();
@@ -169,6 +171,7 @@ resize();
 const replay = new Replay();
 
 function startMatch() {
+  lobby.fill();
   if (!first && lobby.problem()) { setScreen('lobby'); return; }   // pl. az eredménynél mindenki kikapcsolta a kontrollerét
   game?.dispose(); game = null;
   resize();
@@ -343,7 +346,7 @@ function step(dt: number) {
   const live = screen === 'match' && !paused && !replay.playing, keep = screen === 'match' || screen === 'intro' || !!cup;
   if (lobby.watch(keep) && live && game && !game.finished) togglePause();
   const was = who.open;
-  if (who.step(canJoin(), keep && screen !== 'lobby', screen === 'lobby')) return;
+  if (who.step(canJoin(), keep && screen !== 'lobby', screen === 'lobby', screen !== 'levels')) return;
   if (was) { pad.reset(); lobby.sync(); }   // a választás gombja a menüben már ne számítson
   const m = pad.read(lobby.leader), nav = navs[screen];
   switch (screen) {

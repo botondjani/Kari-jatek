@@ -7,7 +7,7 @@ import { sfx } from './sfx';
 const box = document.getElementById('who')!;
 /** Ennyi tétlenség után bezárul, hogy egy letett kontroller ne tartsa fel a többieket (ezredmásodperc). */
 const IDLE_MS = 20000;
-/** Az utolsó csempe: kilépés (csak annak, aki már játszik). */
+/** Az utolsó csempe: „Csak nézem” (kilép; ha senki sem játszik, csak a robotok). */
 const QUIT = PEOPLE.length;
 const isKb = (s: InputSource) => s.id.startsWith('kb');
 /** A kontroller jele: a sorszáma, telefonnál és billentyűzetnél ikon. */
@@ -48,7 +48,7 @@ export class WhoBox {
   }
 
   private free(s: InputSource, w: number) {
-    if (w === QUIT) return !!this.lobby.entryOf(s);
+    if (w === QUIT) return !this.only;
     const e = this.lobby.roster.find((x) => x.who === w);
     return e ? e.src === s && !e.lost || (e.lost && s.id.startsWith('gp')) : !this.only;
   }
@@ -59,18 +59,19 @@ export class WhoBox {
     this.at.delete(s);
   }
 
-  /** Egy lépés. ok: most lehet-e belépni; kb: a billentyűzet is beléphet-e. Igaz, amíg nyitva van (a menü addig áll). */
-  step(ok: boolean, only: boolean, kb: boolean) {
+  /** Egy lépés. ok: most lehet-e belépni; kb: a billentyűzet is beléphet-e; back: a néző △-re beszállhat-e.
+   *  Igaz, amíg nyitva van (a menü addig áll). */
+  step(ok: boolean, only: boolean, kb: boolean, back: boolean) {
     this.only = only;
     const now = performance.now();
     for (const s of this.sources) {
       const c = s.read(), p = this.prev.get(s) ?? NO_CONTROLS, k = this.at.get(s), x = okOf(c) && !okOf(p);
       this.prev.set(s, c);
-      if (!k) { if (ok && x && !this.lobby.entryOf(s) && (kb || !isKb(s))) this.ask(s); continue; }
+      if (!k) { if (ok && (this.lobby.watchers.has(s) ? back && c.drop && !p.drop : x && !this.lobby.entryOf(s)) && (kb || !isKb(s))) this.ask(s); continue; }
       const [dx, dy] = dirOf(c), was = dirOf(p), d = dx === was[0] ? 0 : dx, v = dy === was[1] ? 0 : dy;
       if (x) {
         this.at.delete(s);
-        if (k.i === QUIT) this.lobby.quit(s); else this.lobby.bind(s, k.i, k.hue);
+        if (k.i === QUIT) this.lobby.sitOut(s); else this.lobby.bind(s, k.i, k.hue);
         // Aki ugyanezen a néven állt, a következő szabadra lép
         for (const [o, q] of this.at) if (!this.lobby.entryOf(o) && this.lobby.full && !this.lobby.lost.length) this.at.delete(o); else if (!this.free(o, q.i)) this.turn(o, 1);
       } else if (!ok || (c.back && !p.back) || s.connected === false || now - k.t > IDLE_MS) this.at.delete(s);
@@ -93,11 +94,11 @@ export class WhoBox {
     const on = [...this.at], l = this.lobby;
     const tile = (w: number) => {
       const here = on.filter(([, k]) => k.i === w), e = l.roster.find((x) => x.who === w), taken = w !== QUIT && !on.some(([s]) => this.free(s, w));
-      return `<div class="tile${here.length ? ' sel' : ''}${taken ? ' taken' : ''}" style="--c:${this.color(w)}">${w === QUIT ? '<span class="quit">✕</span><b>Kilépek</b>' : `<canvas data-who="${w}"></canvas><b>${esc(nameOf(w))}</b>`}`
+      return `<div class="tile${here.length ? ' sel' : ''}${taken ? ' taken' : ''}" style="--c:${this.color(w)}">${w === QUIT ? '<span class="quit">👀</span><b>Csak nézem</b>' : `<canvas data-who="${w}"></canvas><b>${esc(nameOf(w))}</b>`}`
         + `<small>${here.length ? here.map(([s]) => mark(s)).join(' ') : e && taken ? 'már játszik' : ''}</small>${here.length && w !== QUIT ? `<i>▲ ${HUE_NAMES[this.hue(here[0][0])]} ▼</i>` : ''}</div>`;
     };
     const html = !on.length ? '' : `<div class="panel"><h2>${on.length > 1 ? 'Ki melyik kontrollert használja?' : l.entryOf(on[0][0]) ? 'Ki játsszon ezzel a kontrollerrel?' : 'Ki használja ezt a kontrollert?'}</h2>`
-      + `<div class="tiles">${[...PEOPLE.keys()].map(tile).join('')}${on.some(([s]) => l.entryOf(s)) ? tile(QUIT) : ''}</div><div class="hint">◀ ▶: ki vagy · ▲ ▼: szín · X: ez vagyok én · ○: mégse</div></div>`;
+      + `<div class="tiles">${[...PEOPLE.keys()].map(tile).join('')}${this.only ? '' : tile(QUIT)}</div><div class="hint">◀ ▶: ki vagy · ▲ ▼: szín · X: ez vagyok én · ○: mégse</div></div>`;
     if (html === this.html) return;
     this.html = box.innerHTML = html;
     box.hidden = !on.length;
